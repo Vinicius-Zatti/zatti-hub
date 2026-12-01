@@ -2,7 +2,9 @@
 // `fin_fatura_pagar` e `fin_fatura_alterar_vencimento` (migração 20261011154000).
 import { createClient } from "@/lib/supabase/server";
 import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
-import { erroDeNegocio } from "@/lib/banco/financeiro-gerencial";
+import { criarCategoriaPersonalizada, erroDeNegocio } from "@/lib/banco/financeiro-gerencial";
+import { ErroPublico } from "@/lib/erros";
+import { NOME_CONTA_ARRASTE, type ParcelaNoCartao } from "@/lib/financeiro-gerencial/conciliar-fatura";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { situacaoFatura, totaisFatura, type Fatura, type ItemFatura, type PagamentoFatura } from "@/lib/financeiro-gerencial/cartao";
 import type { StatusParcela, TipoBaixa } from "@/lib/financeiro-gerencial/tipos";
@@ -183,4 +185,77 @@ export async function alterarVencimentoFatura(params: { unidadeId: string; fatur
     p_vencimento: params.vencimento,
   });
   if (error) throw erroDeNegocio(error);
+}
+
+/** Conciliar fatura (01/12/2026): parcelas de despesa já lançadas neste cartão nas faturas que
+ * fecham até 20 dias antes ou depois do fechamento lido. Parcela cancelada fica de fora. */
+export async function parcelasDoCartaoPerto(unidadeId: string, cartaoId: string, fechamento: string): Promise<ParcelaNoCartao[]> {
+  const supabase = await createClient();
+  const dia = 86_400_000;
+  const base = Date.parse(`${fechamento}T00:00:00Z`);
+  const de = new Date(base - 20 * dia).toISOString().slice(0, 10);
+  const ate = new Date(base + 20 * dia).toISOString().slice(0, 10);
+  const { data: faturas, error } = await supabase
+    .from("fin_faturas_cartao")
+    .select("id")
+    .eq("unidade_id", unidadeId)
+    .eq("conta_cartao_id", cartaoId)
+    .gte("fechamento", de)
+    .lte("fechamento", ate);
+  if (error) throw erroDeNegocio(error);
+  const ids = ((faturas ?? []) as { id: string }[]).map((f) => f.id);
+  if (ids.length === 0) return [];
+  const { data, error: erroParcelas } = await supabase
+    .from("fin_parcelas")
+    .select("numero, total_parcelas, valor, status, fin_lancamentos!inner(id, descricao, data_competencia)")
+    .eq("unidade_id", unidadeId)
+    .in("fatura_id", ids)
+    .neq("status", "cancelado")
+    .limit(2000);
+  if (erroParcelas) throw erroDeNegocio(erroParcelas);
+  type Row = { numero: number; total_parcelas: number; valor: number | string; fin_lancamentos: { id: string; descricao: string; data_competencia: string } };
+  return ((data ?? []) as unknown as Row[]).map((r) => ({
+    lancamentoId: r.fin_lancamentos.id,
+    descricao: r.fin_lancamentos.descricao,
+    dataCompetencia: r.fin_lancamentos.data_competencia,
+    numero: r.numero,
+    totalParcelas: r.total_parcelas,
+    valorCentavos: Math.round(Number(r.valor) * 100),
+  }));
+}
+
+/** Conta "Arraste de contas antigas" em Saídas Não Operacionais: devolve a que existe ou cria
+ * (Gestão/master, pela RLS de categorias). */
+export async function garantirContaArraste(unidadeId: string): Promise<string> {
+  const supabase = await createClient();
+  const buscar = async () => {
+    const { data } = await supabase
+      .from("fin_categorias")
+      .select("id")
+      .eq("unidade_id", unidadeId)
+      .eq("nivel", "conta")
+      .eq("arquivado", false)
+      .eq("papel_dre", "saida_nao_operacional")
+      .ilike("nome", NOME_CONTA_ARRASTE)
+      .limit(1);
+    return ((data ?? []) as { id: string }[])[0]?.id ?? null;
+  };
+  const existente = await buscar();
+  if (existente) return existente;
+  const { data: grupo } = await supabase
+    .from("fin_categorias")
+    .select("id")
+    .eq("unidade_id", unidadeId)
+    .eq("codigo_sistema", "saidas_nao_operacionais")
+    .maybeSingle();
+  const grupoId = (grupo as { id: string } | null)?.id;
+  if (!grupoId) throw new ErroPublico("Não achei o grupo Saídas Não Operacionais no Plano de Contas desta unidade.");
+  try {
+    return (await criarCategoriaPersonalizada({ unidadeId, parentId: grupoId, nome: NOME_CONTA_ARRASTE })).id;
+  } catch (erro) {
+    // Duas pessoas conciliando ao mesmo tempo: a outra já criou.
+    const criada = await buscar();
+    if (criada) return criada;
+    throw erro;
+  }
 }

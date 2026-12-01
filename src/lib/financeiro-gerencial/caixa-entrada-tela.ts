@@ -12,6 +12,7 @@ const ROTULO_TIPO: Record<TipoDocumentoLido, string> = {
   recibo: "Recibo",
   comprovante: "Comprovante",
   extrato: "Extrato bancário",
+  fatura_cartao: "Fatura do cartão",
   outro: "Documento",
 };
 

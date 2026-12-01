@@ -299,6 +299,12 @@ async function lerTravada(entradaId: string, criadoPor: string | null, lendoDesd
 
   // Códigos curtos -> ids do Plano de Contas da unidade.
   extracao.itens = extracao.itens.map((i) => ({ ...i, planoContasCodigo: i.planoContasCodigo ? (idPorCodigo.get(i.planoContasCodigo) ?? null) : null }));
+  if (extracao.fatura) {
+    extracao.fatura.linhas = extracao.fatura.linhas.map((l) => ({
+      ...l,
+      planoContasCodigo: l.planoContasCodigo ? (idPorCodigo.get(l.planoContasCodigo) ?? null) : null,
+    }));
+  }
   // Chave de acesso: a do XML, a impressa no DANFE ou a do nome do arquivo. O CNPJ do emitente sai dela (a
   // leitura do PDF já trocou emitente por destinatário).
   const chave = entrada.chave_acesso ?? extracao.chaveAcesso ?? chaveNoTexto(entrada.nome_arquivo);
