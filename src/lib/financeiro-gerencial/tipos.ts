@@ -123,6 +123,12 @@ export type Lancamento = {
   criadoPorNome: string;
   criadoEm: string;
   parcelas: Parcela[];
+  /** Nota (fin_documentos) a que o lançamento pertence: editar abre a nota inteira (01/12/2026). */
+  documentoId?: string | null;
+  documentoNumero?: string | null;
+  contraparteId?: string | null;
+  contraparteNome?: string | null;
+  contraparteDocumento?: string | null;
 };
 
 /** Uma linha manual do formulário de lançamento (Receita/Despesa) - "Vencimento

@@ -460,10 +460,15 @@ type LancamentoRow = {
   criado_por: string;
   criado_em: string;
   fin_categorias: { nome: string } | null;
+  documento_id?: string | null;
+  contraparte_id?: string | null;
+  fin_contrapartes?: { nome: string; documento: string | null } | null;
+  fin_documentos?: { numero: string | null } | null;
 };
 
+// Fornecedor e nota entram para a busca e para editar a nota inteira (01/12/2026).
 const COLUNAS_LANCAMENTO =
-  "id, tipo, categoria_id, descricao, data_competencia, conta_financeira_id, observacao, origem, recorrencia_id, criado_por, criado_em, fin_categorias(nome)";
+  "id, tipo, categoria_id, descricao, data_competencia, conta_financeira_id, observacao, origem, recorrencia_id, criado_por, criado_em, documento_id, contraparte_id, fin_categorias(nome), fin_contrapartes(nome, documento), fin_documentos(numero)";
 
 type ParcelaRow = {
   id: string;
@@ -538,6 +543,11 @@ function lancamentoDaLinha(row: LancamentoRow, parcelas: Parcela[], nomeCriador:
     criadoPorNome: nomeCriador,
     criadoEm: row.criado_em,
     parcelas,
+    documentoId: row.documento_id ?? null,
+    documentoNumero: row.fin_documentos?.numero ?? null,
+    contraparteId: row.contraparte_id ?? null,
+    contraparteNome: row.fin_contrapartes?.nome ?? null,
+    contraparteDocumento: row.fin_contrapartes?.documento ?? null,
   };
 }
 

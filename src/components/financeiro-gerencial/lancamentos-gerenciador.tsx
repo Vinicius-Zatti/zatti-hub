@@ -21,6 +21,14 @@ import { DicaVirarCelular } from "@/components/dica-virar-celular";
 import { ModalFlutuante } from "@/components/modal-flutuante";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { DocumentoModal } from "@/components/financeiro-gerencial/documento-modal";
+import { ArquivosDaNota, EditarNotaLancada } from "@/components/financeiro-gerencial/nota-lancada";
+import {
+  arquivosDoLancamentoAction,
+  listarContrapartesAction,
+  trocarContraparteAction,
+} from "@/app/(app)/financeiro-gerencial/lancamentos/documentos-actions";
+import type { Contraparte, DocumentoParaEdicao } from "@/lib/banco/financeiro-documentos";
+import { combinaBusca, textoBuscaLancamento } from "@/lib/financeiro-gerencial/busca-lancamentos";
 import { calcularSaldoAberto, somarValores } from "@/lib/financeiro-gerencial/parcelas";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { listarContasComCaminho } from "@/lib/financeiro-gerencial/categorias";
@@ -42,7 +50,6 @@ import type {
   StatusParcela,
   TipoLancamento,
 } from "@/lib/financeiro-gerencial/tipos";
-import { normalizarBusca } from "@/lib/busca";
 
 const STATUS_LABEL: Record<StatusParcela, string> = {
   aberto: "Em aberto",
@@ -224,16 +231,15 @@ export function LancamentosGerenciador({
     [lancamentos],
   );
 
+  const nomeConta = useMemo(() => {
+    const porId = new Map(contas.map((c) => [c.id, c.nome]));
+    return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
+  }, [contas]);
+
   const linhasFiltradas = useMemo(() => {
-    const termo = normalizarBusca(busca);
+    const termo = busca.trim();
     return todasAsLinhas.filter(({ lancamento, parcela }) => {
-      if (
-        termo &&
-        !normalizarBusca(lancamento.descricao).includes(termo) &&
-        !normalizarBusca(lancamento.categoriaNome).includes(termo)
-      ) {
-        return false;
-      }
+      if (termo && !combinaBusca(textoBuscaLancamento(lancamento, parcela, nomeConta), termo)) return false;
       if (filtroCategoriaId && lancamento.categoriaId !== filtroCategoriaId) return false;
       if (filtroStatus && parcela.status !== filtroStatus) return false;
       if (competenciaDe && lancamento.dataCompetencia < competenciaDe) return false;
@@ -242,7 +248,7 @@ export function LancamentosGerenciador({
       if (vencimentoAte && parcela.dataPrevista > vencimentoAte) return false;
       return true;
     });
-  }, [todasAsLinhas, busca, filtroCategoriaId, filtroStatus, competenciaDe, competenciaAte, vencimentoDe, vencimentoAte]);
+  }, [todasAsLinhas, nomeConta, busca, filtroCategoriaId, filtroStatus, competenciaDe, competenciaAte, vencimentoDe, vencimentoAte]);
 
   const linhasOrdenadas = useMemo(() => {
     const sinal = direcao === "asc" ? 1 : -1;
@@ -289,7 +295,7 @@ export function LancamentosGerenciador({
                 type="text"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
-                placeholder="Descrição ou Plano de Contas..."
+                placeholder={`${tipo === "receita" ? "Cliente" : "Fornecedor"}, CNPJ, nº da nota, valor, data, descrição...`}
                 className="w-full rounded-md border border-cinza-claro py-1.5 pl-8 pr-2 text-sm text-cinza focus:border-ambar focus:outline-none"
               />
             </div>
@@ -371,7 +377,7 @@ export function LancamentosGerenciador({
 
       <DicaVirarCelular />
       <TabelaRolavel className="max-h-[70vh] rounded-lg border border-cinza-claro bg-branco" ariaLabel={`Tabela de ${titulo.toLowerCase()}`}>
-        <table className="w-full min-w-[980px] text-sm">
+        <table className="w-full min-w-[1140px] text-sm">
           <thead>
             <tr className="bg-azul-petroleo text-branco">
               <Th larguraFixa="96px">
@@ -390,6 +396,7 @@ export function LancamentosGerenciador({
                 Valor
               </Th>
               <Th>Descrição</Th>
+              <Th>{tipo === "receita" ? "Cliente" : "Fornecedor"}</Th>
               <Th align="center" larguraFixa="72px">
                 Parcela
               </Th>
@@ -415,14 +422,14 @@ export function LancamentosGerenciador({
             ))}
             {lancamentos.length === 0 && (
               <tr>
-                <td colSpan={8} className="p-4 text-center text-sm text-cinza-medio">
+                <td colSpan={9} className="p-4 text-center text-sm text-cinza-medio">
                   Nenhum lançamento ainda.
                 </td>
               </tr>
             )}
             {lancamentos.length > 0 && linhasOrdenadas.length === 0 && (
               <tr>
-                <td colSpan={8} className="p-4 text-center text-sm text-cinza-medio">
+                <td colSpan={9} className="p-4 text-center text-sm text-cinza-medio">
                   Nenhum lançamento encontrado com esses filtros.
                 </td>
               </tr>
@@ -435,7 +442,7 @@ export function LancamentosGerenciador({
                   Total ({linhasOrdenadas.length} {linhasOrdenadas.length === 1 ? "lançamento" : "lançamentos"})
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">R$ {formatarMoeda(totalValor)}</td>
-                <td colSpan={5}></td>
+                <td colSpan={6}></td>
               </tr>
             </tfoot>
           )}
@@ -746,6 +753,12 @@ export function EdicaoLancamento({
 }) {
   const recorrenciaId = lancamento.origem === "recorrencia" ? lancamento.recorrenciaId : null;
   const [modo, setModo] = useState<"escolher" | "este" | "recorrente">(recorrenciaId ? "escolher" : "este");
+
+  // Lançamento que veio de nota (Caixa de Entrada ou "Nota com vários Plano de Contas"): abre a nota
+  // inteira, igual ao Revisar e lançar, com fornecedor, itens e o documento para abrir (01/12/2026).
+  if (lancamento.documentoId) {
+    return <EditarNotaLancada documentoId={lancamento.documentoId} categorias={categorias} contas={contas} onFechar={onFechar} />;
+  }
 
   if (modo === "escolher") {
     return (
@@ -1059,6 +1072,45 @@ function FormularioEditarLancamento({
   );
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Fornecedor/cliente e documento anexado, como no Revisar e lançar (01/12/2026).
+  const rotuloContraparte = lancamento.tipo === "receita" ? "Cliente" : "Fornecedor";
+  const contraparteOriginal = lancamento.contraparteId ?? "";
+  const [contraparteId, setContraparteId] = useState(contraparteOriginal);
+  const [contrapartes, setContrapartes] = useState<Contraparte[] | null>(null);
+  const [arquivos, setArquivos] = useState<DocumentoParaEdicao["arquivos"] | null>(null);
+
+  useEffect(() => {
+    let ativo = true;
+    listarContrapartesAction()
+      .then((lista) => {
+        if (ativo) setContrapartes(lista);
+      })
+      .catch(() => {
+        if (ativo) setContrapartes([]);
+      });
+    arquivosDoLancamentoAction(lancamento.id)
+      .then((r) => {
+        if (ativo) setArquivos(r.ok ? r.arquivos : []);
+      })
+      .catch(() => {
+        if (ativo) setArquivos([]);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [lancamento.id]);
+
+  const opcoesContraparte = useMemo(() => {
+    const papel = lancamento.tipo === "receita" ? "cliente" : "fornecedor";
+    const lista = (contrapartes ?? [])
+      .filter((c) => c.tipo === "ambos" || c.tipo === papel || c.id === contraparteId)
+      .map((c) => ({ id: c.id, label: c.documento ? `${c.nome} (${c.documento})` : c.nome }));
+    // Enquanto a lista carrega, o atual já aparece pelo nome.
+    if (contraparteOriginal && !lista.some((o) => o.id === contraparteOriginal) && lancamento.contraparteNome) {
+      lista.unshift({ id: contraparteOriginal, label: lancamento.contraparteNome });
+    }
+    return lista;
+  }, [contrapartes, lancamento.tipo, lancamento.contraparteNome, contraparteId, contraparteOriginal]);
 
   function atualizarParcela(indice: number, patch: Partial<LinhaParcelaEdicao>) {
     setParcelas((atual) => atual.map((p, i) => (i === indice ? { ...p, ...patch } : p)));
@@ -1075,6 +1127,13 @@ function FormularioEditarLancamento({
         setErro(resultado.mensagem);
         return;
       }
+      if (contraparteId !== contraparteOriginal) {
+        const troca = await trocarContraparteAction({ lancamentoId: lancamento.id, contraparteId: contraparteId || null });
+        if (!troca.ok) {
+          setErro(`Lançamento salvo, mas o ${rotuloContraparte.toLowerCase()} não mudou: ${troca.mensagem}`);
+          return;
+        }
+      }
       onSalvo();
     });
   }
@@ -1082,6 +1141,21 @@ function FormularioEditarLancamento({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       <h2 className="font-display text-lg font-bold text-azul-noite">Editar lançamento</h2>
+      {arquivos === null ? (
+        <p className="text-xs text-cinza-medio">Procurando o documento...</p>
+      ) : (
+        arquivos.length > 0 && <ArquivosDaNota arquivos={arquivos} />
+      )}
+      <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
+        {rotuloContraparte}
+        <SeletorComBusca
+          value={contraparteId}
+          opcoes={opcoesContraparte}
+          onChange={setContraparteId}
+          placeholder={contrapartes === null ? "Carregando..." : "Selecionar..."}
+          vazioLabel={`Sem ${rotuloContraparte.toLowerCase()}`}
+        />
+      </label>
       <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
         Plano de Contas
         <SeletorComBusca
@@ -1233,6 +1307,14 @@ function LinhaParcela({
               Freelancer
             </span>
           )}
+        </td>
+        <td className="max-w-[200px] px-3 py-2" title={lancamento.contraparteNome ?? ""}>
+          {lancamento.contraparteNome ? (
+            <span className="block truncate">{lancamento.contraparteNome}</span>
+          ) : (
+            <span className="text-cinza-medio">-</span>
+          )}
+          {lancamento.documentoNumero && <span className="block text-xs text-cinza-medio">Nota nº {lancamento.documentoNumero}</span>}
         </td>
         <td className="px-3 py-2 text-center">
           {parcela.numero}/{parcela.totalParcelas}
