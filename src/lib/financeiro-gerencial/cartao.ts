@@ -98,6 +98,25 @@ export function referenciaFatura(dataCompra: string, diaFechamento: number): str
   return `${String(anoFinal).padStart(4, "0")}-${String(mesFinal).padStart(2, "0")}-01`;
 }
 
+/** "2026-12-01" -> "2027-01-01". */
+export function mesSeguinte(referencia: string): string {
+  const [ano, mes] = referencia.split("-").map(Number);
+  const anoFinal = mes === 12 ? ano + 1 : ano;
+  const mesFinal = mes === 12 ? 1 : mes + 1;
+  return `${String(anoFinal).padStart(4, "0")}-${String(mesFinal).padStart(2, "0")}-01`;
+}
+
+/** Fechamento e vencimento pela regra do cartão para a fatura da referência (para preencher a tela
+ * quando a fatura ainda não existe). Vence no mesmo mês se o dia do vencimento é depois do fechamento. */
+export function datasPelaRegra(referencia: string, diaFechamento: number, diaVencimento: number): { fechamento: string; vencimento: string } {
+  const dia = (ref: string, d: number) => {
+    const [ano, mes] = ref.split("-").map(Number);
+    return `${ref.slice(0, 8)}${String(Math.min(d, ultimoDiaDoMes(ano, mes - 1))).padStart(2, "0")}`;
+  };
+  const refVenc = diaVencimento > diaFechamento ? referencia : mesSeguinte(referencia);
+  return { fechamento: dia(referencia, diaFechamento), vencimento: dia(refVenc, diaVencimento) };
+}
+
 /** "2026-10-01" -> "10/2026". */
 export function formatarReferencia(referencia: string): string {
   const [ano, mes] = referencia.split("-");
