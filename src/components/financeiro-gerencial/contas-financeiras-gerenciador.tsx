@@ -10,7 +10,7 @@ import { BotaoTransferencia } from "@/components/financeiro-gerencial/transferen
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { EXPLICACAO_FATURA_CARTAO, contasQuePagam } from "@/lib/financeiro-gerencial/cartao";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
-import type { ContaFinanceiraComSaldos, TipoContaFinanceira } from "@/lib/financeiro-gerencial/tipos";
+import type { ContaFinanceira, ContaFinanceiraComSaldos, TipoContaFinanceira } from "@/lib/financeiro-gerencial/tipos";
 
 const TIPO_LABEL: Record<TipoContaFinanceira, string> = {
   banco: "Conta bancária",
@@ -133,20 +133,23 @@ function CartaoConta({ conta, onEditar }: { conta: ContaFinanceiraComSaldos; onE
   );
 }
 
-function FormularioConta({
+/** Exportado para cadastrar cartão sem sair da tela Cartões (01/12/2026): `tipoInicial` já abre no tipo. */
+export function FormularioConta({
   conta,
   contas,
+  tipoInicial,
   onSalvo,
   onCancelar,
 }: {
   conta?: ContaFinanceiraComSaldos;
-  contas: ContaFinanceiraComSaldos[];
+  contas: ContaFinanceira[];
+  tipoInicial?: TipoContaFinanceira;
   onSalvo: () => void;
   onCancelar: () => void;
 }) {
   const router = useRouter();
   const [nome, setNome] = useState(conta?.nome ?? "");
-  const [tipo, setTipo] = useState<TipoContaFinanceira>(conta?.tipo ?? "banco");
+  const [tipo, setTipo] = useState<TipoContaFinanceira>(conta?.tipo ?? tipoInicial ?? "banco");
   const [saldoInicial, setSaldoInicial] = useState<number | null>(conta?.saldoInicial ?? 0);
   const [dataSaldoInicial, setDataSaldoInicial] = useState(conta?.dataSaldoInicial ?? hoje());
   const [ativo, setAtivo] = useState(conta?.ativo ?? true);
@@ -195,7 +198,7 @@ function FormularioConta({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-      <h2 className="font-display text-lg font-bold text-azul-noite">{conta ? "Editar conta financeira" : "Nova conta financeira"}</h2>
+      <h2 className="font-display text-lg font-bold text-azul-noite">{conta ? "Editar conta financeira" : tipoInicial === "cartao_credito" ? "Novo cartão de crédito" : "Nova conta financeira"}</h2>
       <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
         Nome
         <input

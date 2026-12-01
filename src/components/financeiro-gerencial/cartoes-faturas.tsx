@@ -9,6 +9,7 @@ import { ModalFlutuante } from "@/components/modal-flutuante";
 import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
+import { FormularioConta } from "@/components/financeiro-gerencial/contas-financeiras-gerenciador";
 import {
   EXPLICACAO_FATURA_CARTAO,
   ROTULO_SITUACAO_FATURA,
@@ -51,6 +52,8 @@ type Props = {
 export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, nomesContas, hoje, podeGestao }: Props) {
   const router = useRouter();
   const [abertaId, setAbertaId] = useState<string | null>(null);
+  // Cadastrar cartão aqui mesmo, numa janela por cima (Vinícius, 01/12/2026: "eu vim aqui em cartões").
+  const [cadastrando, setCadastrando] = useState(false);
   const cartao = cartoes.find((c) => c.id === cartaoId) ?? null;
   const referenciaAtual = cartao?.diaFechamento ? referenciaFatura(hoje, cartao.diaFechamento) : null;
   const aberta = faturas.find((f) => f.id === abertaId) ?? null;
@@ -61,16 +64,45 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5 pb-10">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-azul-noite">Cartões</h1>
-        <p className="text-sm text-cinza-medio">
-          A compra no cartão entra na DRE pela data da compra. O dinheiro só sai do banco no pagamento da fatura.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-azul-noite">Cartões</h1>
+          <p className="text-sm text-cinza-medio">
+            A compra no cartão entra na DRE pela data da compra. O dinheiro só sai do banco no pagamento da fatura.
+          </p>
+        </div>
+        {podeGestao && cartoes.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setCadastrando(true)}
+            className="shrink-0 rounded-md bg-ambar px-3 py-1.5 text-xs font-bold text-azul-noite hover:brightness-95"
+          >
+            + Novo cartão
+          </button>
+        )}
       </div>
+
+      <ModalFlutuante aberto={cadastrando} onFechar={() => setCadastrando(false)}>
+        {cadastrando && (
+          <FormularioConta
+            contas={[...contasPagadoras, ...cartoes]}
+            tipoInicial="cartao_credito"
+            onSalvo={() => setCadastrando(false)}
+            onCancelar={() => setCadastrando(false)}
+          />
+        )}
+      </ModalFlutuante>
 
       {cartoes.length === 0 ? (
         <p className="rounded-lg border border-cinza-claro bg-branco p-4 text-sm text-cinza-medio">
-          Nenhum cartão de crédito cadastrado. Cadastre em Contas financeiras com o tipo &quot;Cartão de crédito&quot;.
+          Nenhum cartão de crédito cadastrado.{" "}
+          {podeGestao ? (
+            <button type="button" onClick={() => setCadastrando(true)} className="font-semibold text-azul-petroleo underline hover:brightness-110">
+              Cadastrar cartão de crédito
+            </button>
+          ) : (
+            <>Peça a quem é da Gestão para cadastrar o cartão.</>
+          )}
         </p>
       ) : (
         <>

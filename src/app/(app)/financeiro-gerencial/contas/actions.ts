@@ -21,6 +21,7 @@ export async function criarContaFinanceiraAction(input: unknown): Promise<Result
     const entrada = validarEntrada(contaFinanceiraEntradaSchema, input);
     const conta = await criarContaFinanceira({ ...entrada, unidadeId: acesso.unidadeId, criadoPor: acesso.userId });
     revalidatePath("/financeiro-gerencial/contas");
+    revalidatePath("/financeiro-gerencial/cartoes");
     return { ok: true, conta };
   } catch (err) {
     return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível criar a conta financeira.") };
