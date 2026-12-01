@@ -462,7 +462,8 @@ export function LancamentosGerenciador({
         tipoFixo
       />
 
-      <ModalFlutuante aberto={editando !== null} onFechar={() => setEditando(null)}>
+      {/* Nota abre larga, como no Revisar e lançar (01/12/2026). */}
+      <ModalFlutuante aberto={editando !== null} onFechar={() => setEditando(null)} larga={Boolean(editando?.documentoId)}>
         {editando && <EdicaoLancamento lancamento={editando} categorias={categorias} contas={contas} onFechar={() => setEditando(null)} />}
       </ModalFlutuante>
     </div>

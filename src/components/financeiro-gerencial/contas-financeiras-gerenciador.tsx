@@ -324,7 +324,7 @@ export function FormularioConta({
           disabled={isPending}
           className="flex-1 rounded-lg bg-ambar px-4 py-2.5 text-sm font-bold text-azul-noite disabled:opacity-50"
         >
-          {isPending ? "Salvando..." : conta ? "Salvar" : "Adicionar conta"}
+          {isPending ? "Salvando..." : conta ? "Salvar" : ehCartao ? "Adicionar cartão" : "Adicionar conta"}
         </button>
         <button
           type="button"
