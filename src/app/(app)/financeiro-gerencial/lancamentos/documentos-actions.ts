@@ -8,6 +8,7 @@ import { competenciasFechadas } from "@/lib/banco/financeiro-gerencial-v1";
 import { obterLancamento } from "@/lib/banco/financeiro-gerencial";
 import type { Lancamento } from "@/lib/financeiro-gerencial/tipos";
 import {
+  arquivosDoLancamento,
   baixarVencimentoDocumento,
   criarContraparte,
   criarDocumento,
@@ -185,6 +186,18 @@ export async function editarDocumentoAction(input: unknown): Promise<ResultadoDo
     return { ok: true, documentoId };
   } catch (err) {
     return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível salvar a nota.") };
+  }
+}
+
+/** Arquivos anexados a um lançamento avulso, para "Abrir documento" na edição (01/12/2026). */
+export async function arquivosDoLancamentoAction(
+  lancamentoId: string,
+): Promise<{ ok: true; arquivos: DocumentoParaEdicao["arquivos"] } | { ok: false; mensagem: string }> {
+  const acesso = await requireFinanceiroGerencial();
+  try {
+    return { ok: true, arquivos: await arquivosDoLancamento(acesso.unidadeId, z.string().uuid().parse(lancamentoId)) };
+  } catch (err) {
+    return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível listar os arquivos.") };
   }
 }
 

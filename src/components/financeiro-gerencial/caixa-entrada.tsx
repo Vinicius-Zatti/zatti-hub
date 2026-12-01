@@ -25,6 +25,7 @@ import { CaixaEntradaConfigurar } from "@/components/financeiro-gerencial/caixa-
 import { DocumentoModal, opcoesPlanoDeContas } from "@/components/financeiro-gerencial/documento-modal";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { FormularioTransferencia } from "@/components/financeiro-gerencial/transferencia-modal";
+import { BotaoAbrirDocumento } from "@/components/financeiro-gerencial/nota-lancada";
 import {
   descricaoSugerida,
   formatarDataHoraBr,
@@ -581,8 +582,10 @@ function CabecalhoRevisao({ entrada, onVincular, onRecorrente }: { entrada: Entr
   const ex = entrada.extracao;
   // Comprovante de conta que se repete: em vez de lançar avulso, vincula ao pagamento já agendado
   // ou cadastra a conta recorrente (23/11/2026).
+  // "Abrir documento" (01/12/2026): conferir a nota de novo sem fechar o Revisar e lançar.
   const atalhos = (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-start gap-2">
+      <BotaoAbrirDocumento obterLink={() => linkOriginalAction(entrada.id)} rotulo={`Abrir documento (${entrada.nomeArquivo})`} />
       <button
         type="button"
         onClick={onVincular}

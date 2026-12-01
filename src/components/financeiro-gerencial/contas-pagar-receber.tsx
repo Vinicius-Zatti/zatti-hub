@@ -6,8 +6,6 @@ import {
   baixarVencimentoDocumentoAction,
   corrigirPagamentoAction,
   criarContraparteAction,
-  editarDocumentoAction,
-  linkArquivoDocumentoAction,
   obterDocumentoParaEdicaoAction,
   obterLancamentoAction,
   listarContrapartesAction,
@@ -20,7 +18,8 @@ import { DicaCalculo } from "@/components/dica-calculo";
 import { ModalFlutuante } from "@/components/modal-flutuante";
 import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
-import { DocumentoModal, FormularioDocumento } from "@/components/financeiro-gerencial/documento-modal";
+import { DocumentoModal } from "@/components/financeiro-gerencial/documento-modal";
+import { ArquivosDaNota, FormularioNotaLancada } from "@/components/financeiro-gerencial/nota-lancada";
 import { EdicaoLancamento } from "@/components/financeiro-gerencial/lancamentos-gerenciador";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { rotuloContaComGrupo } from "@/lib/financeiro-gerencial/categorias";
@@ -1076,75 +1075,14 @@ function EditarConta({
   // Uma linha por lançamento (nota com vários Plano de Contas tem um lançamento por linha).
   const lancamentos = [...new Map(grupo.titulos.map((t) => [t.lancamentoId, t])).values()];
 
-  function abrirArquivo(entradaId: string) {
-    setErro(null);
-    const janela = window.open("", "_blank");
-    startTransition(async () => {
-      const r = await linkArquivoDocumentoAction(entradaId);
-      if (!r.ok) {
-        janela?.close();
-        setErro(r.mensagem);
-        return;
-      }
-      if (janela) janela.location.href = r.url;
-      else window.open(r.url, "_blank", "noopener");
-    });
-  }
-
-  const listaArquivos = nota && (
-    <div className="flex flex-col gap-1">
-      {nota.arquivos.length === 0 && <p className="text-xs text-cinza-medio">Nenhum arquivo ligado a esta nota.</p>}
-      {nota.arquivos.map((a) => (
-        <div key={a.entradaId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-cinza-claro bg-branco px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1 truncate" title={a.nome}>
-            {a.nome}
-          </span>
-          <button
-            type="button"
-            onClick={() => abrirArquivo(a.entradaId)}
-            disabled={isPending}
-            className="rounded-md border border-azul-petroleo px-2 py-1 text-xs font-semibold text-azul-petroleo hover:bg-azul-petroleo/10 disabled:opacity-50"
-          >
-            Abrir
-          </button>
-        </div>
-      ))}
-    </div>
-  );
+  const listaArquivos = nota && <ArquivosDaNota arquivos={nota.arquivos} />;
 
   if (nota && editandoNota) {
     return (
-      <FormularioDocumento
-        titulo="Editar nota"
+      <FormularioNotaLancada
+        nota={nota}
         categorias={categorias}
         contas={contas}
-        tipoFixo
-        valoresIniciais={{
-          tipo: nota.tipo,
-          contraparteId: nota.contraparteId,
-          numero: nota.numero,
-          descricao: nota.descricao,
-          dataEmissao: nota.dataEmissao,
-          dataCompetencia: nota.dataCompetencia,
-          contaFinanceiraId: nota.contaFinanceiraId,
-          observacao: nota.observacao,
-          linhas: nota.linhas,
-          vencimentos: nota.vencimentos,
-        }}
-        cabecalho={
-          <div className="flex flex-col gap-2">
-            <div className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">Arquivos da nota</div>
-            {listaArquivos}
-            {nota.travado && (
-              <p className="rounded-md bg-ambar/10 px-3 py-2 text-xs text-cinza">
-                Esta nota já tem {tipo === "receita" ? "recebimento" : "pagamento"}: dá para mudar {rotulo.toLowerCase()}, dados e Plano de Contas,
-                mas valores e vencimentos ficam como estão.
-              </p>
-            )}
-            {erro && <p className="text-sm text-vermelho">{erro}</p>}
-          </div>
-        }
-        aoSalvar={(documento) => editarDocumentoAction({ documentoId: nota.documentoId, documento })}
         onCancelar={() => setEditandoNota(false)}
         onSalvo={() => onFechar()}
       />
@@ -1220,7 +1158,6 @@ function EditarConta({
           {erroNota && <p className="text-sm text-vermelho">{erroNota}</p>}
           {nota && (
             <>
-              <div className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">Arquivos da nota</div>
               {listaArquivos}
             </>
           )}

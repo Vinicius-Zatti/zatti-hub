@@ -261,6 +261,20 @@ export async function obterDocumentoParaEdicao(unidadeId: string, documentoId: s
   };
 }
 
+/** Arquivos da Caixa de Entrada ligados a um lançamento avulso (anexados a ele), para abrir de novo
+ * na edição (01/12/2026). */
+export async function arquivosDoLancamento(unidadeId: string, lancamentoId: string): Promise<DocumentoParaEdicao["arquivos"]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("fin_caixa_entrada")
+    .select("id, nome_arquivo, mime, recebido_em")
+    .eq("unidade_id", unidadeId)
+    .eq("lancamento_id", lancamentoId)
+    .order("recebido_em");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { id: string; nome_arquivo: string; mime: string }[]).map((a) => ({ entradaId: a.id, nome: a.nome_arquivo, mime: a.mime }));
+}
+
 /** Regrava a nota inteira (24/11/2026). Mesmo rateio de `criarDocumento`; só Gestão/master. */
 export async function editarDocumento(documentoId: string, entrada: Omit<DocumentoEntrada, "origem">): Promise<string> {
   const supabase = await createClient();
