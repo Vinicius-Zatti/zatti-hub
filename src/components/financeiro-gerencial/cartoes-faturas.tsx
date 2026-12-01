@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { alterarVencimentoFaturaAction, pagarFaturaAction } from "@/app/(app)/financeiro-gerencial/cartoes/actions";
+import { gravarDatasFaturaAction, pagarFaturaAction } from "@/app/(app)/financeiro-gerencial/cartoes/actions";
 import { CampoNumero } from "@/components/campo-numero";
 import { DicaCalculo } from "@/components/dica-calculo";
 import { ModalFlutuante } from "@/components/modal-flutuante";
@@ -13,7 +13,9 @@ import { FormularioConta } from "@/components/financeiro-gerencial/contas-financ
 import {
   EXPLICACAO_FATURA_CARTAO,
   ROTULO_SITUACAO_FATURA,
+  datasPelaRegra,
   formatarReferencia,
+  mesSeguinte,
   referenciaFatura,
   type Fatura,
   type SituacaoFatura,
@@ -55,7 +57,13 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
   // Cadastrar cartão aqui mesmo, numa janela por cima (Vinícius, 01/12/2026: "eu vim aqui em cartões").
   const [cadastrando, setCadastrando] = useState(false);
   const cartao = cartoes.find((c) => c.id === cartaoId) ?? null;
-  const referenciaAtual = cartao?.diaFechamento ? referenciaFatura(hoje, cartao.diaFechamento) : null;
+  // Fatura atual: a primeira que ainda não fechou pelas datas reais; sem ela, a regra do cartão.
+  const referenciaAtual =
+    [...faturas].sort((x, y) => x.fechamento.localeCompare(y.fechamento)).find((f) => f.fechamento >= hoje)?.referencia ??
+    (cartao?.diaFechamento ? referenciaFatura(hoje, cartao.diaFechamento) : null);
+  // Datas reais da fatura (01/12/2026): abre o formulário já no mês da fatura atual.
+  const [editandoDatas, setEditandoDatas] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
   const aberta = faturas.find((f) => f.id === abertaId) ?? null;
   const opcoesCartao = useMemo(
     () => cartoes.map((c) => ({ id: c.id, label: c.ativo ? c.nome : `${c.nome} (inativo)` })),
@@ -125,9 +133,28 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
                 <span>Vence dia {cartao.diaVencimento}</span>
                 <span>Paga por: {cartao.contaPagadoraId ? (nomesContas[cartao.contaPagadoraId] ?? "-") : "não definido"}</span>
                 <DicaCalculo rotulo="Como a fatura é escolhida" texto={EXPLICACAO_FATURA_CARTAO} />
+                {podeGestao && (
+                  <button
+                    type="button"
+                    onClick={() => setEditandoDatas(true)}
+                    title="Quando o banco fecha ou vence a fatura em outro dia, grave a data real aqui."
+                    className="rounded-md border border-azul-petroleo px-2 py-1 text-xs font-semibold text-azul-petroleo hover:bg-azul-petroleo/10"
+                  >
+                    Datas da fatura
+                  </button>
+                )}
               </div>
             )}
           </div>
+
+          {aviso && (
+            <div role="status" className="flex items-center justify-between gap-3 rounded-lg border-2 border-verde bg-verde/15 px-4 py-2 text-sm font-medium text-verde">
+              <span>{aviso}</span>
+              <button type="button" onClick={() => setAviso(null)} className="rounded-md bg-verde px-3 py-1 text-xs font-semibold text-white">
+                Lido
+              </button>
+            </div>
+          )}
 
           {faturas.length === 0 ? (
             <p className="rounded-lg border border-cinza-claro bg-branco p-4 text-sm text-cinza-medio">
@@ -190,6 +217,22 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
         </>
       )}
 
+      <ModalFlutuante aberto={editandoDatas} onFechar={() => setEditandoDatas(false)}>
+        {editandoDatas && cartao && (
+          <DatasFatura
+            cartao={cartao}
+            faturas={faturas}
+            referenciaInicial={referenciaAtual ?? `${hoje.slice(0, 8)}01`}
+            mesEditavel
+            onVoltar={() => setEditandoDatas(false)}
+            onSalvo={(mensagem) => {
+              setEditandoDatas(false);
+              setAviso(mensagem);
+            }}
+          />
+        )}
+      </ModalFlutuante>
+
       <ModalFlutuante aberto={aberta !== null} onFechar={() => setAbertaId(null)} larga>
         {aberta && cartao && (
           <DetalheFatura
@@ -200,6 +243,11 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
             nomesContas={nomesContas}
             hoje={hoje}
             podeGestao={podeGestao}
+            faturas={faturas}
+            onDatasSalvas={(mensagem) => {
+              setAbertaId(null);
+              setAviso(mensagem);
+            }}
             onFechar={() => setAbertaId(null)}
           />
         )}
@@ -208,7 +256,7 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
   );
 }
 
-type Modo = "ver" | "pagar" | "vencimento";
+type Modo = "ver" | "pagar" | "datas";
 
 function DetalheFatura({
   fatura,
@@ -217,6 +265,8 @@ function DetalheFatura({
   nomesContas,
   hoje,
   podeGestao,
+  faturas,
+  onDatasSalvas,
   onFechar,
 }: {
   fatura: Fatura;
@@ -225,6 +275,8 @@ function DetalheFatura({
   nomesContas: Record<string, string>;
   hoje: string;
   podeGestao: boolean;
+  faturas: Fatura[];
+  onDatasSalvas: (mensagem: string) => void;
   onFechar: () => void;
 }) {
   const [modo, setModo] = useState<Modo>("ver");
@@ -242,8 +294,17 @@ function DetalheFatura({
       />
     );
   }
-  if (modo === "vencimento") {
-    return <AlterarVencimento titulo={titulo} fatura={fatura} onVoltar={() => setModo("ver")} />;
+  if (modo === "datas") {
+    return (
+      <DatasFatura
+        cartao={cartao}
+        faturas={faturas}
+        referenciaInicial={fatura.referencia}
+        mesEditavel={false}
+        onVoltar={() => setModo("ver")}
+        onSalvo={onDatasSalvas}
+      />
+    );
   }
 
   return (
@@ -260,10 +321,10 @@ function DetalheFatura({
           {podeGestao && (
             <button
               type="button"
-              onClick={() => setModo("vencimento")}
+              onClick={() => setModo("datas")}
               className="rounded-md border border-cinza-claro px-3 py-1.5 text-xs font-semibold text-cinza-medio"
             >
-              Alterar vencimento
+              Datas da fatura
             </button>
           )}
           {fatura.saldo > 0 && (
@@ -459,50 +520,112 @@ function PagamentoFatura({
   );
 }
 
-function AlterarVencimento({ titulo, fatura, onVoltar }: { titulo: string; fatura: Fatura; onVoltar: () => void }) {
+/** Datas reais da fatura (Vinícius, 01/12/2026): o banco muda o dia do fechamento de um mês para o
+ * outro. Grava fechamento e vencimento desta fatura e o fechamento da próxima, como vêm impressos. */
+function DatasFatura({
+  cartao,
+  faturas,
+  referenciaInicial,
+  mesEditavel,
+  onVoltar,
+  onSalvo,
+}: {
+  cartao: ContaFinanceira;
+  faturas: Fatura[];
+  referenciaInicial: string;
+  mesEditavel: boolean;
+  onVoltar: () => void;
+  onSalvo: (mensagem: string) => void;
+}) {
   const router = useRouter();
-  const [vencimento, setVencimento] = useState(fatura.vencimento);
+  const diaF = cartao.diaFechamento ?? 1;
+  const diaV = cartao.diaVencimento ?? 1;
+  const datasDe = (ref: string) => {
+    const f = faturas.find((x) => x.referencia === ref);
+    return f ? { fechamento: f.fechamento, vencimento: f.vencimento } : datasPelaRegra(ref, diaF, diaV);
+  };
+  const [referencia, setReferencia] = useState(referenciaInicial);
+  const [fechamento, setFechamento] = useState(() => datasDe(referenciaInicial).fechamento);
+  const [vencimento, setVencimento] = useState(() => datasDe(referenciaInicial).vencimento);
+  const [proximoFechamento, setProximoFechamento] = useState(
+    () => faturas.find((x) => x.referencia === mesSeguinte(referenciaInicial))?.fechamento ?? "",
+  );
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  function trocarMes(mes: string) {
+    if (!/^\d{4}-\d{2}$/.test(mes)) return;
+    const ref = `${mes}-01`;
+    const datas = datasDe(ref);
+    setReferencia(ref);
+    setFechamento(datas.fechamento);
+    setVencimento(datas.vencimento);
+    setProximoFechamento(faturas.find((x) => x.referencia === mesSeguinte(ref))?.fechamento ?? "");
+  }
 
   function confirmar(e: FormEvent) {
     e.preventDefault();
     setErro(null);
     startTransition(async () => {
-      const r = await alterarVencimentoFaturaAction({ faturaId: fatura.id, vencimento });
+      const r = await gravarDatasFaturaAction({
+        cartaoId: cartao.id,
+        referencia,
+        fechamento,
+        vencimento,
+        proximoFechamento: proximoFechamento || null,
+      });
       if (!r.ok) {
         setErro(r.mensagem);
         return;
       }
       router.refresh();
-      onVoltar();
+      onSalvo(r.mensagem);
     });
   }
 
+  const campo = "w-full rounded-md border border-cinza-claro px-3 py-2 text-sm text-cinza";
+  const rotulo = "flex flex-col gap-1 text-sm font-semibold text-cinza-medio";
   return (
     <form onSubmit={confirmar} className="flex flex-col gap-3">
-      <h2 className="font-display text-lg font-bold text-azul-noite">Alterar vencimento</h2>
+      <h2 className="font-display text-lg font-bold text-azul-noite">Datas da fatura - {cartao.nome}</h2>
       <p className="text-sm text-cinza-medio">
-        {titulo}. Use quando o banco mudar a data real da fatura. Todas as compras desta fatura passam a vencer na nova data.
+        Copie as datas impressas na fatura do banco. A data de fechamento decide em que fatura cai cada compra. Compras ainda não pagas
+        mudam de fatura junto; as já pagas ficam como estão.
       </p>
-      <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
-        Novo vencimento
+      <label className={rotulo}>
+        Fatura do mês
         <input
-          type="date"
+          type="month"
           required
-          value={vencimento}
-          onChange={(e) => setVencimento(e.target.value)}
-          className="w-full rounded-md border border-cinza-claro px-3 py-2 text-sm text-cinza"
+          disabled={!mesEditavel}
+          value={referencia.slice(0, 7)}
+          onChange={(e) => trocarMes(e.target.value)}
+          className={`${campo} disabled:bg-off-white`}
         />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={rotulo}>
+          Fechada em
+          <input type="date" required value={fechamento} onChange={(e) => setFechamento(e.target.value)} className={campo} />
+        </label>
+        <label className={rotulo}>
+          Vencimento
+          <input type="date" required value={vencimento} onChange={(e) => setVencimento(e.target.value)} className={campo} />
+        </label>
+      </div>
+      <label className={rotulo}>
+        Fechamento da próxima fatura (opcional)
+        <input type="date" value={proximoFechamento} onChange={(e) => setProximoFechamento(e.target.value)} className={campo} />
+        <span className="text-xs font-normal text-cinza-medio">Muitas faturas já avisam: &quot;Fechamento da próxima fatura: dd/mm&quot;.</span>
       </label>
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="mt-1 flex gap-2">
         <button
           type="submit"
-          disabled={isPending || !vencimento}
+          disabled={isPending || !fechamento || !vencimento}
           className="flex-1 rounded-lg bg-azul-noite px-4 py-2.5 text-sm font-bold text-branco disabled:opacity-50"
         >
-          {isPending ? "Salvando..." : "Salvar vencimento"}
+          {isPending ? "Salvando..." : "Salvar datas"}
         </button>
         <button
           type="button"

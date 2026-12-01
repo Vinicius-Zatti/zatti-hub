@@ -151,6 +151,29 @@ export async function pagarFatura(params: {
   return data as string;
 }
 
+/** Datas reais de uma fatura (01/12/2026, Gestão/master): o fechamento gravado passa a decidir em que
+ * fatura cai cada compra; parcelas em aberto sem pagamento mudam de fatura junto. `vencimento` nulo
+ * mantém o atual. Devolve quantas parcelas mudaram e quantas não puderam mudar. */
+export async function gravarDatasFatura(params: {
+  unidadeId: string;
+  cartaoId: string;
+  referencia: string;
+  fechamento: string;
+  vencimento: string | null;
+}): Promise<{ reatribuidas: number; travadas: number }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fin_fatura_gravar_datas", {
+    p_unidade: params.unidadeId,
+    p_cartao: params.cartaoId,
+    p_referencia: params.referencia,
+    p_fechamento: params.fechamento,
+    p_vencimento: params.vencimento,
+  });
+  if (error) throw erroDeNegocio(error);
+  const r = (data ?? {}) as { reatribuidas?: number; travadas?: number };
+  return { reatribuidas: Number(r.reatribuidas ?? 0), travadas: Number(r.travadas ?? 0) };
+}
+
 /** Corrige o vencimento real da fatura: a fatura e as parcelas dela mudam juntas (Gestão/master). */
 export async function alterarVencimentoFatura(params: { unidadeId: string; faturaId: string; vencimento: string }): Promise<void> {
   const supabase = await createClient();

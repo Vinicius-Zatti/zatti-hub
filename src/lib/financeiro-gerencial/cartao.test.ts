@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contasQuePagam, formatarReferencia, referenciaFatura, situacaoFatura, totaisFatura } from "./cartao";
+import { contasQuePagam, datasPelaRegra, formatarReferencia, mesSeguinte, referenciaFatura, situacaoFatura, totaisFatura } from "./cartao";
 
 describe("totaisFatura", () => {
   it("soma total, pago e saldo em centavos e ignora parcela cancelada", () => {
@@ -71,5 +71,21 @@ describe("formatarReferencia e contasQuePagam", () => {
       { id: "c", tipo: "caixa" as const },
     ];
     expect(contasQuePagam(contas).map((c) => c.id)).toEqual(["a", "c"]);
+  });
+});
+
+describe("datas reais da fatura (01/12/2026)", () => {
+  it("mês seguinte vira o ano", () => {
+    expect(mesSeguinte("2026-11-01")).toBe("2026-12-01");
+    expect(mesSeguinte("2026-12-01")).toBe("2027-01-01");
+  });
+
+  it("datas pela regra do cartão: vence no mês seguinte quando o vencimento é antes do fechamento", () => {
+    expect(datasPelaRegra("2026-11-01", 22, 3)).toEqual({ fechamento: "2026-11-22", vencimento: "2026-12-03" });
+    expect(datasPelaRegra("2026-10-01", 10, 20)).toEqual({ fechamento: "2026-10-10", vencimento: "2026-10-20" });
+  });
+
+  it("dia 31 em fevereiro vira o último dia do mês", () => {
+    expect(datasPelaRegra("2027-02-01", 31, 10)).toEqual({ fechamento: "2027-02-28", vencimento: "2027-03-10" });
   });
 });

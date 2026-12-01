@@ -555,6 +555,18 @@ export const alterarVencimentoFaturaEntradaSchema = z
   })
   .strict();
 
+/** Datas reais da fatura (01/12/2026): referência AAAA-MM-01, fechamento e vencimento lidos da fatura
+ * do banco e, opcional, o fechamento da próxima fatura. */
+export const datasFaturaEntradaSchema = z
+  .object({
+    cartaoId: idUuidSchema,
+    referencia: dataIsoSchema.refine((v) => v.endsWith("-01"), "Referência é o dia 1 do mês"),
+    fechamento: dataIsoSchema,
+    vencimento: dataIsoSchema,
+    proximoFechamento: dataIsoSchema.nullable(),
+  })
+  .strict();
+
 export const categoriaFinanceiraEntradaSchema = z
   .object({
     parentId: idUuidSchema,
