@@ -11,6 +11,7 @@ import {
   arquivosDoLancamento,
   baixarVencimentoDocumento,
   criarContraparte,
+  editarCondicaoContraparte,
   criarDocumento,
   corrigirPagamento,
   editarDocumento,
@@ -139,6 +140,28 @@ export async function corrigirPagamentoAction(input: unknown): Promise<{ ok: tru
 export async function listarContrapartesAction(): Promise<Contraparte[]> {
   const acesso = await requireFinanceiroGerencial();
   return listarContrapartes(acesso.unidadeId);
+}
+
+/** Prazo e forma de pagamento do fornecedor (01/12/2026). Só Gestão/master. */
+export async function editarCondicaoContraparteAction(input: unknown): Promise<ResultadoContraparte> {
+  const acesso = await requireGestaoFinanceiroGerencial();
+  try {
+    exigirEdicao(acesso, "financeiro");
+    await exigirLimiteRequisicao("fin_lancamento_criar");
+    const e = z
+      .object({
+        contraparteId: z.string().uuid(),
+        prazoDias: z.number().int().min(0).max(180).nullable(),
+        formaPagamento: z.enum(["boleto", "pix", "cartao", "transferencia", "dinheiro"]).nullable(),
+      })
+      .strict()
+      .parse(input);
+    const contraparte = await editarCondicaoContraparte({ unidadeId: acesso.unidadeId, ...e });
+    revalidatePath("/financeiro-gerencial/caixa-entrada");
+    return { ok: true, contraparte };
+  } catch (err) {
+    return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível salvar o prazo do fornecedor.") };
+  }
 }
 
 export async function criarContraparteAction(input: unknown): Promise<ResultadoContraparte> {

@@ -134,3 +134,13 @@ describe("resumoDoEnvio", () => {
     );
   });
 });
+
+describe("nota sem vencimento lido (BRF, 01/12/2026)", () => {
+  it("marca semVencimentoLido quando o documento não trouxe vencimento", () => {
+    expect(valoresIniciaisDaExtracao(extracao({ vencimentos: [] }), "2026-12-01", new Set()).semVencimentoLido).toBe(true);
+  });
+  it("não marca quando a nota trouxe duplicata", () => {
+    const v = valoresIniciaisDaExtracao(extracao({ vencimentos: [{ data: "2026-12-10", valorCentavos: 1000 }] }), "2026-12-01", new Set());
+    expect(v.semVencimentoLido).toBe(false);
+  });
+});

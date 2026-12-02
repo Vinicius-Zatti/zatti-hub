@@ -55,6 +55,8 @@ export type ValoresIniciaisDaEntrada = {
   vencimentos?: { dataPrevista: string; valor: number | null }[];
   /** Uma linha por item da nota; na gravação, itens do mesmo Plano de Contas viram uma linha. */
   itemAItem: true;
+  /** O documento não trouxe vencimento (ex.: XML da BRF sem duplicata): o prazo do fornecedor prevê. */
+  semVencimentoLido: boolean;
 };
 
 /** Valores iniciais do formulário a partir da extração: uma linha por item da nota (23/11/2026),
@@ -81,6 +83,7 @@ export function valoresIniciaisDaExtracao(e: ExtracaoComSugestao, hoje: string, 
     linhas: linhas.length > 0 ? linhas : undefined,
     vencimentos: vencimentos.length > 0 ? vencimentos : undefined,
     itemAItem: true,
+    semVencimentoLido: (e.vencimentos ?? []).length === 0,
   };
 }
 
