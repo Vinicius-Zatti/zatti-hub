@@ -130,11 +130,12 @@ export function validarSaidaDocumento(texto: string, tipoDocumento: TipoDocument
   const saida = SaidaDocumento.safeParse(bruto);
   if (!saida.success) return { ok: false, codigo: "ia_resposta_invalida", quarentena: false };
   const { linhas: brutas, situacao_documento } = saida.data;
-  const periodoInicio = isoValida(saida.data.periodo_inicio);
-  const periodoFim = isoValida(saida.data.periodo_fim);
-  if ((saida.data.periodo_inicio && !periodoInicio) || (saida.data.periodo_fim && !periodoFim)) {
-    return { ok: false, codigo: "ia_resposta_invalida", quarentena: false };
-  }
+  // Período impresso como "01/11/2026" (extrato Cora da Betones, 01/12/2026) era recusado e derrubava a
+  // leitura inteira. Aceita AAAA-MM-DD ou DD/MM/AAAA; o que não der para ler vira null (o ano então precisa
+  // vir do cabeçalho do dia, como em qualquer extrato sem período).
+  const periodo = (v: string | null) => (v ? (isoValida(v) ?? dataCompleta(v)) : null);
+  const periodoInicio = periodo(saida.data.periodo_inicio);
+  const periodoFim = periodo(saida.data.periodo_fim);
   // Agendado ou cancelado nunca prova pagamento, mesmo enviado como "extrato".
   const naoEfetivado =
     situacao_documento === "comprovante_agendado" ||
