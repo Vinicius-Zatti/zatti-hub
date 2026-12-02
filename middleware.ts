@@ -10,7 +10,7 @@ export const ROTAS_PUBLICAS = ["/login", "/primeiro-acesso", "/auth/callback", "
 // Financeiro V2 (11/10/2026): Caixa de Entrada e alerta diário, token com escopo próprio. Comparação
 // exata (não por prefixo): rota nova embaixo delas não fica sem sessão por acidente.
 export const ROTAS_PUBLICAS_EXATAS = new Set([
-  "/api/financeiro/caixa-entrada", "/api/financeiro/caixa-entrada/config", "/api/financeiro/caixa-entrada/pastas",
+  "/api/financeiro/caixa-entrada", "/api/financeiro/caixa-entrada/config", "/api/financeiro/caixa-entrada/pastas", "/api/financeiro/caixa-entrada/grupos",
   "/api/financeiro/alertas/diario", "/api/financeiro/alertas/enviados",
   // Compra do app com cadastro automático (15/10/2026): token do escopo 'provisionamento'.
   "/api/provisionamento/compra",
