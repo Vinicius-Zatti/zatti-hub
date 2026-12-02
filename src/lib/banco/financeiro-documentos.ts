@@ -13,12 +13,23 @@ import type { TipoLancamento } from "@/lib/financeiro-gerencial/tipos";
 
 export type TipoContraparte = "fornecedor" | "cliente" | "ambos";
 
+export type FormaPagamento = "boleto" | "pix" | "cartao" | "transferencia" | "dinheiro";
+
 export type Contraparte = {
   id: string;
   nome: string;
   documento: string | null;
   tipo: TipoContraparte;
+  /** Dias entre a emissão e o pagamento (01/12/2026): prevê o vencimento de nota sem duplicata. */
+  prazoDias?: number | null;
+  formaPagamento?: FormaPagamento | null;
 };
+
+const COLUNAS_CONTRAPARTE = "id, nome, documento, tipo, prazo_dias, forma_pagamento";
+type ContraparteRow = { id: string; nome: string; documento: string | null; tipo: TipoContraparte; prazo_dias: number | null; forma_pagamento: FormaPagamento | null };
+function contraparteDaLinha(r: ContraparteRow): Contraparte {
+  return { id: r.id, nome: r.nome, documento: r.documento, tipo: r.tipo, prazoDias: r.prazo_dias ?? null, formaPagamento: r.forma_pagamento ?? null };
+}
 
 export type OrigemDocumento = "manual" | "conciliacao" | "caixa_entrada" | "importacao_planilha";
 
@@ -53,18 +64,39 @@ export function normalizarDocumentoPessoa(valor: string | null | undefined): str
 
 export async function listarContrapartes(unidadeId: string): Promise<Contraparte[]> {
   const supabase = await createClient();
-  const linhas = await buscarTudo<{ id: string; nome: string; documento: string | null; tipo: TipoContraparte }>(
+  const linhas = await buscarTudo<ContraparteRow>(
     (de, ate) =>
       supabase
         .from("fin_contrapartes")
-        .select("id, nome, documento, tipo")
+        .select(COLUNAS_CONTRAPARTE)
         .eq("unidade_id", unidadeId)
         .eq("ativo", true)
         .order("nome")
         .order("id")
         .range(de, ate),
   );
-  return linhas;
+  return linhas.map(contraparteDaLinha);
+}
+
+/** Prazo e forma de pagamento do fornecedor (01/12/2026). Só Gestão/master: a política de update da
+ * tabela barra o resto (nenhuma linha volta). */
+export async function editarCondicaoContraparte(params: {
+  unidadeId: string;
+  contraparteId: string;
+  prazoDias: number | null;
+  formaPagamento: FormaPagamento | null;
+}): Promise<Contraparte> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("fin_contrapartes")
+    .update({ prazo_dias: params.prazoDias, forma_pagamento: params.formaPagamento })
+    .eq("unidade_id", params.unidadeId)
+    .eq("id", params.contraparteId)
+    .select(COLUNAS_CONTRAPARTE);
+  if (error) throw erroDeNegocio(error);
+  const linha = (data as ContraparteRow[] | null)?.[0];
+  if (!linha) throw new ErroPublico("Só quem é da Gestão altera o prazo do fornecedor.");
+  return contraparteDaLinha(linha);
 }
 
 /** Corrige data e conta de pagamentos já registrados (23/11/2026): estorna e regrava, mesmo valor,
@@ -109,11 +141,11 @@ export async function criarContraparte(params: {
   if (documento) {
     const { data: existente } = await supabase
       .from("fin_contrapartes")
-      .select("id, nome, documento, tipo")
+      .select(COLUNAS_CONTRAPARTE)
       .eq("unidade_id", params.unidadeId)
       .eq("documento", documento)
       .maybeSingle();
-    if (existente) return existente as Contraparte;
+    if (existente) return contraparteDaLinha(existente as ContraparteRow);
   }
   const { data, error } = await supabase
     .from("fin_contrapartes")
@@ -124,13 +156,13 @@ export async function criarContraparte(params: {
       tipo: params.tipo,
       criado_por: params.criadoPor,
     })
-    .select("id, nome, documento, tipo")
+    .select(COLUNAS_CONTRAPARTE)
     .single();
   if (error || !data) {
     if (error) throw erroDeNegocio(error);
     throw new Error("Falha ao criar contraparte");
   }
-  return data as Contraparte;
+  return contraparteDaLinha(data as ContraparteRow);
 }
 
 /** Monta o payload da RPC com o rateio já fechado ao centavo. Exportada para teste. */
