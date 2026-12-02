@@ -1,4 +1,5 @@
 import { somarMesesClampado, ultimoDiaDoMes } from "./datas";
+import type { LinhaRateio } from "./recorrencia-rateio";
 
 /** Todas as ocorrências nascem de uma vez na criação (sem job/cron nesta
  * fase) - por isso uma recorrência nunca é "pra sempre", sempre termina numa
@@ -94,6 +95,12 @@ export type OcorrenciaRecorrencia = {
   contaFinanceiraId: string | null;
   status: "aberto" | "parcial" | "quitado" | "cancelado";
   valorBaixado: number;
+  /** Ocorrência com rateio (01/12/2026): todos os lançamentos/parcelas do documento e os Plano de Contas,
+   * na ordem. Sem rateio: ausentes (1 lançamento + 1 parcela). `valor` e `valorBaixado` são a soma. */
+  lancamentoIds?: string[];
+  parcelaIds?: string[];
+  categorias?: string[];
+  documentoId?: string | null;
 };
 
 export type ModeloRecorrencia = {
@@ -106,12 +113,14 @@ export type ModeloRecorrencia = {
   /** Data de Pagamento/Recebimento da 1ª ocorrência (o dia vira o dia de vencimento). */
   dataPrimeiroVencimento: string;
   fim: FimRecorrencia;
+  /** Rateio em 2+ Plano de Contas (01/12/2026). Ausente ou null = só `categoriaId`. */
+  rateio?: LinhaRateio[] | null;
 };
 
 export type PlanoEdicaoRecorrencia = {
-  atualizar: { lancamentoId: string; parcelaId: string; competencia: string; dataPrevista: string }[];
+  atualizar: { lancamentoId: string; parcelaId: string; competencia: string; dataPrevista: string; lancamentoIds?: string[] }[];
   criar: { competencia: string; dataPrevista: string }[];
-  cancelar: { lancamentoId: string; parcelaId: string }[];
+  cancelar: { lancamentoId: string; parcelaId: string; parcelaIds?: string[] }[];
   /** Ocorrência paga/recebida que a nova regra alteraria - fica como está. */
   conflitos: { lancamentoId: string; competencia: string; dataPrevista: string; motivo: string }[];
 };
@@ -149,19 +158,25 @@ export function planejarEdicaoRecorrencia(ocorrencias: OcorrenciaRecorrencia[], 
       if (ocorrenciaTemBaixa(existente)) {
         plano.conflitos.push({ ...chave(existente), motivo: "passa da nova quantidade de parcelas, mas já tem pagamento/recebimento - continua valendo" });
       } else {
-        plano.cancelar.push({ lancamentoId: existente.lancamentoId, parcelaId: existente.parcelaId });
+        plano.cancelar.push({ lancamentoId: existente.lancamentoId, parcelaId: existente.parcelaId, parcelaIds: existente.parcelaIds });
       }
       continue;
     }
     if (!ocorrenciaTemBaixa(existente)) {
-      plano.atualizar.push({ lancamentoId: existente.lancamentoId, parcelaId: existente.parcelaId, competencia: novaCompetencia, dataPrevista: novaData });
+      plano.atualizar.push({
+        lancamentoId: existente.lancamentoId,
+        parcelaId: existente.parcelaId,
+        competencia: novaCompetencia,
+        dataPrevista: novaData,
+        lancamentoIds: existente.lancamentoIds,
+      });
       continue;
     }
     const diferencas = [
       existente.competencia !== novaCompetencia ? "competência" : null,
       existente.dataPrevista !== novaData ? "data de pagamento" : null,
       existente.valor !== modelo.valor ? "valor" : null,
-      existente.categoriaId !== modelo.categoriaId ? "plano de contas" : null,
+      planosDaOcorrencia(existente).join("|") !== planosDoModelo(modelo).join("|") ? "plano de contas" : null,
       existente.descricao !== modelo.descricao ? "descrição" : null,
       (existente.contaFinanceiraId ?? null) !== (modelo.contaFinanceiraId ?? null) ? "conta financeira" : null,
     ].filter((d): d is string => d !== null);
@@ -170,6 +185,51 @@ export function planejarEdicaoRecorrencia(ocorrencias: OcorrenciaRecorrencia[], 
     }
   }
   return plano;
+}
+
+function planosDaOcorrencia(o: OcorrenciaRecorrencia): string[] {
+  return o.categorias && o.categorias.length > 0 ? o.categorias : [o.categoriaId];
+}
+
+function planosDoModelo(m: ModeloRecorrencia): string[] {
+  return m.rateio && m.rateio.length >= 2 ? m.rateio.map((l) => l.categoriaId) : [m.categoriaId];
+}
+
+/** Junta os lançamentos de um mesmo documento (ocorrência com rateio) numa ocorrência só, com valores
+ * somados. Ocorrência sem documento continua como está. Ordem: a do 1º lançamento de cada grupo. */
+export function agruparOcorrencias(
+  linhas: (OcorrenciaRecorrencia & { documentoId: string | null })[],
+): OcorrenciaRecorrencia[] {
+  const grupos = new Map<string, (OcorrenciaRecorrencia & { documentoId: string | null })[]>();
+  for (const o of linhas) {
+    const k = o.documentoId ? `d:${o.documentoId}` : `l:${o.lancamentoId}:${o.parcelaId}`;
+    const g = grupos.get(k) ?? [];
+    g.push(o);
+    grupos.set(k, g);
+  }
+  return [...grupos.values()].map((g) => {
+    const primeira = g[0];
+    if (!primeira.documentoId) return primeira;
+    const ativas = g.filter((o) => o.status !== "cancelado");
+    const base = ativas.length > 0 ? ativas : g;
+    const status = base.every((o) => o.status === "cancelado")
+      ? "cancelado"
+      : base.every((o) => o.status === "quitado")
+        ? "quitado"
+        : base.some((o) => o.status === "parcial" || o.status === "quitado" || o.valorBaixado !== 0)
+          ? "parcial"
+          : "aberto";
+    return {
+      ...base[0],
+      valor: Math.round(base.reduce((a, o) => a + o.valor * 100, 0)) / 100,
+      valorBaixado: Math.round(base.reduce((a, o) => a + o.valorBaixado * 100, 0)) / 100,
+      status,
+      lancamentoIds: base.map((o) => o.lancamentoId),
+      parcelaIds: base.map((o) => o.parcelaId),
+      categorias: base.map((o) => o.categoriaId),
+      documentoId: primeira.documentoId,
+    };
+  });
 }
 
 function chave(o: OcorrenciaRecorrencia) {

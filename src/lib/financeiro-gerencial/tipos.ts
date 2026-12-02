@@ -196,6 +196,8 @@ export type Recorrencia = {
   quantidadeOcorrencias: number | null;
   ativa: boolean;
   criadoEm: string;
+  /** Rateio em 2+ Plano de Contas (01/12/2026); null = só `categoriaId`. */
+  rateio?: { categoriaId: string; percentual: number }[] | null;
 };
 
 // ── V1 completa (22/09): Provisões, Fechamento, Caixa ─────────────────────

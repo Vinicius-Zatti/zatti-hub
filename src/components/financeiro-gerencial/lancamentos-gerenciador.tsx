@@ -21,6 +21,8 @@ import { DicaVirarCelular } from "@/components/dica-virar-celular";
 import { ModalFlutuante } from "@/components/modal-flutuante";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { DocumentoModal } from "@/components/financeiro-gerencial/documento-modal";
+import { RateioPlanoContas } from "@/components/financeiro-gerencial/rateio-plano-contas";
+import { problemaDoRateio, type LinhaRateio } from "@/lib/financeiro-gerencial/recorrencia-rateio";
 import { ArquivosDaNota, EditarNotaLancada } from "@/components/financeiro-gerencial/nota-lancada";
 import {
   arquivosDoLancamentoAction,
@@ -495,6 +497,9 @@ function FormularioLancamento({
   const [contaFinanceiraId, setContaFinanceiraId] = useState("");
   const [observacao, setObservacao] = useState("");
   const [recorrente, setRecorrente] = useState(false);
+  // Rateio em 2+ Plano de Contas, só na conta recorrente (01/12/2026).
+  const [rateio, setRateio] = useState<LinhaRateio[] | null>(null);
+  const problemaRateio = recorrente && rateio ? problemaDoRateio(rateio) : null;
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -530,7 +535,8 @@ function FormularioLancamento({
         const primeira = linhas[0];
         const resultado = await criarRecorrenciaAction({
           tipo,
-          categoriaId,
+          categoriaId: rateio ? rateio[0].categoriaId : categoriaId,
+          rateio: rateio ?? null,
           descricao,
           valor: primeira.valor ?? 0,
           diaVencimento: Number(primeira.dataPrevista.slice(8, 10)),
@@ -571,15 +577,26 @@ function FormularioLancamento({
         {tipo === "receita" ? "Nova receita" : "Nova despesa"}
       </h2>
 
-      <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
-        Plano de Contas
-        <SeletorComBusca
-          value={categoriaId}
+      {recorrente ? (
+        <RateioPlanoContas
           opcoes={opcoesCategoria.map((c) => ({ id: c.id, label: c.rotulo }))}
-          onChange={setCategoriaId}
-          placeholder="Selecionar conta..."
+          categoriaId={categoriaId}
+          onCategoria={setCategoriaId}
+          rateio={rateio}
+          onRateio={setRateio}
+          valor={linhas[0]?.valor ?? null}
         />
-      </label>
+      ) : (
+        <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
+          Plano de Contas
+          <SeletorComBusca
+            value={categoriaId}
+            opcoes={opcoesCategoria.map((c) => ({ id: c.id, label: c.rotulo }))}
+            onChange={setCategoriaId}
+            placeholder="Selecionar conta..."
+          />
+        </label>
+      )}
 
       <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
         Descrição
@@ -719,7 +736,7 @@ function FormularioLancamento({
       <div className="mt-1 flex gap-2">
         <button
           type="submit"
-          disabled={isPending || !categoriaId}
+          disabled={isPending || !categoriaId || problemaRateio !== null}
           className="flex-1 rounded-lg bg-ambar px-4 py-2.5 text-sm font-bold text-azul-noite disabled:opacity-50"
         >
           {isPending ? "Salvando..." : "Salvar"}
@@ -757,7 +774,7 @@ export function EdicaoLancamento({
 
   // Lançamento que veio de nota (Caixa de Entrada ou "Nota com vários Plano de Contas"): abre a nota
   // inteira, igual ao Revisar e lançar, com fornecedor, itens e o documento para abrir (01/12/2026).
-  if (lancamento.documentoId) {
+  if (lancamento.documentoId && (!recorrenciaId || modo === "este")) {
     return <EditarNotaLancada documentoId={lancamento.documentoId} categorias={categorias} contas={contas} onFechar={onFechar} />;
   }
 
@@ -902,10 +919,14 @@ export function FormularioEditarRecorrencia({
   return (
     <form onSubmit={salvar} className="flex flex-col gap-3">
       <h2 className="font-display text-lg font-bold text-azul-noite">Editar pagamento recorrente</h2>
-      <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
-        Plano de Contas
-        <SeletorComBusca value={estado.categoriaId} opcoes={opcoesCategoria} onChange={(v) => atualizar({ categoriaId: v })} placeholder="Selecionar conta..." />
-      </label>
+      <RateioPlanoContas
+        opcoes={opcoesCategoria}
+        categoriaId={estado.categoriaId}
+        onCategoria={(v) => atualizar({ categoriaId: v })}
+        rateio={estado.rateio}
+        onRateio={(r) => atualizar({ rateio: r })}
+        valor={estado.valor}
+      />
       <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
         Descrição
         <input
@@ -1015,7 +1036,7 @@ export function FormularioEditarRecorrencia({
       <div className="mt-1 flex gap-2">
         <button
           type="submit"
-          disabled={isPending || !planoValido || !estado.categoriaId}
+          disabled={isPending || !planoValido || !estado.categoriaId || (estado.rateio !== null && problemaDoRateio(estado.rateio) !== null)}
           className="flex-1 rounded-lg bg-azul-noite px-4 py-2.5 text-sm font-bold text-branco disabled:opacity-50"
         >
           {isPending ? "Salvando..." : planoValido && planoValido.conflitos.length > 0 ? "Salvar mesmo assim" : "Salvar"}

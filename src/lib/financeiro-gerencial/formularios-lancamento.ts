@@ -1,4 +1,5 @@
 import type { FimRecorrencia, ModeloRecorrencia, OcorrenciaRecorrencia } from "./recorrencia";
+import type { LinhaRateio } from "./recorrencia-rateio";
 import type { Lancamento, Recorrencia } from "./tipos";
 
 /** Payloads dos formulários de edição (25/09) em função pura - é o que a tela
@@ -52,6 +53,8 @@ export type EstadoEdicaoRecorrencia = {
   modoFim: "quantidade" | "data";
   quantidadeOcorrencias: number;
   dataFim: string;
+  /** Rateio em 2+ Plano de Contas (01/12/2026); null = só `categoriaId`. */
+  rateio: LinhaRateio[] | null;
 };
 
 /** Formulário "Editar pagamento recorrente" preenchido com o que existe: o
@@ -71,6 +74,7 @@ export function estadoInicialEdicaoRecorrencia(recorrencia: Recorrencia, ocorren
     modoFim: recorrencia.dataFim ? "data" : "quantidade",
     quantidadeOcorrencias: recorrencia.quantidadeOcorrencias ?? ativas.length,
     dataFim: recorrencia.dataFim ?? "",
+    rateio: recorrencia.rateio && recorrencia.rateio.length >= 2 ? recorrencia.rateio : null,
   };
 }
 
@@ -85,6 +89,7 @@ export function modeloDaEdicaoRecorrencia(estado: EstadoEdicaoRecorrencia): Mode
     dataCompetencia: estado.dataCompetencia,
     dataPrimeiroVencimento: estado.dataPrimeiroVencimento,
     fim,
+    rateio: estado.rateio && estado.rateio.length >= 2 ? estado.rateio : null,
   };
 }
 
