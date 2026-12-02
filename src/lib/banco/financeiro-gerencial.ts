@@ -4,6 +4,7 @@ import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
 import { CATEGORIAS_PAI_PERMITIDAS } from "@/lib/financeiro-gerencial/categorias";
 import { calcularSaldoAberto, numerarParcelasManuais, somarValores } from "@/lib/financeiro-gerencial/parcelas";
 import {
+  agruparOcorrencias,
   gerarCompetenciasRecorrencia,
   gerarOcorrenciasRecorrencia,
   planejarEdicaoRecorrencia,
@@ -12,6 +13,7 @@ import {
   type OcorrenciaRecorrencia,
   type PlanoEdicaoRecorrencia,
 } from "@/lib/financeiro-gerencial/recorrencia";
+import { linhasDaOcorrencia, problemaDoRateio, type LinhaRateio } from "@/lib/financeiro-gerencial/recorrencia-rateio";
 import { PAPEIS_DRE_SOMENTE_PROVISAO } from "@/lib/financeiro-gerencial/tipos";
 import type {
   Baixa,
@@ -791,6 +793,7 @@ type RecorrenciaRow = {
   quantidade_ocorrencias: number | null;
   ativa: boolean;
   criado_em: string;
+  rateio?: { categoria_id: string; percentual: number | string }[] | null;
   fin_categorias: { nome: string } | null;
 };
 
@@ -808,7 +811,46 @@ function recorrenciaDaLinha(row: RecorrenciaRow): Recorrencia {
     quantidadeOcorrencias: row.quantidade_ocorrencias,
     ativa: row.ativa,
     criadoEm: row.criado_em,
+    rateio: Array.isArray(row.rateio) ? row.rateio.map((l) => ({ categoriaId: l.categoria_id, percentual: Number(l.percentual) })) : null,
   };
+}
+
+/** Grava ocorrências de recorrência com rateio (01/12/2026) numa transação só: cada uma vira um documento
+ * com um lançamento por Plano de Contas; `lancamentos` reaproveita os de uma ocorrência sem pagamento. */
+async function gravarOcorrenciasRateio(
+  supabase: SupabaseClient,
+  params: {
+    unidadeId: string;
+    recorrenciaId: string;
+    descricao: string;
+    contaFinanceiraId: string | null;
+    ocorrencias: { lancamentos: string[]; competencia: string; dataPrevista: string; linhas: { categoriaId: string; valorCentavos: number }[] }[];
+  },
+): Promise<string[]> {
+  if (params.ocorrencias.length === 0) return [];
+  const { data, error } = await supabase.rpc("fin_recorrencia_ocorrencias_gravar", {
+    p: {
+      unidade: params.unidadeId,
+      recorrencia_id: params.recorrenciaId,
+      descricao: params.descricao,
+      conta_financeira_id: params.contaFinanceiraId,
+      ocorrencias: params.ocorrencias.map((o) => ({
+        lancamentos: o.lancamentos,
+        competencia: o.competencia,
+        data_prevista: o.dataPrevista,
+        linhas: o.linhas.map((l) => ({ categoria_id: l.categoriaId, valor: l.valorCentavos })),
+      })),
+    },
+  });
+  if (error) {
+    if (error.code === "P0001") throw new ErroPublico("Uma das ocorrências já tem pagamento e não pode mudar. Atualize a página.");
+    throw erroDeNegocio(error);
+  }
+  return (data as string[] | null) ?? [];
+}
+
+function rateioParaBanco(rateio: LinhaRateio[] | null | undefined) {
+  return rateio && rateio.length >= 2 ? rateio.map((l) => ({ categoria_id: l.categoriaId, percentual: l.percentual })) : null;
 }
 
 /** Cria a recorrência e já gera de uma vez todo lançamento/parcela futuro
@@ -832,9 +874,18 @@ export async function criarRecorrencia(params: {
   dataCompetencia?: string;
   fim: FimRecorrencia;
   criadoPor: string;
+  rateio?: LinhaRateio[] | null;
 }): Promise<{ recorrencia: Recorrencia; ocorrenciasGeradas: number; primeiroLancamentoId: string }> {
   const supabase = await createClient();
-  await validarCategoriaParaLancamento(supabase, params.unidadeId, params.categoriaId, params.tipo);
+  const rateio = params.rateio && params.rateio.length >= 2 ? params.rateio : null;
+  if (rateio) {
+    const problema = problemaDoRateio(rateio);
+    if (problema) throw new ErroPublico(problema);
+    for (const l of rateio) await validarCategoriaParaLancamento(supabase, params.unidadeId, l.categoriaId, params.tipo);
+  } else {
+    await validarCategoriaParaLancamento(supabase, params.unidadeId, params.categoriaId, params.tipo);
+  }
+  const categoriaPrincipal = rateio ? rateio[0].categoriaId : params.categoriaId;
 
   const datas = gerarOcorrenciasRecorrencia({
     diaVencimento: params.diaVencimento,
@@ -848,7 +899,8 @@ export async function criarRecorrencia(params: {
     .insert({
       unidade_id: params.unidadeId,
       tipo: params.tipo,
-      categoria_id: params.categoriaId,
+      categoria_id: categoriaPrincipal,
+      rateio: rateioParaBanco(rateio),
       descricao: params.descricao,
       valor: params.valor,
       dia_vencimento: params.diaVencimento,
@@ -857,10 +909,26 @@ export async function criarRecorrencia(params: {
       quantidade_ocorrencias: params.fim.modo === "quantidade" ? params.fim.quantidadeOcorrencias : null,
       criado_por: params.criadoPor,
     })
-    .select("id, tipo, categoria_id, descricao, valor, dia_vencimento, data_inicio, data_fim, quantidade_ocorrencias, ativa, criado_em, fin_categorias(nome)")
+    .select("id, tipo, categoria_id, descricao, valor, dia_vencimento, data_inicio, data_fim, quantidade_ocorrencias, ativa, criado_em, rateio, fin_categorias(nome)")
     .single();
   if (erroRecorrencia || !recorrenciaInserida) {
     throw new Error(erroRecorrencia?.message ?? "Falha ao criar recorrência");
+  }
+
+  if (rateio) {
+    const linhas = linhasDaOcorrencia(params.valor, categoriaPrincipal, rateio);
+    const primeiros = await gravarOcorrenciasRateio(supabase, {
+      unidadeId: params.unidadeId,
+      recorrenciaId: recorrenciaInserida.id as string,
+      descricao: params.descricao,
+      contaFinanceiraId: null,
+      ocorrencias: datas.map((data, i) => ({ lancamentos: [], competencia: competencias[i], dataPrevista: data, linhas })),
+    });
+    return {
+      recorrencia: recorrenciaDaLinha(recorrenciaInserida as unknown as RecorrenciaRow),
+      ocorrenciasGeradas: datas.length,
+      primeiroLancamentoId: primeiros[0],
+    };
   }
 
   const { data: lancamentosInseridos, error: erroLancamentos } = await supabase
@@ -915,7 +983,7 @@ export async function obterRecorrenciaParaEdicao(
   const supabase = await createClient();
   const { data: recorrenciaRow } = await supabase
     .from("fin_recorrencias")
-    .select("id, tipo, categoria_id, descricao, valor, dia_vencimento, data_inicio, data_fim, quantidade_ocorrencias, ativa, criado_em, fin_categorias(nome)")
+    .select("id, tipo, categoria_id, descricao, valor, dia_vencimento, data_inicio, data_fim, quantidade_ocorrencias, ativa, criado_em, rateio, fin_categorias(nome)")
     .eq("unidade_id", unidadeId)
     .eq("id", recorrenciaId)
     .maybeSingle();
@@ -924,7 +992,7 @@ export async function obterRecorrenciaParaEdicao(
   const lancamentosRows = await buscarTudo<unknown>((de, ate) =>
     supabase
       .from("fin_lancamentos")
-      .select("id, categoria_id, descricao, data_competencia, fin_parcelas(id, valor, data_prevista, conta_financeira_id, status)")
+      .select("id, categoria_id, descricao, data_competencia, documento_id, criado_em, fin_parcelas(id, valor, data_prevista, conta_financeira_id, status)")
       .eq("unidade_id", unidadeId)
       .eq("recorrencia_id", recorrenciaId)
       .order("id")
@@ -936,9 +1004,14 @@ export async function obterRecorrenciaParaEdicao(
     categoria_id: string;
     descricao: string;
     data_competencia: string;
+    documento_id?: string | null;
+    criado_em?: string;
     fin_parcelas: { id: string; valor: number; data_prevista: string; conta_financeira_id: string | null; status: StatusParcela }[];
   };
-  const linhas = lancamentosRows as LinhaOcorrencia[];
+  // Dentro do documento, a ordem dos lançamentos é a das linhas do rateio (criação).
+  const linhas = (lancamentosRows as LinhaOcorrencia[]).sort(
+    (a, b) => (a.criado_em ?? "").localeCompare(b.criado_em ?? "") || a.id.localeCompare(b.id),
+  );
   const idsParcelas = linhas.flatMap((l) => l.fin_parcelas.map((p) => p.id));
   const baixado = new Map<string, number>();
   // `.in()` em lotes de 100 (até 360 ocorrências), cada lote paginado.
@@ -957,7 +1030,7 @@ export async function obterRecorrenciaParaEdicao(
     baixado.set(b.parcela_id, somarValores([baixado.get(b.parcela_id) ?? 0, (b.tipo === "estorno" ? -1 : 1) * Number(b.valor)]));
   }
 
-  const ocorrencias: OcorrenciaRecorrencia[] = linhas.flatMap((l) =>
+  const porLancamento = linhas.flatMap((l) =>
     l.fin_parcelas.map((p) => ({
       lancamentoId: l.id,
       parcelaId: p.id,
@@ -969,8 +1042,10 @@ export async function obterRecorrenciaParaEdicao(
       contaFinanceiraId: p.conta_financeira_id,
       status: p.status,
       valorBaixado: baixado.get(p.id) ?? 0,
+      documentoId: l.documento_id ?? null,
     })),
   );
+  const ocorrencias: OcorrenciaRecorrencia[] = agruparOcorrencias(porLancamento);
   ocorrencias.sort((a, b) => a.competencia.localeCompare(b.competencia) || a.dataPrevista.localeCompare(b.dataPrevista));
   return { recorrencia: recorrenciaDaLinha(recorrenciaRow as unknown as RecorrenciaRow), ocorrencias };
 }
@@ -989,9 +1064,58 @@ export async function editarRecorrencia(params: {
 }): Promise<PlanoEdicaoRecorrencia> {
   const supabase = await createClient();
   const { recorrencia, ocorrencias } = await obterRecorrenciaParaEdicao(params.unidadeId, params.recorrenciaId);
-  await validarCategoriaParaLancamento(supabase, params.unidadeId, params.modelo.categoriaId, recorrencia.tipo);
-  const { modelo } = params;
+  const rateio = params.modelo.rateio && params.modelo.rateio.length >= 2 ? params.modelo.rateio : null;
+  const modelo: ModeloRecorrencia = { ...params.modelo, categoriaId: rateio ? rateio[0].categoriaId : params.modelo.categoriaId, rateio };
+  if (rateio) {
+    const problema = problemaDoRateio(rateio);
+    if (problema) throw new ErroPublico(problema);
+    for (const l of rateio) await validarCategoriaParaLancamento(supabase, params.unidadeId, l.categoriaId, recorrencia.tipo);
+  } else {
+    await validarCategoriaParaLancamento(supabase, params.unidadeId, modelo.categoriaId, recorrencia.tipo);
+  }
   const plano = planejarEdicaoRecorrencia(ocorrencias, modelo);
+
+  // Rateio (01/12/2026): com rateio no modelo novo ou ocorrência que já é documento, cada ocorrência é
+  // regravada inteira pela RPC (um lançamento por Plano de Contas). Sem nada disso, segue o caminho antigo.
+  if (rateio || ocorrencias.some((o) => o.documentoId)) {
+    const linhas = linhasDaOcorrencia(modelo.valor, modelo.categoriaId, rateio);
+    await gravarOcorrenciasRateio(supabase, {
+      unidadeId: params.unidadeId,
+      recorrenciaId: params.recorrenciaId,
+      descricao: modelo.descricao,
+      contaFinanceiraId: modelo.contaFinanceiraId,
+      ocorrencias: [
+        ...plano.atualizar.map((item) => ({
+          lancamentos: item.lancamentoIds ?? [item.lancamentoId],
+          competencia: item.competencia,
+          dataPrevista: item.dataPrevista,
+          linhas,
+        })),
+        ...plano.criar.map((item) => ({ lancamentos: [], competencia: item.competencia, dataPrevista: item.dataPrevista, linhas })),
+      ],
+    });
+    const cancelar = plano.cancelar.flatMap((item) => item.parcelaIds ?? [item.parcelaId]);
+    if (cancelar.length > 0) {
+      const { error } = await supabase.from("fin_parcelas").update({ status: "cancelado" }).eq("unidade_id", params.unidadeId).in("id", cancelar);
+      if (error) throw erroDeNegocio(error);
+    }
+    const { error: erroModelo } = await supabase
+      .from("fin_recorrencias")
+      .update({
+        categoria_id: modelo.categoriaId,
+        rateio: rateioParaBanco(rateio),
+        descricao: modelo.descricao,
+        valor: modelo.valor,
+        dia_vencimento: Number(modelo.dataPrimeiroVencimento.slice(8, 10)),
+        data_inicio: modelo.dataPrimeiroVencimento,
+        data_fim: modelo.fim.modo === "data" ? modelo.fim.dataFim : null,
+        quantidade_ocorrencias: modelo.fim.modo === "quantidade" ? modelo.fim.quantidadeOcorrencias : null,
+      })
+      .eq("unidade_id", params.unidadeId)
+      .eq("id", params.recorrenciaId);
+    if (erroModelo) throw erroDeNegocio(erroModelo);
+    return plano;
+  }
 
   for (const item of plano.atualizar) {
     const { error } = await supabase
@@ -1057,6 +1181,7 @@ export async function editarRecorrencia(params: {
     .from("fin_recorrencias")
     .update({
       categoria_id: modelo.categoriaId,
+      rateio: null,
       descricao: modelo.descricao,
       valor: modelo.valor,
       dia_vencimento: Number(modelo.dataPrimeiroVencimento.slice(8, 10)),

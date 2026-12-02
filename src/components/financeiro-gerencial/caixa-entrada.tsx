@@ -24,6 +24,8 @@ import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { CaixaEntradaConfigurar } from "@/components/financeiro-gerencial/caixa-entrada-configurar";
 import { DocumentoModal, opcoesPlanoDeContas } from "@/components/financeiro-gerencial/documento-modal";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
+import { RateioPlanoContas } from "@/components/financeiro-gerencial/rateio-plano-contas";
+import { problemaDoRateio, type LinhaRateio } from "@/lib/financeiro-gerencial/recorrencia-rateio";
 import { FormularioTransferencia } from "@/components/financeiro-gerencial/transferencia-modal";
 import { BotaoAbrirDocumento } from "@/components/financeiro-gerencial/nota-lancada";
 import { ConciliarFatura } from "@/components/financeiro-gerencial/conciliar-fatura-modal";
@@ -872,6 +874,7 @@ function CadastrarRecorrente({
   const opcoes = useMemo(() => opcoesPlanoDeContas(categorias, "despesa"), [categorias]);
   const sugerida = ex?.sugestao.linhas.find((l) => l.planoContasCodigo && opcoes.some((o) => o.id === l.planoContasCodigo))?.planoContasCodigo ?? "";
   const [categoriaId, setCategoriaId] = useState(sugerida);
+  const [rateio, setRateio] = useState<LinhaRateio[] | null>(null);
   const [descricao, setDescricao] = useState(ex ? descricaoSugerida(ex) : entrada.nomeArquivo.slice(0, 200));
   const [valor, setValor] = useState<number | null>(ex ? totalLido(ex) || null : null);
   const [dataPagamento, setDataPagamento] = useState(ex?.sugestao.vencimentos[0]?.data ?? ex?.dataEmissao ?? hoje);
@@ -882,7 +885,7 @@ function CadastrarRecorrente({
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const pode = !isPending && categoriaId !== "" && descricao.trim() !== "" && (valor ?? 0) > 0 && dataPagamento !== "" && (modoFim === "quantidade" || dataFim !== "");
+  const pode = !isPending && categoriaId !== "" && (rateio === null || problemaDoRateio(rateio) === null) && descricao.trim() !== "" && (valor ?? 0) > 0 && dataPagamento !== "" && (modoFim === "quantidade" || dataFim !== "");
 
   function salvar(e: FormEvent) {
     e.preventDefault();
@@ -893,7 +896,8 @@ function CadastrarRecorrente({
         entradaId: entrada.id,
         recorrencia: {
           tipo: "despesa",
-          categoriaId,
+          categoriaId: rateio ? rateio[0].categoriaId : categoriaId,
+          rateio,
           descricao,
           valor: valor ?? 0,
           diaVencimento: Number(dataPagamento.slice(8, 10)),
@@ -919,10 +923,7 @@ function CadastrarRecorrente({
         Cria a conta que se repete todo mês a partir deste documento. A 1ª ocorrência é a deste comprovante e o arquivo {entrada.nomeArquivo} fica
         guardado nela. As próximas aparecem em Contas a Pagar e Receber.
       </p>
-      <label className={rotulo}>
-        Plano de Contas
-        <SeletorComBusca value={categoriaId} opcoes={opcoes} onChange={setCategoriaId} placeholder="Selecionar conta..." />
-      </label>
+      <RateioPlanoContas opcoes={opcoes} categoriaId={categoriaId} onCategoria={setCategoriaId} rateio={rateio} onRateio={setRateio} valor={valor} />
       <label className={rotulo}>
         Descrição
         <input required value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={200} className={campo} />

@@ -614,6 +614,14 @@ const fimRecorrenciaEntradaSchema = z.discriminatedUnion("modo", [
   z.object({ modo: z.literal("quantidade"), quantidadeOcorrencias: z.number().int().min(1).max(360) }).strict(),
 ]);
 
+// Rateio da conta recorrente em 2+ Plano de Contas (01/12/2026). A soma de 100% é conferida no servidor.
+const rateioRecorrenciaSchema = z
+  .array(z.object({ categoriaId: idUuidSchema, percentual: z.number().positive().max(100) }).strict())
+  .min(2)
+  .max(20)
+  .nullable()
+  .optional();
+
 export const recorrenciaFinanceiraEntradaSchema = z
   .object({
     tipo: tipoLancamentoFinanceiroSchema,
@@ -626,6 +634,7 @@ export const recorrenciaFinanceiraEntradaSchema = z
     // = competência igual ao vencimento, como era antes de 25/09.
     dataCompetencia: dataIsoSchema.optional(),
     fim: fimRecorrenciaEntradaSchema,
+    rateio: rateioRecorrenciaSchema,
   })
   .strict();
 
@@ -664,6 +673,7 @@ export const editarRecorrenciaEntradaSchema = z
     dataCompetencia: dataIsoSchema,
     dataPrimeiroVencimento: dataIsoSchema,
     fim: fimRecorrenciaEntradaSchema,
+    rateio: rateioRecorrenciaSchema,
   })
   .strict();
 
