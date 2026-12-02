@@ -96,7 +96,7 @@ select throws_ok($$ select public.fin_recorrencia_ocorrencias_gravar(jsonb_build
 -- Regravar janeiro com 1 linha só: o lançamento a mais sai, o documento fica.
 select lives_ok($$ select pg_temp.gravar(jsonb_build_array(pg_temp.oc(to_jsonb((select ids from jan)), '2027-01-01', '2027-01-25', 120000, null))) $$,
   'gestão regrava a ocorrência sem pagamento');
-select is((select count(*)::int from fin_lancamentos where id = any((select ids from jan))), 1, 'linha retirada sai');
+select is((select count(*)::int from fin_lancamentos where id in (select unnest(ids) from jan)), 1, 'linha retirada sai');
 select is((select total from fin_documentos where id = (select documento_id from fin_lancamentos where id = (select ids[1] from jan))), 1200.00::numeric,
   'total do documento acompanha o valor novo');
 
