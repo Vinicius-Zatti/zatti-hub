@@ -162,6 +162,8 @@ export type ConfigCaixa = {
   pasta: { situacao: "solicitada" | "ativa" | "desligada"; link: string | null; emailCompartilhar: string | null } | null;
   /** null = canal de e-mail desligado (sem CAIXA_EMAIL_BASE no servidor). */
   email: { endereco: string | null; autorizados: { id: string; email: string; nome: string }[] } | null;
+  /** Grupos de WhatsApp (02/12/2026): os autorizados nesta unidade e a lista dos grupos em que o Vini está. */
+  grupos: { autorizados: { id: string; grupoId: string; nome: string }[]; doVini: { grupoId: string; nome: string }[] };
 };
 
 /** "notas.zattihub@gmail.com" + "betones" -> "notas.zattihub+betones@gmail.com". */
@@ -174,11 +176,13 @@ export function enderecoCaixaEmail(base: string | undefined, apelido: string | n
 export async function lerConfigCaixa(unidadeId: string): Promise<ConfigCaixa> {
   const supabase = await createClient();
   const base = process.env.CAIXA_EMAIL_BASE;
-  const [rem, pasta, emails, endereco] = await Promise.all([
+  const [rem, pasta, emails, endereco, grupos, gruposVini] = await Promise.all([
     supabase.from("fin_caixa_entrada_remetentes").select("id, telefone, nome").eq("unidade_id", unidadeId).eq("ativo", true).order("nome"),
     supabase.from("fin_caixa_entrada_pastas").select("situacao, link, email_compartilhar").eq("unidade_id", unidadeId).maybeSingle(),
     supabase.from("fin_caixa_entrada_emails").select("id, email, nome").eq("unidade_id", unidadeId).eq("ativo", true).order("nome"),
     supabase.from("fin_caixa_entrada_enderecos").select("apelido").eq("unidade_id", unidadeId).maybeSingle(),
+    supabase.from("fin_caixa_entrada_grupos").select("id, grupo_id, nome").eq("unidade_id", unidadeId).eq("ativo", true).order("nome"),
+    supabase.from("fin_caixa_entrada_grupos_vini").select("grupo_id, nome").order("nome"),
   ]);
   const p = pasta.data as { situacao: "solicitada" | "ativa" | "desligada"; link: string | null; email_compartilhar: string | null } | null;
   return {
@@ -191,6 +195,10 @@ export async function lerConfigCaixa(unidadeId: string): Promise<ConfigCaixa> {
           autorizados: (emails.data as { id: string; email: string; nome: string }[] | null) ?? [],
         }
       : null,
+    grupos: {
+      autorizados: ((grupos.data as { id: string; grupo_id: string; nome: string }[] | null) ?? []).map((g) => ({ id: g.id, grupoId: g.grupo_id, nome: g.nome })),
+      doVini: ((gruposVini.data as { grupo_id: string; nome: string }[] | null) ?? []).map((g) => ({ grupoId: g.grupo_id, nome: g.nome })),
+    },
   };
 }
 
@@ -199,7 +207,13 @@ export async function configurarCaixa(unidadeId: string, config: Record<string, 
   const { error } = await supabase.rpc("fin_caixa_entrada_configurar", { p_unidade: unidadeId, p_config: config });
   if (error) {
     if (error.code === "23505") {
-      throw new ErroPublico(config.acao === "adicionar_email" ? "Este e-mail já está autorizado nesta unidade." : "Este número já está cadastrado em uma unidade.");
+      throw new ErroPublico(
+        config.acao === "adicionar_email"
+          ? "Este e-mail já está autorizado nesta unidade."
+          : config.acao === "adicionar_grupo"
+            ? "Este grupo já está autorizado em uma unidade."
+            : "Este número já está cadastrado em uma unidade.",
+      );
     }
     throw erroDeNegocio(error);
   }

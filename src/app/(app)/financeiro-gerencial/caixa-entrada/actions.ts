@@ -193,6 +193,8 @@ const configSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("remover_email"), id: uuid }).strict(),
   z.object({ acao: z.literal("solicitar_pasta"), email: z.union([z.literal(""), z.string().email().max(120)]) }).strict(),
   z.object({ acao: z.literal("desligar_pasta") }).strict(),
+  z.object({ acao: z.literal("adicionar_grupo"), grupo_id: z.string().regex(/^[0-9A-Za-z@._-]{6,120}$/) }).strict(),
+  z.object({ acao: z.literal("remover_grupo"), id: uuid }).strict(),
 ]);
 
 export async function configurarCaixaAction(input: unknown): Promise<Resposta> {
@@ -210,6 +212,8 @@ export async function configurarCaixaAction(input: unknown): Promise<Resposta> {
       remover_email: "E-mail removido.",
       solicitar_pasta: "Pasta pedida. Em até 15 minutos o link aparece aqui.",
       desligar_pasta: "Leitura da pasta desligada.",
+      adicionar_grupo: "Grupo autorizado. Notas mandadas nele caem aqui.",
+      remover_grupo: "Grupo removido.",
     };
     return { ok: true, mensagem: mensagens[config.acao] };
   } catch (erro) {

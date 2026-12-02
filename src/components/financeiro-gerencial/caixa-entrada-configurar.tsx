@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { configurarAlertaAction, configurarCaixaAction } from "@/app/(app)/financeiro-gerencial/caixa-entrada/actions";
+import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import type { ConfigCaixa, DestinatarioAlerta } from "@/lib/banco/caixa-entrada";
 
 type Resposta = { ok: boolean; mensagem: string };
@@ -34,6 +35,7 @@ export function CaixaEntradaConfigurar({ config, alertas }: { config: ConfigCaix
             adicionar={(nome, telefone) => configurarCaixaAction({ acao: "adicionar_remetente", nome, telefone })}
             remover={(id) => configurarCaixaAction({ acao: "remover_remetente", id })}
           />
+          <GruposWhatsapp grupos={config.grupos} />
           {config.email && <PorEmail email={config.email} />}
           <PastaDrive pasta={config.pasta} />
           <ListaTelefones
@@ -314,6 +316,73 @@ function PorEmail({ email }: { email: NonNullable<ConfigCaixa["email"]> }) {
           {isPending ? "Salvando..." : "+ Autorizar e-mail"}
         </button>
       </form>
+      {mensagem && <p className={`text-xs ${mensagem.ok ? "text-verde" : "text-vermelho"}`}>{mensagem.mensagem}</p>}
+    </div>
+  );
+}
+
+/** Grupos de WhatsApp autorizados (02/12/2026): alguns clientes mandam as notas no grupo. A lista vem dos grupos em
+ * que o Vini está; o arquivo mandado no grupo autorizado cai nesta unidade. Texto do grupo nunca vem para o Hub. */
+function GruposWhatsapp({ grupos }: { grupos: ConfigCaixa["grupos"] }) {
+  const router = useRouter();
+  const [grupoId, setGrupoId] = useState("");
+  const [mensagem, setMensagem] = useState<Resposta | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const jaAutorizados = new Set(grupos.autorizados.map((g) => g.grupoId));
+  const opcoes = grupos.doVini.filter((g) => !jaAutorizados.has(g.grupoId)).map((g) => ({ id: g.grupoId, label: g.nome }));
+
+  function executar(acao: () => Promise<Resposta>) {
+    setMensagem(null);
+    startTransition(async () => {
+      const r = await acao();
+      setMensagem(r);
+      if (r.ok) {
+        setGrupoId("");
+        router.refresh();
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-bold text-azul-noite">Grupos de WhatsApp autorizados</h3>
+      <p className="text-xs text-cinza-medio">
+        Foto, PDF ou XML de nota mandado num grupo autorizado cai aqui na Caixa de Entrada desta unidade, já lido. O Vini precisa estar no
+        grupo. A conversa do grupo não vem para o Hub e o Vini não responde nada no grupo.
+      </p>
+      {grupos.autorizados.length === 0 && <p className="text-xs text-cinza-medio">Nenhum grupo autorizado.</p>}
+      <ul className="flex flex-col gap-1">
+        {grupos.autorizados.map((g) => (
+          <li key={g.id} className="flex items-center justify-between gap-2 rounded-md border border-cinza-claro px-2 py-1.5 text-sm">
+            <span className="min-w-0 flex-1 truncate" title={g.nome}>
+              {g.nome}
+            </span>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => executar(() => configurarCaixaAction({ acao: "remover_grupo", id: g.id }))}
+              className="text-xs font-semibold text-vermelho disabled:opacity-50"
+            >
+              Remover
+            </button>
+          </li>
+        ))}
+      </ul>
+      {grupos.doVini.length === 0 ? (
+        <p className="text-xs text-cinza-medio">A lista de grupos do Vini ainda não chegou. Ela é atualizada algumas vezes por dia.</p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <SeletorComBusca value={grupoId} opcoes={opcoes} onChange={setGrupoId} placeholder="Escolha o grupo..." />
+          <button
+            type="button"
+            disabled={isPending || !grupoId}
+            onClick={() => executar(() => configurarCaixaAction({ acao: "adicionar_grupo", grupo_id: grupoId }))}
+            className="self-start rounded-md bg-azul-noite px-3 py-1.5 text-xs font-bold text-branco disabled:opacity-50"
+          >
+            {isPending ? "Salvando..." : "Autorizar grupo"}
+          </button>
+        </div>
+      )}
       {mensagem && <p className={`text-xs ${mensagem.ok ? "text-verde" : "text-vermelho"}`}>{mensagem.mensagem}</p>}
     </div>
   );

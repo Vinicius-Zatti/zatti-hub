@@ -16,7 +16,15 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const entrada = z.discriminatedUnion("canal", [
-  z.object({ canal: z.literal("whatsapp"), telefone: z.string().regex(/^\d{10,13}$/), nomeArquivo: z.string().min(1).max(200), base64: z.string().min(4) }).strict(),
+  z.object({
+    canal: z.literal("whatsapp"),
+    // No grupo o telefone de quem mandou pode não vir (o WhatsApp esconde em alguns grupos); no privado é obrigatório.
+    telefone: z.string().regex(/^\d{10,13}$/).optional(),
+    // Arquivo mandado num grupo autorizado (02/12/2026): a unidade sai do grupo, o telefone é de quem mandou.
+    grupoId: z.string().regex(/^[0-9A-Za-z@._-]{6,120}$/).optional(),
+    nomeArquivo: z.string().min(1).max(200),
+    base64: z.string().min(4),
+  }).strict(),
   z.object({
     canal: z.literal("drive"),
     unidadeId: z.string().min(1).max(80),
@@ -55,7 +63,16 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   let unidadeId: string;
   let remetente: string;
-  if (corpo.canal === "whatsapp") {
+  if (corpo.canal === "whatsapp" && corpo.grupoId) {
+    const tel = !corpo.telefone ? "" : corpo.telefone.length <= 11 ? `55${corpo.telefone}` : corpo.telefone;
+    const { data } = await admin.from("fin_caixa_entrada_grupos").select("unidade_id, nome").eq("grupo_id", corpo.grupoId).eq("ativo", true).maybeSingle();
+    const g = data as { unidade_id: string; nome: string } | null;
+    // Grupo não autorizado responde igual a número não cadastrado: não revela o que existe.
+    if (!g) return NextResponse.json({ erro: "remetente_nao_cadastrado" }, { status: 404 });
+    unidadeId = g.unidade_id;
+    remetente = tel ? `Grupo ${g.nome.slice(0, 70)} (WhatsApp final ${tel.slice(-4)})` : `Grupo ${g.nome.slice(0, 90)}`;
+  } else if (corpo.canal === "whatsapp") {
+    if (!corpo.telefone) return NextResponse.json({ erro: "entrada_invalida" }, { status: 400 });
     const tel = corpo.telefone.length <= 11 ? `55${corpo.telefone}` : corpo.telefone;
     const { data } = await admin.from("fin_caixa_entrada_remetentes").select("unidade_id, nome").eq("telefone", tel).eq("ativo", true).maybeSingle();
     const r = data as { unidade_id: string; nome: string } | null;
