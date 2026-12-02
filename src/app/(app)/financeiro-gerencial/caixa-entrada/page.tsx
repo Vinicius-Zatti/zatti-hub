@@ -19,7 +19,7 @@ export default async function CaixaEntradaPage() {
     listarEntradas(acesso.unidadeId, "tratadas"),
     listarCategorias(acesso.unidadeId),
     listarContasFinanceiras(acesso.unidadeId, true),
-    podeGestao ? lerConfigCaixa(acesso.unidadeId) : Promise.resolve(null),
+    podeGestao ? lerConfigCaixa(acesso.unidadeId, { master: acesso.role === "master" }) : Promise.resolve(null),
     podeGestao ? listarDestinatariosAlerta(acesso.unidadeId) : Promise.resolve(null),
   ]);
 

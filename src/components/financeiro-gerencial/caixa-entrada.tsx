@@ -593,7 +593,8 @@ function AreaEnvio({ onResultado, emailCaixa }: { onResultado: (r: { ok: boolean
         <p className="font-semibold text-azul-noite">Outras formas de mandar</p>
         <p>
           <span className="font-semibold">WhatsApp:</span> quem tem o número cadastrado manda a foto, o PDF ou o XML da nota para o WhatsApp
-          do Vinícius (Vini). O documento cai aqui já lido.
+          do Vinícius (Vini). O documento cai aqui já lido. Grupo de WhatsApp com o Vini também pode mandar notas: a equipe Zatti
+          autoriza o grupo e o que for mandado lá cai aqui.
         </p>
         <p>
           <span className="font-semibold">Pasta do Drive:</span> solte o arquivo na pasta da unidade. A cada poucos minutos ele aparece aqui.

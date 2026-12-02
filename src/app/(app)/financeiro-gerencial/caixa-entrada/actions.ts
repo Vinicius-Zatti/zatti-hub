@@ -193,6 +193,8 @@ const configSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("remover_email"), id: uuid }).strict(),
   z.object({ acao: z.literal("solicitar_pasta"), email: z.union([z.literal(""), z.string().email().max(120)]) }).strict(),
   z.object({ acao: z.literal("desligar_pasta") }).strict(),
+  z.object({ acao: z.literal("adicionar_grupo"), grupo_id: z.string().regex(/^[0-9A-Za-z@._-]{6,120}$/) }).strict(),
+  z.object({ acao: z.literal("remover_grupo"), id: uuid }).strict(),
 ]);
 
 export async function configurarCaixaAction(input: unknown): Promise<Resposta> {
@@ -201,6 +203,10 @@ export async function configurarCaixaAction(input: unknown): Promise<Resposta> {
     exigirEdicao(acesso, "financeiro");
     await exigirLimiteRequisicao("fin_conta_financeira_salvar");
     const config = configSchema.parse(input);
+    // Grupo de WhatsApp: só o master (a lista tem grupos de outros clientes); o banco confere de novo.
+    if ((config.acao === "adicionar_grupo" || config.acao === "remover_grupo") && acesso.role !== "master") {
+      return { ok: false, mensagem: "Só a equipe Zatti autoriza grupos de WhatsApp." };
+    }
     await configurarCaixa(acesso.unidadeId, config);
     revalidatePath(CAMINHO);
     const mensagens: Record<string, string> = {
@@ -210,6 +216,8 @@ export async function configurarCaixaAction(input: unknown): Promise<Resposta> {
       remover_email: "E-mail removido.",
       solicitar_pasta: "Pasta pedida. Em até 15 minutos o link aparece aqui.",
       desligar_pasta: "Leitura da pasta desligada.",
+      adicionar_grupo: "Grupo autorizado. Notas mandadas nele caem aqui.",
+      remover_grupo: "Grupo removido.",
     };
     return { ok: true, mensagem: mensagens[config.acao] };
   } catch (erro) {
