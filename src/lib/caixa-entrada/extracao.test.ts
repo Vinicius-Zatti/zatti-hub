@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  corrigirDataInvertida,
   agruparLinhasPorPlano,
   centavosDeReais,
   codigosDosItens,
@@ -161,5 +162,25 @@ describe("saída da IA", () => {
     expect(centavosDeReais("1.500")).toBe(150000);
     expect(centavosDeReais("1.234.567")).toBe(123456700);
     expect(centavosDeReais("abc")).toBeNull();
+  });
+});
+
+describe("corrigirDataInvertida (fatura da Betones, 01/12/2026)", () => {
+  it("desinverte 2026-03-11 de pagamento/IOF lançado em 03/11 numa fatura que fechou 23/11", () => {
+    expect(corrigirDataInvertida("2026-03-11", "2026-11-23", true)).toBe("2026-11-03");
+  });
+  it("não mexe em parcela antiga de compra (03/03, parcela 09/10)", () => {
+    expect(corrigirDataInvertida("2026-03-03", "2026-11-23", false)).toBe("2026-03-03");
+    expect(corrigirDataInvertida("2026-08-21", "2026-11-23", false)).toBe("2026-08-21");
+  });
+  it("não mexe em data recente certa", () => {
+    expect(corrigirDataInvertida("2026-11-03", "2026-11-23", true)).toBe("2026-11-03");
+  });
+  it("data depois do fechamento que vira válida ao trocar", () => {
+    expect(corrigirDataInvertida("2026-12-11", "2026-11-23", false)).toBe("2026-11-12");
+  });
+  it("sem saída melhor, devolve a data como veio", () => {
+    expect(corrigirDataInvertida("2026-03-25", "2026-11-23", true)).toBe("2026-03-25");
+    expect(corrigirDataInvertida(null, "2026-11-23", true)).toBeNull();
   });
 });

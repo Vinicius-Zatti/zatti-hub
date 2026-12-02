@@ -245,6 +245,20 @@ export function dataDaLinhaFatura(texto: string | null, fechamento: string | nul
   return dataValida(`${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`);
 }
 
+/** Dia e mês trocados pela IA (01/12/2026: "03/11" da fatura da Betones voltou como 2026-03-11). Pagamento,
+ * encargo e compra sem parcela anterior caem nos 40 dias antes do fechamento; compra de parcela 2+ pode ser
+ * antiga, mas nunca depois do fechamento. Fora disso, se trocar dia e mês resolve, vale a data trocada. */
+export function corrigirDataInvertida(data: string | null, fechamento: string | null, recente: boolean): string | null {
+  if (!data || !fechamento) return data;
+  const dias = (x: string) => Math.round((Date.parse(fechamento) - Date.parse(x)) / 86400000);
+  const ok = (x: string) => dias(x) >= 0 && (!recente || dias(x) <= 40);
+  if (ok(data)) return data;
+  const [, mes, dia] = data.split("-").map(Number);
+  if (!(dia >= 1 && dia <= 12)) return data;
+  const trocada = dataDaLinhaFatura(`${mes}/${dia}`, fechamento, null);
+  return trocada && ok(trocada) ? trocada : data;
+}
+
 /** "09/10" (campo parcela) ou "PARC 09/10" na descrição -> { atual, total }. */
 export function parcelaDaFatura(parcela: string | null, descricao: string): { atual: number; total: number } | null {
   const m = /^\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*$/.exec(parcela ?? "") ?? /PARC\.?\s*(\d{1,2})\s*\/\s*(\d{1,2})/i.exec(descricao);
@@ -273,13 +287,15 @@ function faturaDaIa(f: z.infer<typeof FaturaIa>, codigosValidos: Set<string>): F
     if (valor === null || valor === 0) continue;
     const descricao = l.descricao.trim().replace(/\s+/g, " ").slice(0, 200) || "Lançamento da fatura";
     const parcela = parcelaDaFatura(l.parcela, descricao);
+    const natureza = naturezaDaLinha(l.natureza, descricao, valor);
+    const recente = natureza !== "compra" || !parcela || parcela.atual <= 1;
     linhas.push({
-      data: dataDaLinhaFatura(l.data, fechamento, vencimento),
+      data: corrigirDataInvertida(dataDaLinhaFatura(l.data, fechamento, vencimento), fechamento, recente),
       descricao,
       parcelaAtual: parcela?.atual ?? null,
       parcelaTotal: parcela?.total ?? null,
       valorCentavos: valor,
-      natureza: naturezaDaLinha(l.natureza, descricao, valor),
+      natureza,
       planoContasCodigo: l.plano_contas && codigosValidos.has(l.plano_contas) ? l.plano_contas : null,
     });
   }
