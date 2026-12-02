@@ -203,6 +203,10 @@ export async function configurarCaixaAction(input: unknown): Promise<Resposta> {
     exigirEdicao(acesso, "financeiro");
     await exigirLimiteRequisicao("fin_conta_financeira_salvar");
     const config = configSchema.parse(input);
+    // Grupo de WhatsApp: só o master (a lista tem grupos de outros clientes); o banco confere de novo.
+    if ((config.acao === "adicionar_grupo" || config.acao === "remover_grupo") && acesso.role !== "master") {
+      return { ok: false, mensagem: "Só a equipe Zatti autoriza grupos de WhatsApp." };
+    }
     await configurarCaixa(acesso.unidadeId, config);
     revalidatePath(CAMINHO);
     const mensagens: Record<string, string> = {

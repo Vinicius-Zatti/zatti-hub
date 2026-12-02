@@ -28,13 +28,11 @@ alter table public.fin_caixa_entrada_grupos enable row level security;
 revoke all on table public.fin_caixa_entrada_grupos_vini, public.fin_caixa_entrada_grupos from public, anon, authenticated;
 grant select on table public.fin_caixa_entrada_grupos_vini, public.fin_caixa_entrada_grupos to authenticated;
 
--- Lista de grupos do Vini: qualquer Gestão/master de alguma unidade escolhe dela; não tem dado de cliente além do
--- nome do grupo.
+-- Lista de grupos do Vini: tem nome de grupo de TODOS os clientes, então só o master (equipe Zatti) lê. A Gestão
+-- da unidade vê apenas os grupos já autorizados nela (política abaixo), nunca a lista geral.
 drop policy if exists "fin_caixa_entrada_grupos_vini_select" on public.fin_caixa_entrada_grupos_vini;
 create policy "fin_caixa_entrada_grupos_vini_select" on public.fin_caixa_entrada_grupos_vini
-  for select to authenticated using (
-    exists (select 1 from public.unidades u where public.usuario_pode_usar_financeiro_gerencial(u.id, array['gestao']))
-  );
+  for select to authenticated using (public.usuario_e_master());
 drop policy if exists "fin_caixa_entrada_grupos_select" on public.fin_caixa_entrada_grupos;
 create policy "fin_caixa_entrada_grupos_select" on public.fin_caixa_entrada_grupos
   for select to authenticated using (public.usuario_pode_usar_financeiro_gerencial(unidade_id, array['gestao']));
@@ -101,7 +99,10 @@ begin
     update public.fin_caixa_entrada_emails set ativo = false
       where unidade_id = p_unidade and id = (p_config->>'id')::uuid;
   elsif p_config->>'acao' = 'adicionar_grupo' then
-    -- Só grupo em que o Vini está (lista que o serviço mantém); o nome vem de lá, não da tela.
+    -- Só o master autoriza (a lista de grupos tem outros clientes) e só grupo em que o Vini está; o nome vem de lá.
+    if not public.usuario_e_master() then
+      raise exception 'Autorizar grupo de WhatsApp e restrito ao master' using errcode = '42501';
+    end if;
     select * into v_grupo from public.fin_caixa_entrada_grupos_vini g where g.grupo_id = p_config->>'grupo_id';
     if not found then
       raise exception 'Grupo nao encontrado na lista do Vini' using errcode = '23514';
@@ -112,6 +113,9 @@ begin
     insert into public.fin_caixa_entrada_grupos (unidade_id, grupo_id, nome, criado_por)
     values (p_unidade, v_grupo.grupo_id, v_grupo.nome, auth.uid());
   elsif p_config->>'acao' = 'remover_grupo' then
+    if not public.usuario_e_master() then
+      raise exception 'Remover grupo de WhatsApp e restrito ao master' using errcode = '42501';
+    end if;
     update public.fin_caixa_entrada_grupos set ativo = false
       where unidade_id = p_unidade and id = (p_config->>'id')::uuid;
   elsif p_config->>'acao' = 'solicitar_pasta' then

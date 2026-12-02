@@ -35,7 +35,11 @@ export function CaixaEntradaConfigurar({ config, alertas }: { config: ConfigCaix
             adicionar={(nome, telefone) => configurarCaixaAction({ acao: "adicionar_remetente", nome, telefone })}
             remover={(id) => configurarCaixaAction({ acao: "remover_remetente", id })}
           />
-          <GruposWhatsapp grupos={config.grupos} />
+          {config.grupos.doVini ? (
+            <GruposWhatsapp grupos={config.grupos} doVini={config.grupos.doVini} />
+          ) : (
+            config.grupos.autorizados.length > 0 && <GruposAutorizadosLeitura autorizados={config.grupos.autorizados} />
+          )}
           {config.email && <PorEmail email={config.email} />}
           <PastaDrive pasta={config.pasta} />
           <ListaTelefones
@@ -323,13 +327,13 @@ function PorEmail({ email }: { email: NonNullable<ConfigCaixa["email"]> }) {
 
 /** Grupos de WhatsApp autorizados (02/12/2026): alguns clientes mandam as notas no grupo. A lista vem dos grupos em
  * que o Vini está; o arquivo mandado no grupo autorizado cai nesta unidade. Texto do grupo nunca vem para o Hub. */
-function GruposWhatsapp({ grupos }: { grupos: ConfigCaixa["grupos"] }) {
+function GruposWhatsapp({ grupos, doVini }: { grupos: ConfigCaixa["grupos"]; doVini: { grupoId: string; nome: string }[] }) {
   const router = useRouter();
   const [grupoId, setGrupoId] = useState("");
   const [mensagem, setMensagem] = useState<Resposta | null>(null);
   const [isPending, startTransition] = useTransition();
   const jaAutorizados = new Set(grupos.autorizados.map((g) => g.grupoId));
-  const opcoes = grupos.doVini.filter((g) => !jaAutorizados.has(g.grupoId)).map((g) => ({ id: g.grupoId, label: g.nome }));
+  const opcoes = doVini.filter((g) => !jaAutorizados.has(g.grupoId)).map((g) => ({ id: g.grupoId, label: g.nome }));
 
   function executar(acao: () => Promise<Resposta>) {
     setMensagem(null);
@@ -368,7 +372,7 @@ function GruposWhatsapp({ grupos }: { grupos: ConfigCaixa["grupos"] }) {
           </li>
         ))}
       </ul>
-      {grupos.doVini.length === 0 ? (
+      {doVini.length === 0 ? (
         <p className="text-xs text-cinza-medio">A lista de grupos do Vini ainda não chegou. Ela é atualizada algumas vezes por dia.</p>
       ) : (
         <div className="flex flex-col gap-2">
@@ -384,6 +388,23 @@ function GruposWhatsapp({ grupos }: { grupos: ConfigCaixa["grupos"] }) {
         </div>
       )}
       {mensagem && <p className={`text-xs ${mensagem.ok ? "text-verde" : "text-vermelho"}`}>{mensagem.mensagem}</p>}
+    </div>
+  );
+}
+
+/** Gestão da unidade: só vê os grupos já autorizados nela (quem autoriza é a equipe Zatti). */
+function GruposAutorizadosLeitura({ autorizados }: { autorizados: { id: string; nome: string }[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-bold text-azul-noite">Grupos de WhatsApp autorizados</h3>
+      <p className="text-xs text-cinza-medio">Nota mandada nestes grupos cai aqui na Caixa de Entrada. Para incluir ou tirar um grupo, fale com a equipe Zatti.</p>
+      <ul className="flex flex-col gap-1">
+        {autorizados.map((g) => (
+          <li key={g.id} className="truncate rounded-md border border-cinza-claro px-2 py-1.5 text-sm" title={g.nome}>
+            {g.nome}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
