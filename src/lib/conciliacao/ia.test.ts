@@ -175,3 +175,16 @@ describe("relatório semanal de IA", () => {
     expect(semanas[1]).toMatchObject({ inicio: "2026-09-21", custoUsd: 0.01, chamadas: 1 });
   });
 });
+
+describe("período do extrato (extrato Cora da Betones, 01/12/2026)", () => {
+  const linha = { tipo: "movimento", data: "2026-11-03", data_texto: "03/11/2026", cabecalho_dia: "", descricao: "Pix recebido", valor_texto: "R$ 10,00" };
+  it("aceita período impresso como DD/MM/AAAA", () => {
+    const r = validarSaidaDocumento(doc([linha], { periodo_inicio: "01/11/2026", periodo_fim: "23/11/2026" }), "extrato");
+    if (!r.ok) throw new Error(r.codigo);
+    expect(r.linhas).toHaveLength(1);
+  });
+  it("período ilegível vira vazio em vez de recusar a leitura inteira", () => {
+    const r = validarSaidaDocumento(doc([linha], { periodo_inicio: "novembro", periodo_fim: "??" }), "extrato");
+    expect(r.ok).toBe(true);
+  });
+});
