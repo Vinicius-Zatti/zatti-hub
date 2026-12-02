@@ -24,6 +24,8 @@ export function AbaNovaNota({ movimento, contexto, aoConcluir }: { movimento: It
   const [contrapartes, setContrapartes] = useState<Contraparte[] | null>(null);
   const [contraparteId, setContraparteId] = useState("");
   const [numero, setNumero] = useState("");
+  // Competência: começa na data do extrato e pode mudar (pagamento de um mês, despesa de outro).
+  const [competencia, setCompetencia] = useState(movimento.data);
   const [descricao, setDescricao] = useState(movimento.descricaoOriginal.slice(0, 200));
   const [linhas, setLinhas] = useState<Linha[]>([{ chave: 1, categoriaId: sugerida, descricao: "", valor: movimento.valor }]);
   const [novaAberta, setNovaAberta] = useState(false);
@@ -50,7 +52,7 @@ export function AbaNovaNota({ movimento, contexto, aoConcluir }: { movimento: It
 
   const falta = faltaNaNota(extrato, linhas.map((l) => paraCentavos(l.valor)));
   const linhasValidas = linhas.every((l) => l.categoriaId && paraCentavos(l.valor) > 0);
-  const podeConfirmar = linhasValidas && falta === 0 && descricao.trim().length > 0;
+  const podeConfirmar = linhasValidas && falta === 0 && descricao.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(competencia);
   const podeAprender = linhas.length === 1 && umUnicoPlano(linhas.map((l) => l.categoriaId));
 
   function mudarLinha(chave: number, parcial: Partial<Linha>) {
@@ -86,6 +88,7 @@ export function AbaNovaNota({ movimento, contexto, aoConcluir }: { movimento: It
           contraparteId: contraparteId || null,
           numero: numero.trim(),
           descricao: descricao.trim(),
+          dataCompetencia: competencia && competencia !== movimento.data ? competencia : null,
           linhas: linhas.map((l) => ({ categoriaId: l.categoriaId, descricao: l.descricao.trim(), valorCentavos: paraCentavos(l.valor) })),
           aprender,
         },
@@ -126,6 +129,13 @@ export function AbaNovaNota({ movimento, contexto, aoConcluir }: { movimento: It
           </div>
         </div>
       )}
+      <label className="flex flex-col gap-1 sm:w-1/2">
+        <span className="font-semibold">Data de Competência</span>
+        <input type="date" value={competencia} onChange={(e) => setCompetencia(e.target.value)} className="rounded-md border border-cinza-claro bg-branco px-2 py-1.5" />
+        <span className="text-xs text-cinza-medio">
+          {competencia === movimento.data ? "Igual à data do extrato. Mude se a despesa é de outro mês." : "A nota entra na DRE nesta data; o pagamento fica na data do extrato."}
+        </span>
+      </label>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <label className="flex flex-col gap-1">
           <span className="font-semibold">Número (opcional)</span>
