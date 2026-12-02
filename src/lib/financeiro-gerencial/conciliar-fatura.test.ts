@@ -133,3 +133,21 @@ describe("cartão e referência", () => {
     expect(referenciaDoFechamento("2026-11-23")).toBe("2026-11-01");
   });
 });
+
+describe("leitura gravada com dia e mês trocados (Betones, 01/12/2026)", () => {
+  it("IOF de 03/11 gravado como 2026-03-11 volta para 2026-11-03 na conciliação", () => {
+    const linhas = conciliarFatura(
+      {
+        finalCartao: "6536", vencimento: "2026-12-03", fechamento: "2026-11-23", fechamentoProxima: "2026-12-22",
+        linhas: [
+          { data: "2026-03-11", descricao: "IOF DIAR ROT PJ REF.10/26", parcelaAtual: null, parcelaTotal: null, valorCentavos: 142, natureza: "encargo", planoContasCodigo: null },
+          { data: "2026-03-03", descricao: "REFRIGERACAO PARC 09/10 JUNDIAI", parcelaAtual: 9, parcelaTotal: 10, valorCentavos: 14750, natureza: "compra", planoContasCodigo: null },
+        ],
+      },
+      [],
+      "2026-12-01",
+    );
+    expect(linhas[0].linha.data).toBe("2026-11-03");
+    expect(linhas[1].linha.data).toBe("2026-03-03");
+  });
+});

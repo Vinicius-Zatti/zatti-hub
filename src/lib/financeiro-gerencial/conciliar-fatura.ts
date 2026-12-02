@@ -1,5 +1,5 @@
 import { normalizarBusca } from "@/lib/busca";
-import type { FaturaLida, LinhaFaturaLida } from "@/lib/caixa-entrada/extracao";
+import { corrigirDataInvertida, type FaturaLida, type LinhaFaturaLida } from "@/lib/caixa-entrada/extracao";
 import { somarMesesClampado } from "@/lib/financeiro-gerencial/datas";
 
 // Conciliar fatura do cartão (Vinícius, 01/12/2026). Funções puras: o que da fatura já está no Hub,
@@ -84,7 +84,12 @@ export function planoDaLinha(linha: LinhaFaturaLida, fechamento: string): PlanoL
 export function conciliarFatura(fatura: FaturaLida, existentes: ParcelaNoCartao[], hoje: string): LinhaConciliada[] {
   const fechamento = fatura.fechamento ?? hoje;
   const usadas = new Set<number>();
-  return fatura.linhas.map((linha, indice) => {
+  // Leitura já gravada com dia e mês trocados (fatura da Betones, 01/12) se corrige aqui, sem ler de novo.
+  const linhas = fatura.linhas.map((l) => ({
+    ...l,
+    data: corrigirDataInvertida(l.data, fatura.fechamento, l.natureza !== "compra" || !l.parcelaAtual || l.parcelaAtual <= 1),
+  }));
+  return linhas.map((linha, indice) => {
     if (linha.natureza === "saldo_anterior") return { indice, linha, situacao: { tipo: "informativo", motivo: "Saldo da fatura anterior" } };
     if (linha.natureza === "pagamento") return { indice, linha, situacao: { tipo: "informativo", motivo: "Pagamento da fatura anterior (sai pelo extrato do banco)" } };
     if (linha.natureza === "estorno" || linha.valorCentavos < 0) {
