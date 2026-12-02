@@ -41,6 +41,8 @@ const itemSchema = z.discriminatedUnion("acao", [
     numero: z.string().max(60),
     descricao: z.string().trim().min(1).max(200),
     linhas: z.array(z.object({ categoriaId: uuid, descricao: z.string().max(200), valorCentavos: centavos }).strict()).min(1).max(50),
+    // Competência diferente da data do extrato (Vinícius, 02/12/2026: "eu tenho que conseguir colocar competencia se preciso for").
+    dataCompetencia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     aprender: z.boolean(),
   }).strict(),
   z.object({ movimentoId: uuid, acao: z.literal("transferencia"), contaContraparteId: uuid.nullable(), transferenciaId: uuid.nullable() }).strict(),
@@ -108,7 +110,7 @@ export async function decidirMovimentosAction(input: unknown): Promise<RespostaD
           contraparte_id: item.contraparteId,
           numero: item.numero.trim(),
           descricao: item.descricao.trim(),
-          data_competencia: mov.data,
+          data_competencia: item.dataCompetencia || mov.data,
           observacao: "Criado pela Conciliação",
           linhas: item.linhas.map((l) => ({ categoria_id: l.categoriaId, descricao: l.descricao.trim(), valor: l.valorCentavos, celulas: [l.valorCentavos] })),
         };
