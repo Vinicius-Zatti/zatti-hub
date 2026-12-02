@@ -26,6 +26,7 @@ import { DocumentoModal, opcoesPlanoDeContas } from "@/components/financeiro-ger
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { FormularioTransferencia } from "@/components/financeiro-gerencial/transferencia-modal";
 import { BotaoAbrirDocumento } from "@/components/financeiro-gerencial/nota-lancada";
+import { ConciliarFatura } from "@/components/financeiro-gerencial/conciliar-fatura-modal";
 import {
   descricaoSugerida,
   formatarDataHoraBr,
@@ -106,6 +107,10 @@ export function CaixaEntrada({
   const [vinculando, setVinculando] = useState(false);
   const [recorrendo, setRecorrendo] = useState<EntradaCaixa | null>(null);
   const [conciliando, setConciliando] = useState<EntradaCaixa | null>(null);
+  // Fatura de cartão (01/12/2026): conferir com o que já está no cartão e lançar só o novo.
+  const [conciliandoFatura, setConciliandoFatura] = useState<EntradaCaixa | null>(null);
+  // `config` só vem para Gestão/master, que é quem concilia a fatura.
+  const podeConciliarFatura = config !== null;
   const [descartando, setDescartando] = useState<EntradaCaixa | null>(null);
   const [transferindo, setTransferindo] = useState<EntradaCaixa | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -299,7 +304,17 @@ export function CaixaEntrada({
                             Mandar para Conciliação
                           </button>
                         )}
-                        {(e.situacao === "lido" || e.situacao === "falhou") && ex?.tipoDocumento !== "extrato" && (
+                        {ex?.tipoDocumento === "fatura_cartao" && e.situacao === "lido" && (
+                          <button
+                            type="button"
+                            onClick={() => (podeConciliarFatura ? setConciliandoFatura(e) : setAviso({ ok: false, mensagem: "Só Gestão concilia fatura de cartão." }))}
+                            title="Confere a fatura com o que já está lançado no cartão e lança só o que é novo."
+                            className="rounded-md bg-ambar px-2 py-1 text-xs font-bold text-azul-noite hover:brightness-95"
+                          >
+                            Conciliar fatura
+                          </button>
+                        )}
+                        {(e.situacao === "lido" || e.situacao === "falhou") && ex?.tipoDocumento !== "extrato" && ex?.tipoDocumento !== "fatura_cartao" && (
                           <button
                             type="button"
                             onClick={() => setRevisando(e)}
@@ -418,6 +433,21 @@ export function CaixaEntrada({
             onFechar={() => setConciliando(null)}
             onFeito={(mensagem) => {
               setConciliando(null);
+              setAviso({ ok: true, mensagem });
+            }}
+          />
+        )}
+      </ModalFlutuante>
+
+      <ModalFlutuante aberto={conciliandoFatura !== null} onFechar={() => setConciliandoFatura(null)} larga>
+        {conciliandoFatura && (
+          <ConciliarFatura
+            entrada={conciliandoFatura}
+            cartoes={contas}
+            categorias={categorias}
+            onFechar={() => setConciliandoFatura(null)}
+            onFeito={(mensagem) => {
+              setConciliandoFatura(null);
               setAviso({ ok: true, mensagem });
             }}
           />
