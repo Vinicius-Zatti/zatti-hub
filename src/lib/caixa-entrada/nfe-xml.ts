@@ -1,11 +1,14 @@
+import { ratear } from "./classificacao";
 import type { ExtracaoDocumento } from "./extracao";
 
 // Leitura determinística do XML da NF-e (modelo 55) ou NFC-e (65): sem IA, sem custo. Pega emitente,
-// número, emissão, itens (xProd e vProd líquido de desconto), frete/outras despesas como item e as
-// duplicatas (vencimentos). O XML é dado não confiável: nada aqui executa, só lê texto de tags.
+// número, emissão, itens (xProd e vProd líquido de desconto) e as duplicatas (vencimentos). O XML é dado não confiável: nada aqui executa, só lê texto de tags.
 // IPI e ICMS ST (com FCP ST) cobrados na nota são CMV, não imposto à parte (Vinícius, 03/12/2026):
 // entram embutidos no valor de cada item. Sem valor por item, o total da nota é rateado pelo valor
 // líquido dos itens e a sobra de centavos vai para o maior item.
+// Frete, seguro e outras despesas da nota também são custo do produto (Vinícius, 03/12/2026: o frete caía em
+// "Descontos em entregas e frete grátis"): rateados pelo valor líquido dos itens, sem linha separada. Nota sem
+// item com valor mantém a linha "Frete e outras despesas da nota", que vai para a conta de mercadorias.
 
 function tag(xml: string, nome: string): string | null {
   const m = new RegExp(`<(?:[a-zA-Z0-9]+:)?${nome}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[a-zA-Z0-9]+:)?${nome}>`).exec(xml);
@@ -85,10 +88,12 @@ export function lerNfeXml(xml: string): ExtracaoDocumento | null {
     return { descricao: (tag(prod, "xProd") ?? "Item").slice(0, 200), valorCentavos: bruto - desconto, impostos: ipi + st };
   });
   const impostosNota = centavos(tag(total, "vIPI")) + centavos(tag(total, "vST")) + centavos(tag(total, "vFCPST"));
-  const valores = embutirImpostos(itens, impostosNota);
-  const linhas = itens.map((i, n) => ({ descricao: i.descricao, valorCentavos: valores[n], planoContasCodigo: null as string | null }));
+  const comImpostos = embutirImpostos(itens, impostosNota);
   const frete = centavos(tag(total, "vFrete")) + centavos(tag(total, "vOutro")) + centavos(tag(total, "vSeg"));
-  if (frete > 0) linhas.push({ descricao: "Frete e outras despesas da nota", valorCentavos: frete, planoContasCodigo: null });
+  const temBase = itens.some((i) => i.valorCentavos > 0);
+  const acrescimos = ratear(itens.map((i) => i.valorCentavos), temBase ? frete : 0).map((v, n) => v - itens[n].valorCentavos);
+  const linhas = itens.map((i, n) => ({ descricao: i.descricao, valorCentavos: comImpostos[n] + acrescimos[n], planoContasCodigo: null as string | null }));
+  if (frete > 0 && !temBase) linhas.push({ descricao: "Frete e outras despesas da nota", valorCentavos: frete, planoContasCodigo: null });
   const valorTotal = centavos(tag(total, "vNF"));
   const vencimentos = todas(xml, "dup")
     .map((dup) => ({ data: dataIso(tag(dup, "dVenc")), valorCentavos: centavos(tag(dup, "vDup")) }))

@@ -20,13 +20,15 @@ const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe1"><ide><nNF>4521
 </infNFe></NFe></nfeProc>`;
 
 describe("lerNfeXml", () => {
-  it("lê emitente, itens com desconto, frete e duplicatas", () => {
+  it("lê emitente, itens com desconto, frete rateado nos itens e duplicatas", () => {
     const e = lerNfeXml(XML) as ExtracaoDocumento;
     expect(e.contraparteNome).toBe("ATACADAO S.A. & CIA");
     expect(e.contraparteDocumento).toBe("75315333000109");
     expect(e.numero).toBe("4521");
     expect(e.dataEmissao).toBe("2026-10-05");
-    expect(e.itens.map((i) => i.valorCentavos)).toEqual([30000, 9000, 1550]);
+    // Frete de R$ 15,50 rateado pelo valor líquido (300,00 e 90,00), sem linha separada (03/12/2026).
+    expect(e.itens.map((i) => i.valorCentavos)).toEqual([31193, 9357]);
+    expect(e.itens.some((i) => /Frete/.test(i.descricao))).toBe(false);
     expect(e.valorTotalCentavos).toBe(40550);
     expect(e.vencimentos).toEqual([
       { data: "2026-10-20", valorCentavos: 20275 },
@@ -42,9 +44,8 @@ describe("lerNfeXml", () => {
 </infNFe></NFe></nfeProc>`;
     const e = lerNfeXml(xml) as ExtracaoDocumento;
     expect(e.itens.map((i) => [i.descricao, i.valorCentavos])).toEqual([
-      ["REFRIGERANTE 2L", 12540],
-      ["CERVEJA LATA", 4500],
-      ["Frete e outras despesas da nota", 1000],
+      ["REFRIGERANTE 2L", 13230],
+      ["CERVEJA LATA", 4810],
     ]);
     expect(e.itens.reduce((a, i) => a + i.valorCentavos, 0)).toBe(e.valorTotalCentavos);
   });
@@ -57,7 +58,7 @@ describe("lerNfeXml", () => {
 <total><ICMSTot><vST>7.00</vST><vIPI>3.01</vIPI><vOutro>2.00</vOutro><vNF>312.01</vNF></ICMSTot></total>
 </infNFe></NFe></nfeProc>`;
     const e = lerNfeXml(xml) as ExtracaoDocumento;
-    expect(e.itens.map((i) => i.valorCentavos)).toEqual([10335, 10333, 10333, 200]);
+    expect(e.itens.map((i) => i.valorCentavos)).toEqual([10403, 10399, 10399]);
     expect(e.itens.some((i) => /IPI|ICMS ST/.test(i.descricao))).toBe(false);
     expect(e.itens.reduce((a, i) => a + i.valorCentavos, 0)).toBe(e.valorTotalCentavos);
   });
@@ -71,9 +72,11 @@ describe("sugerirDocumento", () => {
     const e = lerNfeXml(XML) as ExtracaoDocumento;
     e.itens[0].planoContasCodigo = "c1";
     e.itens[1].planoContasCodigo = "c2";
-    e.itens[2].planoContasCodigo = "c1";
+    // Separa R$ 10,00 do primeiro item num terceiro do mesmo Plano de Contas (total da nota igual).
+    e.itens[0].valorCentavos -= 1000;
+    e.itens.push({ descricao: "Queijo", valorCentavos: 1000, planoContasCodigo: "c1" });
     const s = sugerirDocumento(e, "2026-10-11");
-    expect(s.linhas.map((l) => [l.planoContasCodigo, l.valorCentavos])).toEqual([["c1", 31550], ["c2", 9000]]);
+    expect(s.linhas.map((l) => [l.planoContasCodigo, l.valorCentavos])).toEqual([["c1", 31193], ["c2", 9357]]);
     expect(s.vencimentos).toHaveLength(2);
     expect(s.diferencaCentavos).toBe(0);
   });
@@ -105,12 +108,10 @@ describe("sugerirPorItem", () => {
     const e = lerNfeXml(XML) as ExtracaoDocumento;
     e.itens[0].planoContasCodigo = "c1";
     e.itens[1].planoContasCodigo = "c2";
-    e.itens[2].planoContasCodigo = "c1";
     const s = sugerirPorItem(e, "2026-10-11");
     expect(s.linhas.map((l) => [l.planoContasCodigo, l.descricao, l.valorCentavos])).toEqual([
-      ["c1", "CARNE MOIDA 1KG", 30000],
-      ["c2", "CAIXA PIZZA 35CM", 9000],
-      ["c1", "Frete e outras despesas da nota", 1550],
+      ["c1", "CARNE MOIDA 1KG", 31193],
+      ["c2", "CAIXA PIZZA 35CM", 9357],
     ]);
     expect(s.vencimentos).toHaveLength(2);
     expect(s.diferencaCentavos).toBe(0);

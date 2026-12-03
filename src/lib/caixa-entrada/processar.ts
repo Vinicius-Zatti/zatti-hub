@@ -17,6 +17,14 @@ import {
 } from "./extracao";
 import { chaveDaNfe, lerNfeXml, pareceNfeXml } from "./nfe-xml";
 import { chaveNoTexto, cnpjDaChave } from "./chave-acesso";
+import {
+  aplicarRegrasDeCompra,
+  chaveDeNotaDeMercadoria,
+  contasDeCompra,
+  embutirDespesasAcessorias,
+  linhaDoPlano,
+  type ContaClassificavel,
+} from "./classificacao";
 
 // Caixa de Entrada (Financeiro V2, 11/10/2026): guardar o arquivo e ler. Usa o service role SÓ para
 // isso (o bucket é privado e a entrada pode vir do Vini, sem sessão). Nunca lança nem baixa nada:
@@ -136,16 +144,14 @@ function registroIa(unidadeId: string, criadoPor: string | null): RegistroUsoIa 
   };
 }
 
-type ContaPlano = { id: string; nome: string; caminho: string; papelDre: string };
-
-async function contasDeDespesa(unidadeId: string): Promise<ContaPlano[]> {
+async function contasDeDespesa(unidadeId: string): Promise<ContaClassificavel[]> {
   const admin = createAdminClient();
   const { data } = await admin
     .from("fin_categorias")
-    .select("id, parent_id, nome, nivel, papel_dre, arquivado")
+    .select("id, parent_id, nome, nivel, papel_dre, arquivado, codigo_sistema")
     .eq("unidade_id", unidadeId)
     .limit(1000);
-  type Row = { id: string; parent_id: string | null; nome: string; nivel: string; papel_dre: string | null; arquivado: boolean };
+  type Row = { id: string; parent_id: string | null; nome: string; nivel: string; papel_dre: string | null; arquivado: boolean; codigo_sistema: string | null };
   const linhas = (data as Row[] | null) ?? [];
   const porId = new Map(linhas.map((c) => [c.id, c]));
   const caminho = (c: Row) => {
@@ -156,7 +162,7 @@ async function contasDeDespesa(unidadeId: string): Promise<ContaPlano[]> {
   const provisao = new Set(["cmo_ferias", "cmo_decimo_terceiro", "cmo_multa_fgts", "receita"]);
   return linhas
     .filter((c) => c.nivel === "conta" && !c.arquivado && c.papel_dre && !provisao.has(c.papel_dre))
-    .map((c) => ({ id: c.id, nome: c.nome, caminho: caminho(c), papelDre: c.papel_dre as string }));
+    .map((c) => ({ id: c.id, nome: c.nome, caminho: caminho(c), papelDre: c.papel_dre as string, codigoSistema: c.codigo_sistema }));
 }
 
 /** Mesma nota por dois caminhos (ex.: DANFE em PDF pelo WhatsApp e XML pela SEFAZ, 30/10/2026). Aqui só avisa;
@@ -256,7 +262,11 @@ async function lerTravada(entradaId: string, criadoPor: string | null, lendoDesd
   const codigoPorId = new Map(contas.map((c, i) => [c.id, `c${i + 1}`]));
   const idPorCodigo = new Map(contas.map((c, i) => [`c${i + 1}`, c.id]));
   const codigos = new Set(idPorCodigo.keys());
-  const listaPlano = contas.map((c) => `${codigoPorId.get(c.id)}: ${c.caminho}`).join("\n");
+  const listaPlano = contas.map((c) => linhaDoPlano(codigoPorId.get(c.id) as string, c)).join("\n");
+  // XML é sempre NF-e/NFC-e de compra: a IA nem vê Deduções e Custos de Venda (03/12/2026).
+  const deCompra = contasDeCompra(contas);
+  const codigosCompra = new Set(deCompra.map((c) => codigoPorId.get(c.id) as string));
+  const listaCompra = deCompra.map((c) => linhaDoPlano(codigoPorId.get(c.id) as string, c)).join("\n");
   const prazo = criarPrazo();
   const registro = registroIa(entrada.unidade_id, criadoPor);
 
@@ -267,14 +277,14 @@ async function lerTravada(entradaId: string, criadoPor: string | null, lendoDesd
     if (extracao.itens.length > 0 && extracao.itens.length <= 300 && process.env.ANTHROPIC_API_KEY) {
       const r = await chamarIa({
         sistema: SISTEMA_ITENS,
-        conteudo: [{ type: "text", text: `Plano de Contas:\n${listaPlano}\n\nItens (um por linha):\n${extracao.itens.map((i) => i.descricao).join("\n")}` }],
+        conteudo: [{ type: "text", text: `Plano de Contas:\n${listaCompra}\n\nItens (um por linha):\n${extracao.itens.map((i) => i.descricao).join("\n")}` }],
         esquema: ESQUEMA_ITENS,
         maxTokens: 4000,
         registro,
         tempoMaximoMs: 60_000,
         prazo,
       });
-      const cods = r.ok ? codigosDosItens(r.texto, extracao.itens.length, codigos) : null;
+      const cods = r.ok ? codigosDosItens(r.texto, extracao.itens.length, codigosCompra) : null;
       if (cods) extracao.itens = extracao.itens.map((i, k) => ({ ...i, planoContasCodigo: cods[k] }));
     }
   } else {
@@ -310,6 +320,12 @@ async function lerTravada(entradaId: string, criadoPor: string | null, lendoDesd
   const chave = entrada.chave_acesso ?? extracao.chaveAcesso ?? chaveNoTexto(entrada.nome_arquivo);
   const cnpjEmitente = chave ? cnpjDaChave(chave) : null;
   if (cnpjEmitente && extracao.tipoDocumento === "nota_fiscal") extracao.contraparteDocumento = cnpjEmitente;
+  // Plano de Contas dos itens de nota: o nome do item manda; em NF-e/NFC-e o frete vai ao custo dos itens.
+  if (extracao.tipoDocumento === "nota_fiscal") {
+    const notaDeCompra = extracao.fonte === "xml_nfe" || chaveDeNotaDeMercadoria(chave);
+    if (notaDeCompra && extracao.fonte === "ia") extracao.itens = embutirDespesasAcessorias(extracao.itens);
+    extracao.itens = aplicarRegrasDeCompra(extracao.itens, contas, notaDeCompra);
+  }
   const sugestao = sugerirDocumento(extracao, hojeIsoBrasil());
   let contraparteId: string | null = null;
   if (extracao.contraparteDocumento) {
