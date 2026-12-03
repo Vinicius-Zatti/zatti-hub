@@ -84,6 +84,9 @@ export type Parcela = {
   contaFinanceiraId: string | null;
   status: StatusParcela;
   valorBaixado: number;
+  /** Vencimento da nota (1, 2...) quando a parcela é de nota: junta os Plano de Contas da mesma
+   * nota numa linha só em Despesas/Receitas (03/12/2026). Só leitura. */
+  vencimentoDocumento?: number | null;
 };
 
 export type TipoBaixa = "baixa" | "estorno";

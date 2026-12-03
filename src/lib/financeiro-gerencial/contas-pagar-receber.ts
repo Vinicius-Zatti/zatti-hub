@@ -106,6 +106,21 @@ export function classificarAba(item: { dataPrevista: string; saldo: number; stat
   return "a_vencer";
 }
 
+/** Cartões Vencidos / Vence hoje / A vencer / Pagos são filtro (Vinícius, 03/12/2026: "tem que ser um
+ * filtro... isso é todas as contas"): a tela abre com todas (null); clicar num cartão filtra e clicar
+ * de novo no mesmo tira o filtro. */
+export function alternarCartao(atual: AbaTitulo | null, clicado: AbaTitulo): AbaTitulo | null {
+  return atual === clicado ? null : clicado;
+}
+
+/** Contas da tabela: todas sem cartão; com cartão, só as dele. Pagos/Recebidos: mais recentes
+ * primeiro; o resto, na ordem do vencimento. */
+export function gruposDoCartao(grupos: GrupoTitulo[], cartao: AbaTitulo | null, hoje: string): GrupoTitulo[] {
+  if (cartao === null) return grupos;
+  const lista = grupos.filter((g) => classificarAba(g, hoje) === cartao);
+  return cartao === "quitados" ? [...lista].reverse() : lista;
+}
+
 export type ResumoAba = { quantidade: number; total: number };
 
 /** Total de cada aba: nas abertas soma o saldo; em Pagos/Recebidos soma o que foi baixado. */

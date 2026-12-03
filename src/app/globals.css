@@ -8,6 +8,10 @@
    do módulo e a barra inferior nesse caso, para a tabela ganhar a altura. */
 @custom-variant deitado (@media (orientation: landscape) and (max-height: 500px));
 
+/* Tela baixa (notebook, 03/12/2026): o rodapé do menu lateral vira uma linha de
+   ícones (tema, vídeos, suporte, sair) para a lista de menus ganhar a altura. */
+@custom-variant tela-baixa (@media (max-height: 899px));
+
 :root {
   --azul-noite: #0d1f2d;
   --azul-petroleo: #1a3a52;

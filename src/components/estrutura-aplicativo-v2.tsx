@@ -490,41 +490,47 @@ export function EstruturaAplicativoV2({
             </div>
           </div>
 
-          {/* Tema da tela (fase 7): preferência deste usuário neste aparelho. */}
-          <AlternadorTema usuario={usuarioEmail || usuarioNome || ""} className={someRecolhido} />
+          {/* Tema, ajuda e Sair. Em tela baixa (notebook, 03/12/2026) viram uma
+              linha de ícones com rótulo no title e para leitor de tela, para a
+              lista de menus ficar com a maior parte da altura. Recolhido no
+              desktop continua em coluna (não cabe a linha em 5.5rem). */}
+          <div className={`flex flex-col tela-baixa:flex-row tela-baixa:items-center tela-baixa:gap-1 ${recolhido ? "lg:flex-col!" : ""}`}>
+            {/* Tema da tela (fase 7): preferência deste usuário neste aparelho. */}
+            <AlternadorTema usuario={usuarioEmail || usuarioNome || ""} className={someRecolhido} />
 
-          {/* Ajuda sempre à mão: a central de vídeos (o cartão de boas-vindas do
-              primeiro acesso aparece uma vez só) e o suporte pelo WhatsApp. */}
-          <ItemMenuVideosExplicativos aoAbrir={fecharGaveta} classeRotulo={someRecolhido} classeAlinhamento={alinhamentoItem} />
-          <ItemMenuSuporteWhatsApp aoAbrir={fecharGaveta} classeRotulo={someRecolhido} classeAlinhamento={alinhamentoItem} />
+            {/* Ajuda sempre à mão: a central de vídeos (o cartão de boas-vindas do
+                primeiro acesso aparece uma vez só) e o suporte pelo WhatsApp. */}
+            <ItemMenuVideosExplicativos aoAbrir={fecharGaveta} classeRotulo={someRecolhido} classeAlinhamento={alinhamentoItem} compactavel />
+            <ItemMenuSuporteWhatsApp aoAbrir={fecharGaveta} classeRotulo={someRecolhido} classeAlinhamento={alinhamentoItem} compactavel />
 
-          {/* Recolhido no desktop: a inicial da organização expande o menu para trocar de cliente. */}
-          <button
-            type="button"
-            aria-label={`Organização: ${organizacaoNome}`}
-            title={organizacaoNome}
-            onClick={() => setRecolhido(false)}
-            className={`mb-1 hidden min-h-11 w-full items-center justify-center rounded-lg px-3 py-2.5 text-white/75 transition-colors hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar ${
-              recolhido ? "lg:flex" : ""
-            }`}
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ambar text-xs font-bold text-azul-noite">
-              {organizacaoNome.charAt(0).toUpperCase() || "?"}
-            </span>
-          </button>
-
-          {/* Sair limpa os rascunhos de Contagem/Desempenho deste aparelho. */}
-          <form action={signOutAction} onSubmit={limparTodosRascunhos}>
+            {/* Recolhido no desktop: a inicial da organização expande o menu para trocar de cliente. */}
             <button
-              type="submit"
-              aria-label="Sair"
-              title="Sair"
-              className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/65 transition-colors hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar ${alinhamentoItem}`}
+              type="button"
+              aria-label={`Organização: ${organizacaoNome}`}
+              title={organizacaoNome}
+              onClick={() => setRecolhido(false)}
+              className={`mb-1 hidden min-h-11 w-full items-center justify-center rounded-lg px-3 py-2.5 text-white/75 transition-colors hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar ${
+                recolhido ? "lg:flex" : ""
+              }`}
             >
-              <IconeNavegacao nome="sair" className="h-5 w-5 shrink-0" />
-              <span className={someRecolhido}>Sair</span>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ambar text-xs font-bold text-azul-noite">
+                {organizacaoNome.charAt(0).toUpperCase() || "?"}
+              </span>
             </button>
-          </form>
+
+            {/* Sair limpa os rascunhos de Contagem/Desempenho deste aparelho. */}
+            <form action={signOutAction} onSubmit={limparTodosRascunhos} className="tela-baixa:flex-1">
+              <button
+                type="submit"
+                aria-label="Sair"
+                title="Sair"
+                className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/65 transition-colors hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar lg:min-h-10 tela-baixa:justify-center tela-baixa:px-0 ${alinhamentoItem}`}
+              >
+                <IconeNavegacao nome="sair" className="h-5 w-5 shrink-0" />
+                <span className={`${someRecolhido} tela-baixa:sr-only`}>Sair</span>
+              </button>
+            </form>
+          </div>
         </div>
       </aside>
 

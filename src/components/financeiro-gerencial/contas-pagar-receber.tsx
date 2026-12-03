@@ -25,6 +25,8 @@ import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-b
 import { rotuloContaComGrupo } from "@/lib/financeiro-gerencial/categorias";
 import {
   ABAS_TITULO,
+  alternarCartao,
+  gruposDoCartao,
   agruparTitulos,
   calcularEnvelhecimento,
   classificarAba,
@@ -115,7 +117,8 @@ export function ContasPagarReceber({
   podeTrocarContraparte?: boolean;
 }) {
   const [tipo, setTipo] = useState<TipoLancamento>("despesa");
-  const [aba, setAba] = useState<AbaTitulo>("vencidos");
+  // Sem cartão escolhido = todas as contas (03/12/2026); o cartão é filtro, clicar de novo tira.
+  const [aba, setAba] = useState<AbaTitulo | null>(null);
   const [busca, setBusca] = useState("");
   const [vencimentoDe, setVencimentoDe] = useState("");
   const [vencimentoAte, setVencimentoAte] = useState("");
@@ -158,11 +161,7 @@ export function ContasPagarReceber({
     [grupos, vencimentoDe, vencimentoAte, contraparteId, categoriaId, busca],
   );
   const resumo = useMemo(() => resumirAbas(filtrados, hoje), [filtrados, hoje]);
-  const daAba = useMemo(() => {
-    const lista = filtrados.filter((g) => classificarAba(g, hoje) === aba);
-    // Pagos/Recebidos: mais recentes primeiro; abertos: mais antigos primeiro.
-    return aba === "quitados" ? [...lista].reverse() : lista;
-  }, [filtrados, aba, hoje]);
+  const daAba = useMemo(() => gruposDoCartao(filtrados, aba, hoje), [filtrados, aba, hoje]);
   const envelhecimento = useMemo(() => calcularEnvelhecimento(filtrados, hoje), [filtrados, hoje]);
 
   const totais = useMemo(() => {
@@ -191,8 +190,8 @@ export function ContasPagarReceber({
     setSelecionados(new Set());
   }
 
-  function trocarAba(nova: AbaTitulo) {
-    setAba(nova);
+  function trocarAba(clicado: AbaTitulo) {
+    setAba((atual) => alternarCartao(atual, clicado));
     setSelecionados(new Set());
   }
 
@@ -216,7 +215,8 @@ export function ContasPagarReceber({
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `contas-a-${tipo === "receita" ? "receber" : "pagar"}-${rotuloAba(aba, tipo).toLowerCase().replace(/\s+/g, "-")}-${hoje}.csv`;
+    const sufixo = aba ? rotuloAba(aba, tipo).toLowerCase().replace(/\s+/g, "-") : "todas";
+    a.download = `contas-a-${tipo === "receita" ? "receber" : "pagar"}-${sufixo}-${hoje}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -259,13 +259,13 @@ export function ContasPagarReceber({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="tablist">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="group" aria-label="Filtrar pela situação">
         {ABAS_TITULO.map((a) => (
           <button
             key={a}
             type="button"
-            role="tab"
-            aria-selected={aba === a}
+            aria-pressed={aba === a}
+            title={aba === a ? "Clique de novo para ver todas as contas" : `Mostrar só ${rotuloAba(a, tipo).toLowerCase()}`}
             onClick={() => trocarAba(a)}
             className={`flex flex-col items-start rounded-lg border bg-branco px-3 py-2 text-left ${
               aba === a ? "border-azul-noite ring-2 ring-azul-noite/20" : "border-cinza-claro hover:border-azul-petroleo/50"
@@ -329,6 +329,28 @@ export function ContasPagarReceber({
             </button>
           )}
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm text-cinza-medio" aria-live="polite">
+        {aba ? (
+          <>
+            <span>
+              Mostrando só <strong className="text-azul-noite">{rotuloAba(aba, tipo)}</strong> ({daAba.length} de {filtrados.length}{" "}
+              {filtrados.length === 1 ? "conta" : "contas"})
+            </span>
+            <button
+              type="button"
+              onClick={() => trocarAba(aba)}
+              className="rounded-md border border-cinza-claro bg-branco px-2 py-1 text-xs font-semibold text-cinza-medio hover:bg-off-white"
+            >
+              Mostrar todas
+            </button>
+          </>
+        ) : (
+          <span>
+            Mostrando todas as contas ({filtrados.length}). Clique num cartão acima para filtrar.
+          </span>
+        )}
       </div>
 
       {gruposSelecionados.length > 0 && (
@@ -509,8 +531,20 @@ export function ContasPagarReceber({
             {daAba.length === 0 && (
               <tr>
                 <td colSpan={12} className="p-4 text-center text-sm text-cinza-medio">
-                  Nenhum título em {rotuloAba(aba, tipo).toLowerCase()}
-                  {filtrosAtivos ? " com esses filtros" : ""}.
+                  {aba && filtrados.length > 0 ? (
+                    <>
+                      Nenhuma conta em {rotuloAba(aba, tipo).toLowerCase()}. O filtro do cartão está escondendo {filtrados.length}{" "}
+                      {filtrados.length === 1 ? "conta" : "contas"}.{" "}
+                      <button type="button" onClick={() => trocarAba(aba)} className="font-semibold text-azul-petroleo hover:underline">
+                        Mostrar todas
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {aba ? `Nenhuma conta em ${rotuloAba(aba, tipo).toLowerCase()}` : "Nenhuma conta"}
+                      {filtrosAtivos ? " com esses filtros" : ""}.
+                    </>
+                  )}
                 </td>
               </tr>
             )}
@@ -521,7 +555,7 @@ export function ContasPagarReceber({
                 <td colSpan={5} className="px-3 py-2 text-right text-xs uppercase tracking-wide text-cinza-medio">
                   <span className="inline-flex items-center gap-1">
                     Total ({daAba.length} {daAba.length === 1 ? "título" : "títulos"})
-                    <DicaCalculo rotulo="Total da lista" texto="Soma das colunas Valor, Pago/Recebido e Saldo de todos os títulos listados nesta aba." />
+                    <DicaCalculo rotulo="Total da lista" texto="Soma das colunas Valor, Pago/Recebido e Saldo de todos os títulos listados (todas as contas, ou só as do cartão escolhido)." />
                   </span>
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">R$ {formatarMoeda(totais.valor)}</td>
