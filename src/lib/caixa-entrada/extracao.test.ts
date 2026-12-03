@@ -33,6 +33,34 @@ describe("lerNfeXml", () => {
       { data: "2026-11-20", valorCentavos: 20275 },
     ]);
   });
+  it("IPI e ICMS ST do item entram no custo do próprio item, sem linha separada", () => {
+    const xml = `<nfeProc><NFe><infNFe Id="NFe1"><ide><nNF>77</nNF><dhEmi>2026-12-01T10:00:00-03:00</dhEmi></ide>
+<emit><CNPJ>75315333000109</CNPJ><xNome>DISTRIBUIDORA</xNome></emit>
+<det nItem="1"><prod><xProd>REFRIGERANTE 2L</xProd><vProd>100.00</vProd></prod><imposto><ICMS><ICMS10><CST>10</CST><vICMS>12.00</vICMS><vICMSST>18.40</vICMSST><vFCPST>2.00</vFCPST></ICMS10></ICMS><IPI><cEnq>999</cEnq><IPITrib><CST>50</CST><vIPI>5.00</vIPI></IPITrib></IPI></imposto></det>
+<det nItem="2"><prod><xProd>CERVEJA LATA</xProd><vProd>50.00</vProd><vDesc>5.00</vDesc></prod><imposto><ICMS><ICMS60><CST>60</CST><vICMSSTRet>3.00</vICMSSTRet></ICMS60></ICMS><IPI><cEnq>999</cEnq><IPINT><CST>53</CST></IPINT></IPI></imposto></det>
+<total><ICMSTot><vST>18.40</vST><vFCPST>2.00</vFCPST><vFrete>10.00</vFrete><vIPI>5.00</vIPI><vNF>180.40</vNF></ICMSTot></total>
+</infNFe></NFe></nfeProc>`;
+    const e = lerNfeXml(xml) as ExtracaoDocumento;
+    expect(e.itens.map((i) => [i.descricao, i.valorCentavos])).toEqual([
+      ["REFRIGERANTE 2L", 12540],
+      ["CERVEJA LATA", 4500],
+      ["Frete e outras despesas da nota", 1000],
+    ]);
+    expect(e.itens.reduce((a, i) => a + i.valorCentavos, 0)).toBe(e.valorTotalCentavos);
+  });
+  it("nota só com IPI e ST no total rateia pelo valor líquido e a sobra vai ao maior item", () => {
+    const xml = `<nfeProc><NFe><infNFe Id="NFe1"><ide><nNF>78</nNF><dhEmi>2026-12-01T10:00:00-03:00</dhEmi></ide>
+<emit><CNPJ>75315333000109</CNPJ><xNome>DISTRIBUIDORA</xNome></emit>
+<det nItem="1"><prod><xProd>A</xProd><vProd>100.00</vProd></prod></det>
+<det nItem="2"><prod><xProd>B</xProd><vProd>100.00</vProd></prod></det>
+<det nItem="3"><prod><xProd>C</xProd><vProd>110.00</vProd><vDesc>10.00</vDesc></prod></det>
+<total><ICMSTot><vST>7.00</vST><vIPI>3.01</vIPI><vOutro>2.00</vOutro><vNF>312.01</vNF></ICMSTot></total>
+</infNFe></NFe></nfeProc>`;
+    const e = lerNfeXml(xml) as ExtracaoDocumento;
+    expect(e.itens.map((i) => i.valorCentavos)).toEqual([10335, 10333, 10333, 200]);
+    expect(e.itens.some((i) => /IPI|ICMS ST/.test(i.descricao))).toBe(false);
+    expect(e.itens.reduce((a, i) => a + i.valorCentavos, 0)).toBe(e.valorTotalCentavos);
+  });
   it("não reconhece XML que não é NF-e", () => {
     expect(lerNfeXml("<foo>bar</foo>")).toBeNull();
   });
