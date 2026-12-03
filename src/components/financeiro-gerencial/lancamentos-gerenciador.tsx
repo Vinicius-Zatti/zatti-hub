@@ -16,6 +16,7 @@ import {
 } from "@/app/(app)/financeiro-gerencial/lancamentos/actions";
 import { CampoNumero } from "@/components/campo-numero";
 import { Th } from "@/components/tabela";
+import { DicaCalculo } from "@/components/dica-calculo";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { DicaVirarCelular } from "@/components/dica-virar-celular";
 import { ModalFlutuante } from "@/components/modal-flutuante";
@@ -31,6 +32,7 @@ import {
 } from "@/app/(app)/financeiro-gerencial/lancamentos/documentos-actions";
 import type { Contraparte, DocumentoParaEdicao } from "@/lib/banco/financeiro-documentos";
 import { combinaBusca, textoBuscaLancamento } from "@/lib/financeiro-gerencial/busca-lancamentos";
+import { partesDasNotas, type ParteDaNota } from "@/lib/financeiro-gerencial/partes-da-nota";
 import { calcularSaldoAberto, somarValores } from "@/lib/financeiro-gerencial/parcelas";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { listarContasComCaminho } from "@/lib/financeiro-gerencial/categorias";
@@ -233,6 +235,9 @@ export function LancamentosGerenciador({
     [lancamentos],
   );
 
+  // Nota dividida em vários Plano de Contas: cada linha diz que é parte dela (03/12/2026).
+  const partes = useMemo(() => partesDasNotas(todasAsLinhas), [todasAsLinhas]);
+
   const nomeConta = useMemo(() => {
     const porId = new Map(contas.map((c) => [c.id, c.nome]));
     return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
@@ -395,9 +400,15 @@ export function LancamentosGerenciador({
                 </button>
               </Th>
               <Th align="right" larguraFixa="104px">
-                Valor
+                <span className="inline-flex items-center gap-1">
+                  Valor
+                  <DicaCalculo
+                    rotulo="Valor"
+                    texto="Valor desta linha. Nota dividida em vários Plano de Contas aparece numa linha por Plano de Contas, cada uma com a sua parte do valor; o total da nota aparece embaixo do fornecedor."
+                  />
+                </span>
               </Th>
-              <Th>Descrição</Th>
+              <Th>Descrição / itens da nota</Th>
               <Th>{tipo === "receita" ? "Cliente" : "Fornecedor"}</Th>
               <Th align="center" larguraFixa="72px">
                 Parcela
@@ -420,6 +431,7 @@ export function LancamentosGerenciador({
                 contas={contas}
                 podeGerir={podeGerir}
                 onEditar={() => setEditando(lancamento)}
+                parteDaNota={partes.get(parcela.id)}
               />
             ))}
             {lancamentos.length === 0 && (
@@ -1290,12 +1302,15 @@ function LinhaParcela({
   contas,
   podeGerir,
   onEditar,
+  parteDaNota,
 }: {
   lancamento: Lancamento;
   parcela: Parcela;
   contas: ContaFinanceira[];
   podeGerir: boolean;
   onEditar: () => void;
+  /** Linha que é parte de uma nota dividida em vários Plano de Contas. */
+  parteDaNota?: ParteDaNota;
 }) {
   const [baixando, setBaixando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
@@ -1309,7 +1324,10 @@ function LinhaParcela({
   return (
     <>
       <tr className="border-b border-cinza-claro">
-        <td className="whitespace-nowrap px-3 py-2">{formatarDataBr(lancamento.dataCompetencia)}</td>
+        {/* Faixa âmbar à esquerda: linha que é parte de uma nota dividida (mesma nota, outra linha). */}
+        <td className={`whitespace-nowrap px-3 py-2 ${parteDaNota ? "border-l-4 border-l-ambar" : ""}`}>
+          {formatarDataBr(lancamento.dataCompetencia)}
+        </td>
         <td className="whitespace-nowrap px-3 py-2">{formatarDataBr(parcela.dataPrevista)}</td>
         <td className="whitespace-nowrap px-3 py-2 text-right">R$ {formatarMoeda(parcela.valor)}</td>
         <td className="min-w-[180px] px-3 py-2">
@@ -1337,6 +1355,14 @@ function LinhaParcela({
             <span className="text-cinza-medio">-</span>
           )}
           {lancamento.documentoNumero && <span className="block text-xs text-cinza-medio">Nota nº {lancamento.documentoNumero}</span>}
+          {parteDaNota && (
+            <span
+              className="block text-xs font-semibold text-azul-petroleo"
+              title={`A nota foi dividida em ${parteDaNota.partes} Plano de Contas: cada linha mostra a parte de um deles. Total da nota: R$ ${formatarMoeda(parteDaNota.totalNota)}.`}
+            >
+              Parte {parteDaNota.parte} de {parteDaNota.partes} da nota (total R$ {formatarMoeda(parteDaNota.totalNota)})
+            </span>
+          )}
         </td>
         <td className="px-3 py-2 text-center">
           {parcela.numero}/{parcela.totalParcelas}

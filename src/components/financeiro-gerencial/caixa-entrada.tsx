@@ -27,7 +27,9 @@ import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-b
 import { RateioPlanoContas } from "@/components/financeiro-gerencial/rateio-plano-contas";
 import { problemaDoRateio, type LinhaRateio } from "@/lib/financeiro-gerencial/recorrencia-rateio";
 import { FormularioTransferencia } from "@/components/financeiro-gerencial/transferencia-modal";
-import { BotaoAbrirDocumento } from "@/components/financeiro-gerencial/nota-lancada";
+import { BotaoAbrirDocumento, EditarNotaLancada } from "@/components/financeiro-gerencial/nota-lancada";
+import { EdicaoLancamento } from "@/components/financeiro-gerencial/lancamentos-gerenciador";
+import { obterLancamentoAction } from "@/app/(app)/financeiro-gerencial/lancamentos/documentos-actions";
 import { ConciliarFatura } from "@/components/financeiro-gerencial/conciliar-fatura-modal";
 import {
   descricaoSugerida,
@@ -38,7 +40,7 @@ import {
 } from "@/lib/financeiro-gerencial/caixa-entrada-tela";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import type { ConfigCaixa, DestinatarioAlerta, EntradaCaixa, SituacaoEntrada } from "@/lib/banco/caixa-entrada";
-import type { CategoriaFinanceira, ContaFinanceira } from "@/lib/financeiro-gerencial/tipos";
+import type { CategoriaFinanceira, ContaFinanceira, Lancamento } from "@/lib/financeiro-gerencial/tipos";
 import { normalizarBusca } from "@/lib/busca";
 
 function formatarMoeda(v: number): string {
@@ -115,6 +117,8 @@ export function CaixaEntrada({
   const podeConciliarFatura = config !== null;
   const [descartando, setDescartando] = useState<EntradaCaixa | null>(null);
   const [transferindo, setTransferindo] = useState<EntradaCaixa | null>(null);
+  // Já tratados (03/12/2026): abrir o lançamento que o documento gerou (nota inteira ou o anexado).
+  const [vendoLancamento, setVendoLancamento] = useState<EntradaCaixa | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
@@ -356,6 +360,17 @@ export function CaixaEntrada({
                             {e.descarteMotivo}
                           </div>
                         )}
+                        {/* Editar lançamento é de Gestão/master (`config` só vem para eles). */}
+                        {podeConciliarFatura && (e.documentoId || e.lancamentoId) && (
+                          <button
+                            type="button"
+                            onClick={() => setVendoLancamento(e)}
+                            title={e.documentoId ? "Abrir a nota lançada a partir deste documento" : "Abrir o lançamento a que este documento foi anexado"}
+                            className="mt-1 block w-full rounded-md border border-azul-petroleo px-2 py-1 font-semibold text-azul-petroleo hover:bg-azul-petroleo/10"
+                          >
+                            Ver lançamento
+                          </button>
+                        )}
                       </div>
                     )}
                   </td>
@@ -490,6 +505,24 @@ export function CaixaEntrada({
         )}
       </ModalFlutuante>
 
+      <ModalFlutuante aberto={vendoLancamento !== null} onFechar={() => setVendoLancamento(null)} larga>
+        {vendoLancamento?.documentoId ? (
+          <EditarNotaLancada
+            documentoId={vendoLancamento.documentoId}
+            categorias={categorias}
+            contas={contas}
+            onFechar={() => setVendoLancamento(null)}
+          />
+        ) : vendoLancamento?.lancamentoId ? (
+          <LancamentoAnexado
+            lancamentoId={vendoLancamento.lancamentoId}
+            categorias={categorias}
+            contas={contas}
+            onFechar={() => setVendoLancamento(null)}
+          />
+        ) : null}
+      </ModalFlutuante>
+
       <ModalFlutuante aberto={descartando !== null} onFechar={() => setDescartando(null)}>
         {descartando && (
           <Descartar
@@ -504,6 +537,54 @@ export function CaixaEntrada({
       </ModalFlutuante>
     </div>
   );
+}
+
+/** Documento anexado a um lançamento que já existia: abre esse lançamento no mesmo formulário de
+ * editar da tela Despesas/Receitas (se ele é de nota, abre a nota inteira). */
+function LancamentoAnexado({
+  lancamentoId,
+  categorias,
+  contas,
+  onFechar,
+}: {
+  lancamentoId: string;
+  categorias: CategoriaFinanceira[];
+  contas: ContaFinanceira[];
+  onFechar: () => void;
+}) {
+  const [lancamento, setLancamento] = useState<Lancamento | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  useEffect(() => {
+    let ativo = true;
+    startTransition(async () => {
+      try {
+        const r = await obterLancamentoAction(lancamentoId);
+        if (!ativo) return;
+        if (r.ok) setLancamento(r.lancamento);
+        else setErro(r.mensagem);
+      } catch {
+        if (ativo) setErro("Não foi possível falar com o servidor. Confira a conexão e tente de novo.");
+      }
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [lancamentoId]);
+
+  if (!lancamento) {
+    return (
+      <div className="flex flex-col gap-3">
+        <h2 className="font-display text-lg font-bold text-azul-noite">Lançamento</h2>
+        {erro ? <p className="text-sm text-vermelho">{erro}</p> : <p className="text-sm text-cinza-medio">Abrindo o lançamento...</p>}
+        <button type="button" onClick={onFechar} className="rounded-lg border border-cinza-claro px-4 py-2.5 text-sm font-semibold text-cinza-medio">
+          Fechar
+        </button>
+      </div>
+    );
+  }
+  return <EdicaoLancamento lancamento={lancamento} categorias={categorias} contas={contas} onFechar={onFechar} />;
 }
 
 /** emailCaixa (24/11/2026): endereço +apelido da unidade, para quem configura ver onde encaminhar. */

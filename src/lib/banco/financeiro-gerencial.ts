@@ -481,6 +481,7 @@ type ParcelaRow = {
   data_prevista: string;
   conta_financeira_id: string | null;
   status: Parcela["status"];
+  vencimento_documento: number | null;
 };
 
 async function montarParcelas(supabase: SupabaseClient, lancamentoIds: string[]): Promise<Map<string, Parcela[]>> {
@@ -493,7 +494,7 @@ async function montarParcelas(supabase: SupabaseClient, lancamentoIds: string[])
   const parcelas = await buscarTudoEmLotes<ParcelaRow>(lancamentoIds, (lote, de, ate) =>
     supabase
       .from("fin_parcelas")
-      .select("id, lancamento_id, numero, total_parcelas, valor, data_prevista, conta_financeira_id, status")
+      .select("id, lancamento_id, numero, total_parcelas, valor, data_prevista, conta_financeira_id, status, vencimento_documento")
       .in("lancamento_id", lote)
       .order("numero")
       .order("id")
@@ -524,6 +525,7 @@ async function montarParcelas(supabase: SupabaseClient, lancamentoIds: string[])
       contaFinanceiraId: p.conta_financeira_id,
       status: p.status,
       valorBaixado: baixadoPorParcela.get(p.id) ?? 0,
+      vencimentoDocumento: p.vencimento_documento,
     });
     porLancamento.set(p.lancamento_id, lista);
   }

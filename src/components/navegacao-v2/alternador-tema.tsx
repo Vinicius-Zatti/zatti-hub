@@ -133,7 +133,8 @@ export function AlternadorTema({ usuario, className = "" }: { usuario: string; c
   }
 
   return (
-    <div role="group" aria-label="Tema da tela" className={`mb-1 flex gap-1 rounded-lg bg-white/5 p-1 ${className}`}>
+    // Tela baixa (03/12/2026): só os ícones, sem ocupar uma linha inteira do rodapé.
+    <div role="group" aria-label="Tema da tela" className={`mb-1 flex gap-1 rounded-lg bg-white/5 p-1 tela-baixa:mb-0 tela-baixa:flex-none ${className}`}>
       {OPCOES_TEMA.map((opcao) => {
         const ativo = opcao.valor === preferencia;
         return (
@@ -148,7 +149,7 @@ export function AlternadorTema({ usuario, className = "" }: { usuario: string; c
             }`}
           >
             <IconeTema valor={opcao.valor} />
-            <span>{opcao.rotulo}</span>
+            <span className="tela-baixa:sr-only">{opcao.rotulo}</span>
           </button>
         );
       })}

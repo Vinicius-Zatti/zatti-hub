@@ -18,12 +18,18 @@ type PropsItem = {
   /** Some com o menu recolhido no desktop (só o ícone fica). */
   classeRotulo: string;
   classeAlinhamento: string;
+  /** Menu V2 em tela baixa: vira ícone na linha do rodapé (rótulo só para leitor de tela e no title). */
+  compactavel?: boolean;
 };
+
+/** Rodapé do menu V2 em tela baixa (03/12/2026): item vira ícone dividindo a linha. */
+export const CLASSE_ITEM_COMPACTAVEL = "tela-baixa:mb-0 tela-baixa:flex-1 tela-baixa:justify-center tela-baixa:px-0";
+export const CLASSE_ROTULO_COMPACTAVEL = "tela-baixa:sr-only";
 
 const CLASSE_ITEM =
   "mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar lg:min-h-10";
 
-export function ItemMenuVideosExplicativos({ aoAbrir, classeRotulo, classeAlinhamento }: PropsItem) {
+export function ItemMenuVideosExplicativos({ aoAbrir, classeRotulo, classeAlinhamento, compactavel }: PropsItem) {
   const ativo = usePathname() === CAMINHO_VIDEOS_EXPLICATIVOS;
   return (
     <Link
@@ -31,15 +37,15 @@ export function ItemMenuVideosExplicativos({ aoAbrir, classeRotulo, classeAlinha
       onClick={aoAbrir}
       aria-current={ativo ? "page" : undefined}
       title="Vídeos explicativos"
-      className={`${CLASSE_ITEM} ${ativo ? "bg-white/10 text-branco" : "text-white/75"} ${classeAlinhamento}`}
+      className={`${CLASSE_ITEM} ${ativo ? "bg-white/10 text-branco" : "text-white/75"} ${classeAlinhamento} ${compactavel ? CLASSE_ITEM_COMPACTAVEL : ""}`}
     >
       <IconePlay />
-      <span className={classeRotulo}>Vídeos explicativos</span>
+      <span className={`${classeRotulo} ${compactavel ? CLASSE_ROTULO_COMPACTAVEL : ""}`}>Vídeos explicativos</span>
     </Link>
   );
 }
 
-export function ItemMenuSuporteWhatsApp({ aoAbrir, classeRotulo, classeAlinhamento }: PropsItem) {
+export function ItemMenuSuporteWhatsApp({ aoAbrir, classeRotulo, classeAlinhamento, compactavel }: PropsItem) {
   const unidade = useUnidadeSuporte();
   return (
     <a
@@ -48,10 +54,10 @@ export function ItemMenuSuporteWhatsApp({ aoAbrir, classeRotulo, classeAlinhamen
       rel="noopener noreferrer"
       onClick={aoAbrir}
       title="Falar com o suporte (WhatsApp)"
-      className={`${CLASSE_ITEM} text-white/75 ${classeAlinhamento}`}
+      className={`${CLASSE_ITEM} text-white/75 ${classeAlinhamento} ${compactavel ? CLASSE_ITEM_COMPACTAVEL : ""}`}
     >
       <IconeConversa />
-      <span className={`leading-tight ${classeRotulo}`}>Falar com o suporte (WhatsApp)</span>
+      <span className={`leading-tight ${classeRotulo} ${compactavel ? CLASSE_ROTULO_COMPACTAVEL : ""}`}>Falar com o suporte (WhatsApp)</span>
     </a>
   );
 }
