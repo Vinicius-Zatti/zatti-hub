@@ -70,12 +70,17 @@ export async function gravarRascunhoContagemBanco(entrada: {
   };
 
   if (entrada.dados === null) {
-    let apagar = supabase.from("contagem_rascunhos").delete().match(chave);
-    if (entrada.versaoBase !== null) apagar = apagar.eq("versao", entrada.versaoBase);
-    const { data, error } = await apagar.select("versao");
+    // Sem versão conhecida não havia linha deste aparelho: nada a apagar (e
+    // nunca apaga às cegas o que outro aparelho criou no meio).
+    if (entrada.versaoBase === null) return { ok: true, versao: null, atualizadoEm };
+    const { data, error } = await supabase
+      .from("contagem_rascunhos")
+      .delete()
+      .match(chave)
+      .eq("versao", entrada.versaoBase)
+      .select("versao");
     if (error) throw new Error(`Não foi possível apagar o rascunho da contagem: ${error.message}`);
-    // Sem base e sem linha: nada a apagar, está certo. Com base e sem linha: outro aparelho mudou.
-    if (entrada.versaoBase !== null && (data ?? []).length === 0) return { conflito: true };
+    if ((data ?? []).length === 0) return { conflito: true };
     return { ok: true, versao: null, atualizadoEm };
   }
 

@@ -103,7 +103,7 @@ function textoSituacaoRascunho(situacao: SituacaoRascunhoServidor): { texto: str
   if (situacao.tipo === "conflito") {
     return {
       texto:
-        "NÃO enviada. Esta contagem foi alterada em outro aparelho: recarregue a página para continuar com a versão mais nova.",
+        "Esta contagem mudou em outro aparelho ou já foi enviada por alguém da equipe. Recarregue a página para ver a versão certa antes de continuar.",
       falhou: true,
     };
   }
@@ -478,8 +478,9 @@ export function ContagemForm({
       setLeituraFalhou(false);
       setBaseServidor({
         versao: doServidor?.versao ?? null,
-        assinatura:
-          escolha.usar === "servidor" || !doServidor ? assinaturaRascunho(dados) : "",
+        // Só o que veio do servidor parte igual a ele. O do aparelho sobe já,
+        // mesmo sem a pessoa mexer (o caso do X-Tudo: estava só no celular).
+        assinatura: escolha.usar === "local" ? "" : assinaturaRascunho(dados),
       });
     };
 
@@ -552,7 +553,10 @@ export function ContagemForm({
         const lido = await lerRascunhoContagemAction(dataISO, setorChaveAtual);
         if (!vivo || "erro" in lido) return;
         const noServidor = lido.rascunho;
-        if (!noServidor || noServidor.versao === versaoLocalRestaurada.current) {
+        // Servidor vazio e este aparelho já tinha subido: foi enviada ou descartada
+        // em outro lugar, não pode voltar.
+        const foiEmbora = !noServidor && versaoLocalRestaurada.current !== null;
+        if (!foiEmbora && (!noServidor || noServidor.versao === versaoLocalRestaurada.current)) {
           setLeituraFalhou(false);
           setBaseServidor({ versao: noServidor?.versao ?? null, assinatura: "" });
         } else {
