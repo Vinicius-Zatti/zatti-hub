@@ -5,7 +5,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(40);
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, aud, role) values
   ('00000000-0000-0000-0000-0000000f5001', 'gestao.sefaz@teste.local', 'x', now(), 'authenticated', 'authenticated');
@@ -105,6 +105,30 @@ update fin_sefaz_certificados set bloqueado_ate = null;
 insert into fin_sefaz_rodadas (certificado_id, iniciado_em, situacao)
   values ('00000000-0000-0000-0000-0000000f5c01', public.fin_sefaz_inicio_da_busca(now()) - interval '1 minute', 'ok');
 select is(jsonb_array_length(public.fin_sefaz_pendencias() -> 'certificados'), 1, 'rodada boa da busca anterior não impede a próxima');
+
+-- XML depois da Ciência na mesma busca (X-Tudo, 03/12/2026): rodada ok 16h28, Ciência 16h29, volta às 17h58.
+delete from fin_sefaz_rodadas;
+update fin_sefaz_certificados set bloqueado_ate = null;
+insert into fin_sefaz_rodadas (certificado_id, iniciado_em, situacao)
+  values ('00000000-0000-0000-0000-0000000f5c01', '2026-12-03 16:28:00-03', 'ok');
+select public.fin_sefaz_progresso('00000000-0000-0000-0000-0000000f5c01', jsonb_build_object('resumos',
+  jsonb_build_array(jsonb_build_object('chave', repeat('4', 44), 'situacaoNfe', '1'))));
+update fin_sefaz_notas set situacao = 'ciencia', ciencia_em = '2026-12-03 16:29:00-03' where chave = repeat('4', 44);
+select is(jsonb_array_length(public.fin_sefaz_pendencias_em('2026-12-03 17:28:00-03') -> 'certificados'), 0,
+  'antes de 65 min da Ciência não volta (regra de 1 hora da SEFAZ depois do 137)');
+select is(jsonb_array_length(public.fin_sefaz_pendencias_em('2026-12-03 17:58:00-03') -> 'certificados'), 1,
+  'nota em Ciência há mais de 65 min traz o certificado de volta na mesma busca');
+select ok((public.fin_sefaz_pendencias_em('2026-12-03 19:30:00-03') -> 'pendentes') is not null, 'chamada seguinte não quebra');
+update fin_sefaz_certificados set bloqueado_ate = null;
+insert into fin_sefaz_rodadas (certificado_id, iniciado_em, situacao)
+  values ('00000000-0000-0000-0000-0000000f5c01', '2026-12-03 17:58:00-03', 'ok');
+select is(jsonb_array_length(public.fin_sefaz_pendencias_em('2026-12-03 18:28:00-03') -> 'certificados'), 0,
+  'volta uma vez só: depois da rodada de busca do XML, só na próxima busca');
+select ok(not has_function_privilege('authenticated', 'public.fin_sefaz_pendencias_em(timestamptz)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.fin_sefaz_pendencias_em(timestamptz)', 'EXECUTE'), 'versão com hora é só do servidor');
+delete from fin_sefaz_notas where chave = repeat('4', 44);
+delete from fin_sefaz_rodadas;
+update fin_sefaz_certificados set bloqueado_ate = null;
 
 delete from fin_sefaz_rodadas;
 select public.fin_sefaz_progresso('00000000-0000-0000-0000-0000000f5c01', jsonb_build_object('bloqueadoAte', (now() + interval '1 hour')::text));
