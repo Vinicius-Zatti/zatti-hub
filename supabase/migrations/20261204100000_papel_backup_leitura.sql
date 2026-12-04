@@ -15,7 +15,8 @@ begin
 end
 $$;
 
-alter role backup_leitura with login inherit bypassrls nosuperuser nocreatedb nocreaterole noreplication connection limit 2;
+-- Sem ALTER ROLE dos atributos: no Supabase só superusuário mexe em SUPERUSER/REPLICATION, mesmo
+-- para negar (CI, 04/12). O CREATE acima já nasce sem eles, e a conferência abaixo garante.
 alter role backup_leitura set default_transaction_read_only = on;
 alter role backup_leitura set idle_in_transaction_session_timeout = '15min';
 
