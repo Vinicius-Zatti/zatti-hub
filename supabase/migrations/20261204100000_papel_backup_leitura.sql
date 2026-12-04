@@ -10,7 +10,7 @@
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'backup_leitura') then
-    create role backup_leitura login inherit bypassrls connection limit 2;
+    create role backup_leitura login inherit bypassrls connection limit 4;
   end if;
 end
 $$;
