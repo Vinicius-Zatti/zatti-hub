@@ -85,10 +85,13 @@ export function GuardaContagemProvider({ children }: { children: React.ReactNode
       {hrefPendente && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-azul-noite/70 p-4">
           <div className="w-full max-w-sm rounded-xl bg-branco p-5 shadow-xl">
-            <h2 className="font-display text-lg font-bold text-azul-noite">Sair da contagem?</h2>
+            <h2 className="font-display text-lg font-bold text-azul-noite">Sair sem enviar?</h2>
+            {/* 04/12/2026: o digitado fica no rascunho do servidor; o que importa é que a contagem
+                ainda NÃO foi enviada e não vale até o Enviar Inventário. */}
             <p className="mt-2 text-sm leading-relaxed text-cinza">
-              Tem certeza que quer encerrar essa contagem antes de terminar? Se você sair agora, vai
-              perder tudo o que já contou.
+              Esta contagem ainda <strong>NÃO foi enviada</strong> e não entra no estoque. O que você
+              digitou fica salvo como rascunho para continuar depois, neste ou em outro aparelho, mas
+              só vale quando você tocar em Enviar Inventário.
             </p>
             <div className="mt-4 flex gap-2">
               <button
@@ -103,7 +106,7 @@ export function GuardaContagemProvider({ children }: { children: React.ReactNode
                 onClick={sair}
                 className="flex-1 rounded-md border border-cinza-claro px-3 py-2.5 text-sm font-semibold text-cinza-medio hover:bg-off-white"
               >
-                Sair
+                Sair sem enviar
               </button>
             </div>
           </div>

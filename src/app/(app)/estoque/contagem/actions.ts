@@ -23,6 +23,11 @@ import { listarAndamentoBanco, listarEscopoBanco } from "@/lib/banco/setores";
 import { ErroPublico, mensagemErroPublica } from "@/lib/erros";
 import { contagemPorSetorVale, MENSAGEM_CONTAGEM_SETOR_DESLIGADA } from "@/lib/contagem/ativacao";
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
+import {
+  apagarRascunhoContagemBanco,
+  apagarRascunhosDaContagemEnviadaBanco,
+} from "@/lib/banco/contagem-rascunhos";
+import { SETOR_SEM_SETOR } from "@/lib/contagem/rascunho";
 import { revalidatePath } from "next/cache";
 
 const MESES = [
@@ -87,8 +92,30 @@ async function registrarContagemLegada(linhas: NovaContagemLinha[], dataISO?: st
     dadosNovos: entrada.linhas,
   });
 
+  // Enviada: o rascunho do servidor some e o aviso "NÃO enviada" sai de todas as telas.
+  // Sem setor a chave é só a data: apaga só o rascunho de quem enviou (outra pessoa
+  // pode estar contando outros grupos no mesmo dia).
+  await apagarRascunhoDoEnvio(() =>
+    apagarRascunhoContagemBanco(acesso.unidadeId, acesso.userId, entrada.dataISO ?? isoDoDia(dia), SETOR_SEM_SETOR),
+  );
+
   revalidatePath("/estoque/contagem");
   revalidatePath("/estoque/pedidos");
+}
+
+function isoDoDia(dia: Date): string {
+  return `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, "0")}-${String(dia.getDate()).padStart(2, "0")}`;
+}
+
+/** A contagem já foi gravada: falhar aqui não pode virar erro de envio. O
+ * rascunho que sobrar a pessoa descarta no aviso. */
+async function apagarRascunhoDoEnvio(apagar: () => Promise<void>) {
+  try {
+    await apagar();
+  } catch (erro) {
+    console.error("[contagem] rascunho do servidor não foi apagado depois do envio", erro);
+  }
+  revalidatePath("/", "layout");
 }
 
 /** Corrige a quantidade de um item da última contagem (única que ainda pode
@@ -253,6 +280,11 @@ export async function registrarContagemSetorAction(
       entidadeId: `${dataBr} / ${entrada.setorId}`,
       dadosNovos: { itens: gravados, versao, motivo: entrada.motivo ?? null },
     });
+    // Setor enviado inteiro: some o rascunho de todos daquele setor e data (quem começou e
+    // não enviou não fica com aviso falso).
+    await apagarRascunhoDoEnvio(() =>
+      apagarRascunhosDaContagemEnviadaBanco(acesso.unidadeId, entrada.dataISO, entrada.setorId),
+    );
 
     revalidatePath("/estoque/contagem");
     revalidatePath("/estoque/contagem/visualizacao");
