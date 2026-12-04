@@ -99,9 +99,13 @@ export function dataIsoParaBr(iso: string): string {
 export function textoRascunhoPendente(r: RascunhoPendente): string {
   const quem = r.meu ? "" : `${r.autorNome?.trim() || "Alguém da equipe"}: `;
   const setor = r.setorNome ? ` (setor ${r.setorNome})` : "";
+  // Digitado sem confirmar também conta (caso do X-Tudo): "0 de 149 confirmados" sozinho
+  // parecia que nada tinha sido feito.
+  const semConfirmar = Math.max(0, r.itensPreenchidos - r.itensConfirmados);
   const progresso =
     r.totalItens > 0
-      ? `${r.itensConfirmados} de ${r.totalItens} itens confirmados`
+      ? `${r.itensConfirmados} de ${r.totalItens} itens confirmados` +
+        (semConfirmar > 0 ? ` e ${semConfirmar} digitado${semConfirmar === 1 ? "" : "s"} sem confirmar` : "")
       : `${r.itensPreenchidos} ${r.itensPreenchidos === 1 ? "item digitado" : "itens digitados"}`;
   return `${quem}${quem ? "contagem" : "Contagem"} de ${dataIsoParaBr(r.dataISO)}${setor} NÃO enviada - ${progresso}.`;
 }

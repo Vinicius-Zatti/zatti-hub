@@ -59,10 +59,13 @@ describe("rascunho da contagem no servidor", () => {
 
   it("aviso diz a data em DD/MM/AAAA, NÃO enviada e o progresso", () => {
     expect(textoRascunhoPendente(base)).toBe(
-      "Contagem de 02/12/2026 NÃO enviada - 87 de 149 itens confirmados.",
+      "Contagem de 02/12/2026 NÃO enviada - 87 de 149 itens confirmados e 3 digitados sem confirmar.",
     );
     expect(textoRascunhoPendente({ ...base, meu: false, setorNome: "Bar" })).toBe(
-      "Regi: contagem de 02/12/2026 (setor Bar) NÃO enviada - 87 de 149 itens confirmados.",
+      "Regi: contagem de 02/12/2026 (setor Bar) NÃO enviada - 87 de 149 itens confirmados e 3 digitados sem confirmar.",
+    );
+    expect(textoRascunhoPendente({ ...base, itensConfirmados: 0, itensPreenchidos: 1, totalItens: 70 })).toBe(
+      "Contagem de 02/12/2026 NÃO enviada - 0 de 70 itens confirmados e 1 digitado sem confirmar.",
     );
     expect(textoRascunhoPendente({ ...base, totalItens: 0, itensPreenchidos: 1 })).toBe(
       "Contagem de 02/12/2026 NÃO enviada - 1 item digitado.",
