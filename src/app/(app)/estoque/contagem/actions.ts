@@ -23,6 +23,8 @@ import { listarAndamentoBanco, listarEscopoBanco } from "@/lib/banco/setores";
 import { ErroPublico, mensagemErroPublica } from "@/lib/erros";
 import { contagemPorSetorVale, MENSAGEM_CONTAGEM_SETOR_DESLIGADA } from "@/lib/contagem/ativacao";
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
+import { apagarRascunhosDaContagemEnviadaBanco } from "@/lib/banco/contagem-rascunhos";
+import { SETOR_SEM_SETOR } from "@/lib/contagem/rascunho";
 import { revalidatePath } from "next/cache";
 
 const MESES = [
@@ -87,8 +89,27 @@ async function registrarContagemLegada(linhas: NovaContagemLinha[], dataISO?: st
     dadosNovos: entrada.linhas,
   });
 
+  // Enviada: o rascunho do servidor some e o aviso "NÃO enviada" sai de todas as telas.
+  await apagarRascunhoDoEnvio(acesso.unidadeId, entrada.dataISO ?? isoDoDia(dia), SETOR_SEM_SETOR);
+
   revalidatePath("/estoque/contagem");
   revalidatePath("/estoque/pedidos");
+}
+
+function isoDoDia(dia: Date): string {
+  return `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, "0")}-${String(dia.getDate()).padStart(2, "0")}`;
+}
+
+/** A contagem já foi gravada: falhar aqui não pode virar erro de envio. O
+ * rascunho que sobrar a pessoa descarta no aviso. Apaga o de todos daquela
+ * data e setor: quem começou e não enviou não fica com aviso falso. */
+async function apagarRascunhoDoEnvio(unidadeId: string, dataISO: string, setorChave: string) {
+  try {
+    await apagarRascunhosDaContagemEnviadaBanco(unidadeId, dataISO, setorChave);
+  } catch (erro) {
+    console.error("[contagem] rascunho do servidor não foi apagado depois do envio", erro);
+  }
+  revalidatePath("/", "layout");
 }
 
 /** Corrige a quantidade de um item da última contagem (única que ainda pode
@@ -253,6 +274,7 @@ export async function registrarContagemSetorAction(
       entidadeId: `${dataBr} / ${entrada.setorId}`,
       dadosNovos: { itens: gravados, versao, motivo: entrada.motivo ?? null },
     });
+    await apagarRascunhoDoEnvio(acesso.unidadeId, entrada.dataISO, entrada.setorId);
 
     revalidatePath("/estoque/contagem");
     revalidatePath("/estoque/contagem/visualizacao");

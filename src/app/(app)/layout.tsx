@@ -21,6 +21,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CABECALHO_CAMINHO, ehCaminhoRestaurante } from "@/lib/area-interna/caminhos";
 import { FaixaAssinatura } from "@/components/assinatura/faixa-assinatura";
+import { FaixaContagemNaoEnviada } from "@/components/contagem/faixa-contagem-nao-enviada";
 import { getAssinaturaAtual } from "@/lib/assinatura/app";
 import { faixaAssinatura } from "@/lib/assinatura/regras";
 import { lerToursVistos } from "@/lib/tour/banco";
@@ -133,6 +134,8 @@ export default async function AppLayout({
   const conteudo = (
     <>
       {faixa ? <FaixaAssinatura faixa={faixa} link={assinatura?.link ?? null} /> : null}
+      {/* Contagem começada e NÃO enviada (04/12/2026): aviso em toda tela, qualquer aparelho. */}
+      {!acesso.areaInterna && acesso.permissoes.estoque !== "sem_acesso" ? <FaixaContagemNaoEnviada /> : null}
       {children}
       {/* Convite para instalar como app: só celular, fora do app instalado, depois do tour. */}
       <ConviteInstalarApp comBarraInferior={navegacaoV2} />

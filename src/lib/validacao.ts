@@ -180,6 +180,39 @@ export const abrirContagemSchema = z
   })
   .strict();
 
+/** Rascunho da contagem guardado no servidor (04/12/2026): só o que a tela
+ * já guarda no navegador, com o mesmo teto da contagem (1.000 itens). */
+export const rascunhoContagemSchema = z
+  .object({
+    dataISO: dataIsoSchema,
+    setorChave: z.union([z.literal("sem-setor"), uuidSchema]),
+    setorNome: texto(120).optional(),
+    totalItens: z.number().int().min(0).max(20_000),
+    dados: z
+      .object({
+        valores: z.record(identificador, texto(30)).refine((v) => Object.keys(v).length <= 2_000),
+        confirmados: z.record(identificador, numeroNaoNegativo).refine((v) => Object.keys(v).length <= 2_000),
+        customItens: z
+          .array(
+            z
+              .object({ sku: identificador, nome: texto(160, 1), unidadeBase: texto(30, 1) })
+              .strip(),
+          )
+          .max(200),
+        motivoReenvio: texto(500),
+        grupos: z.array(texto(20, 1)).max(50).optional(),
+      })
+      .strict(),
+  })
+  .strict();
+
+export const chaveRascunhoContagemSchema = z
+  .object({
+    dataISO: dataIsoSchema,
+    setorChave: z.union([z.literal("sem-setor"), uuidSchema]),
+  })
+  .strict();
+
 export const registrarContagemSetorSchema = z
   .object({
     dataISO: dataIsoSchema,

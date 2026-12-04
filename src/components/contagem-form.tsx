@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { linhaCsv } from "@/lib/csv";
 import type { Produto } from "@/lib/types";
@@ -28,6 +28,24 @@ import { filtrarPorNomeOuSku } from "@/lib/busca-lista";
 import { confirmarPreenchidos, quantidadeDigitada } from "@/lib/contagem/confirmar-preenchidos";
 import { IconeNavegacao } from "@/components/icones-navegacao";
 import { LinkVideoContagem } from "@/components/videos-ajuda";
+import {
+  descartarRascunhoContagemAction,
+  lerRascunhoContagemAction,
+} from "@/app/(app)/estoque/contagem/rascunho-actions";
+import {
+  assinaturaRascunho,
+  useRascunhoServidor,
+  type BaseRascunhoServidor,
+  type SituacaoRascunhoServidor,
+} from "@/components/contagem/use-rascunho-servidor";
+import {
+  escolherRascunho,
+  montarDadosServidor,
+  SETOR_SEM_SETOR,
+  textoRascunhoPendente,
+  type RascunhoContagemDados,
+  type RascunhoPendente,
+} from "@/lib/contagem/rascunho";
 
 const MESES = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",
@@ -62,7 +80,48 @@ type RascunhoContagem = {
   confirmados: Record<string, number>;
   customItens: ItemCustom[];
   motivoReenvio?: string;
+  grupos?: string[];
+  /** Versão do servidor em que este rascunho se apoia (04/12/2026). */
+  versaoServidor?: number | null;
 };
+
+/** Leitura do rascunho no servidor ao abrir a data (04/12/2026). */
+type LeituraServidor =
+  | { ok: false }
+  | { ok: true; rascunho: { dados: RascunhoContagemDados; atualizadoEm: string; versao: number } | null };
+
+/** "12:50" a partir do ISO do servidor, no relógio do aparelho. */
+function horaCurta(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Linha fixa no cabeçalho da contagem: deixa claro que nada foi enviado e
+ * onde o digitado está guardado. */
+function textoSituacaoRascunho(situacao: SituacaoRascunhoServidor): { texto: string; falhou: boolean } {
+  if (situacao.tipo === "conflito") {
+    return {
+      texto:
+        "NÃO enviada. Esta contagem foi alterada em outro aparelho: recarregue a página para continuar com a versão mais nova.",
+      falhou: true,
+    };
+  }
+  if (situacao.tipo === "falhou") {
+    return {
+      texto: "NÃO enviada. Sem conexão com o servidor: o digitado está só neste aparelho. Tentando de novo sozinho.",
+      falhou: true,
+    };
+  }
+  if (situacao.tipo === "salvo") {
+    const hora = horaCurta(situacao.em);
+    return {
+      texto: `NÃO enviada. Rascunho salvo no servidor${hora ? ` às ${hora}` : ""}: dá para continuar em qualquer aparelho. Só vale depois de Enviar Inventário.`,
+      falhou: false,
+    };
+  }
+  return { texto: "NÃO enviada. Só vale depois de Enviar Inventário.", falhou: false };
+}
 
 /** "The House Food & Fun" -> "the-house-food-fun", para nome de arquivo. */
 function slugArquivo(nome: string): string {
@@ -115,6 +174,8 @@ export function ContagemForm({
   andamentoPorData = new Map(),
   modalidadePorData = new Map(),
   compacta = false,
+  rascunhosPendentes = [],
+  retomar = null,
 }: {
   /** Usuário e unidade da sessão: separam o rascunho guardado no navegador
    * (quem entra depois no mesmo aparelho não herda os números de outro). */
@@ -134,6 +195,11 @@ export function ContagemForm({
   /** Navegação V2 (piloto, 24/10/2026): cabeçalho e rodapé numa linha cada e item numa linha só,
    * para a lista ocupar a tela. Fora do piloto a tela segue como antes. */
   compacta?: boolean;
+  /** Contagens começadas e NÃO enviadas (04/12/2026): as da pessoa, que ela
+   * pode continuar ou descartar, e para Gestão/master as da equipe. */
+  rascunhosPendentes?: RascunhoPendente[];
+  /** Vindo do aviso do topo ("Continuar contagem"): já abre esta data. */
+  retomar?: { dataISO: string; setorChave: string } | null;
 }) {
   const [tela, setTela] = useState<"data" | "aviso" | "inventario">("data");
   // Rodapé compacto: a lista do que falta, o motivo de reenvio e o CSV ficam num painel que abre.
@@ -289,16 +355,84 @@ export function ContagemForm({
   // depois do envio, e quando a lista fica toda vazia de novo.
   const chaveAtual = chaveRascunho("contagem", userId, unidadeId, dataISO, usaSetor ? setorId : "sem-setor");
 
+  // ── Rascunho no servidor (04/12/2026) ───────────────────────────────
+  // Retomada em qualquer aparelho e aviso de contagem NÃO enviada. Itens do
+  // rascunho fora da lista que está na tela ficam guardados à parte e vão
+  // junto, intactos (abrir com outro escopo nunca encolhe o rascunho).
+  const [foraDaLista, setForaDaLista] = useState<{
+    valores: Record<string, string>;
+    confirmados: Record<string, number>;
+  }>({ valores: {}, confirmados: {} });
+  // Ponto de partida da gravação no servidor: só existe depois de ler o
+  // servidor e restaurar. Sem ele nada sobe (um aparelho vazio, com a leitura
+  // falhando, apagaria o rascunho bom de outro).
+  const [baseServidor, setBaseServidor] = useState<BaseRascunhoServidor | null>(null);
+  const [leituraFalhou, setLeituraFalhou] = useState(false);
+  const [conflitoLeitura, setConflitoLeitura] = useState(false);
+  const versaoLocalRestaurada = useRef<number | null>(null);
+  const setorChaveAtual = usaSetor ? setorId : SETOR_SEM_SETOR;
+
+  function montarDados(entrada: {
+    valores: Record<string, string>;
+    confirmados: Record<string, number>;
+    customItens: ItemCustom[];
+    motivoReenvio: string;
+    foraDaLista: { valores: Record<string, string>; confirmados: Record<string, number> };
+  }): RascunhoContagemDados {
+    return montarDadosServidor({ ...entrada, grupos: usaSetor ? null : grupos });
+  }
+
+  const dadosServidor = useMemo<RascunhoContagemDados>(
+    () =>
+      montarDadosServidor({
+        valores,
+        confirmados,
+        customItens,
+        motivoReenvio,
+        grupos: usaSetor ? null : grupos,
+        foraDaLista,
+      }),
+    [valores, confirmados, customItens, motivoReenvio, usaSetor, grupos, foraDaLista],
+  );
+  const { situacao: situacaoServidor, versao: versaoServidor } = useRascunhoServidor({
+    // Pausa durante o envio para não recriar o rascunho que o envio apaga.
+    ativo: tela === "inventario" && !enviado && !isPending,
+    base: baseServidor,
+    dataISO,
+    setorChave: setorChaveAtual,
+    setorNome: usaSetor ? setorEscolhido?.nome : undefined,
+    totalItens,
+    dados: dadosServidor,
+  });
+  const linhaSituacao = textoSituacaoRascunho(
+    conflitoLeitura
+      ? { tipo: "conflito" }
+      : tela === "inventario" && leituraFalhou && !baseServidor
+        ? { tipo: "falhou" }
+        : situacaoServidor,
+  );
+
   function guardarRascunhoAgora(): boolean {
     const temAlgo =
       Object.values(valores).some((v) => v.trim() !== "") ||
       Object.keys(confirmados).length > 0 ||
-      customItens.length > 0;
+      customItens.length > 0 ||
+      Object.keys(foraDaLista.confirmados).length > 0 ||
+      Object.keys(foraDaLista.valores).length > 0;
     if (!temAlgo) {
       limparRascunho(chaveAtual);
       return false;
     }
-    return salvarRascunho<RascunhoContagem>(chaveAtual, { valores, confirmados, customItens, motivoReenvio });
+    // Guarda junto a versão do servidor em que este rascunho se apoia: é ela,
+    // e não o relógio do aparelho, que decide qual rascunho vale ao reabrir.
+    return salvarRascunho<RascunhoContagem>(chaveAtual, {
+      valores: { ...foraDaLista.valores, ...valores },
+      confirmados: { ...foraDaLista.confirmados, ...confirmados },
+      customItens,
+      motivoReenvio,
+      grupos,
+      versaoServidor: baseServidor ? versaoServidor : versaoLocalRestaurada.current,
+    });
   }
 
   useEffect(() => {
@@ -306,13 +440,53 @@ export function ContagemForm({
     guardarRascunhoAgora();
     // guardarRascunhoAgora só lê os valores listados abaixo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tela, enviado, chaveAtual, valores, confirmados, customItens, motivoReenvio]);
+  }, [tela, enviado, chaveAtual, valores, confirmados, customItens, motivoReenvio, versaoServidor, foraDaLista]);
 
-  /** Recupera o rascunho desta unidade/data/setor, só com os itens que ainda
-   * fazem parte da lista (o snapshot do setor ou o escopo legado escolhido). */
-  function restaurarRascunho(skusDaLista: string[]) {
-    const rascunho = lerRascunho<RascunhoContagem>(chaveAtual);
-    if (!rascunho) return;
+  /** Recupera o rascunho desta unidade/data/setor (deste aparelho ou do
+   * servidor, pela regra de `escolherRascunho`) e marca o ponto de partida da
+   * gravação no servidor. Só os itens da lista aparecem; o resto fica guardado. */
+  function restaurarRascunho(skusDaLista: string[], leitura: LeituraServidor) {
+    const local = lerRascunho<RascunhoContagem>(chaveAtual);
+    const escolha = escolherRascunho(local, leitura.ok ? { ok: true, servidor: leitura.rascunho } : { ok: false });
+    const doServidor = leitura.ok ? leitura.rascunho : null;
+    versaoLocalRestaurada.current = typeof local?.versaoServidor === "number" ? local.versaoServidor : null;
+    if (escolha.descartarLocal) limparRascunho(chaveAtual);
+
+    const rascunho: (RascunhoContagem & { salvoEm: string }) | null =
+      escolha.usar === "local"
+        ? local
+        : escolha.usar === "servidor" && doServidor
+          ? {
+              ...doServidor.dados,
+              customItens: (doServidor.dados.customItens ?? []).map((c) => ({
+                ...c,
+                grupo: "CUSTOM",
+                precoUnitario: null,
+              })),
+              salvoEm: doServidor.atualizadoEm,
+            }
+          : null;
+
+    // Ponto de partida no servidor: a versão que está lá. Se o que vai para a
+    // tela é igual ao do servidor, nada é regravado até a pessoa mexer.
+    const marcarBase = (dados: RascunhoContagemDados) => {
+      if (!leitura.ok) {
+        setBaseServidor(null);
+        setLeituraFalhou(true);
+        return;
+      }
+      setLeituraFalhou(false);
+      setBaseServidor({
+        versao: doServidor?.versao ?? null,
+        assinatura:
+          escolha.usar === "servidor" || !doServidor ? assinaturaRascunho(dados) : "",
+      });
+    };
+
+    if (!rascunho) {
+      marcarBase(montarDados({ valores, confirmados, customItens, motivoReenvio, foraDaLista }));
+      return;
+    }
     const avulsos = Array.isArray(rascunho.customItens)
       ? rascunho.customItens.filter(
           (c) =>
@@ -321,38 +495,81 @@ export function ContagemForm({
             c.sku.startsWith(PENDENTE_PREFIX) &&
             typeof c.nome === "string" &&
             typeof c.unidadeBase === "string",
-        ).map((c) => ({ ...c, grupo: "CUSTOM", precoUnitario: null }))
+        ).map((c) => ({ ...c, grupo: "CUSTOM", precoUnitario: null as null }))
       : [];
     const validos = new Set([...skusDaLista, ...avulsos.map((c) => c.sku)]);
     const novosValores: Record<string, string> = {};
-    for (const [sku, v] of Object.entries(rascunho.valores ?? {})) {
-      if (validos.has(sku) && typeof v === "string") novosValores[sku] = v;
-    }
     const novosConfirmados: Record<string, number> = {};
-    for (const [sku, q] of Object.entries(rascunho.confirmados ?? {})) {
-      if (validos.has(sku) && typeof q === "number" && Number.isFinite(q) && q >= 0) {
-        novosConfirmados[sku] = q;
-      }
+    const fora = { valores: {} as Record<string, string>, confirmados: {} as Record<string, number> };
+    for (const [sku, v] of Object.entries(rascunho.valores ?? {})) {
+      if (typeof v !== "string") continue;
+      if (validos.has(sku)) novosValores[sku] = v;
+      else if (v.trim() !== "") fora.valores[sku] = v.trim().slice(0, 30);
     }
+    for (const [sku, q] of Object.entries(rascunho.confirmados ?? {})) {
+      if (typeof q !== "number" || !Number.isFinite(q) || q < 0) continue;
+      if (validos.has(sku)) novosConfirmados[sku] = q;
+      else fora.confirmados[sku] = q;
+    }
+    const motivo = typeof rascunho.motivoReenvio === "string" ? rascunho.motivoReenvio : motivoReenvio;
     const recuperados = new Set([
       ...Object.keys(novosValores).filter((sku) => novosValores[sku].trim() !== ""),
       ...Object.keys(novosConfirmados),
     ]).size;
-    if (recuperados === 0 && avulsos.length === 0) {
-      limparRascunho(chaveAtual);
-      return;
-    }
+
     setValores(novosValores);
     setConfirmados(novosConfirmados);
     setCustomItens(avulsos);
-    if (typeof rascunho.motivoReenvio === "string") setMotivoReenvio(rascunho.motivoReenvio);
+    setForaDaLista(fora);
+    setMotivoReenvio(motivo);
+    marcarBase(
+      montarDados({
+        valores: novosValores,
+        confirmados: novosConfirmados,
+        customItens: avulsos,
+        motivoReenvio: motivo,
+        foraDaLista: fora,
+      }),
+    );
+    if (recuperados === 0 && avulsos.length === 0) return;
     const quando = quandoFoiSalvo(rascunho.salvoEm);
     setAvisoRascunho(
-      `Recuperamos ${recuperados} ${recuperados === 1 ? "item digitado" : "itens digitados"} neste aparelho` +
+      `Recuperamos ${recuperados} ${recuperados === 1 ? "item digitado" : "itens digitados"}` +
+        (escolha.usar === "servidor" ? " do rascunho salvo no servidor" : " neste aparelho") +
         (quando ? ` em ${quando}` : "") +
-        ". Confira e continue de onde parou.",
+        ". Esta contagem ainda NÃO foi enviada: confira e continue de onde parou.",
     );
   }
+
+  /** Leitura falhou ao abrir: tenta de novo quando a internet volta e a cada
+   * 30 s. Servidor vazio, ou na mesma versão de onde este aparelho partiu,
+   * libera a gravação; outra versão lá vira conflito (recarregar resolve). */
+  useEffect(() => {
+    if (tela !== "inventario" || enviado || baseServidor || !leituraFalhou || conflitoLeitura) return;
+    let vivo = true;
+    async function tentarDeNovo() {
+      try {
+        const lido = await lerRascunhoContagemAction(dataISO, setorChaveAtual);
+        if (!vivo || "erro" in lido) return;
+        const noServidor = lido.rascunho;
+        if (!noServidor || noServidor.versao === versaoLocalRestaurada.current) {
+          setLeituraFalhou(false);
+          setBaseServidor({ versao: noServidor?.versao ?? null, assinatura: "" });
+        } else {
+          setConflitoLeitura(true);
+        }
+      } catch {
+        // Continua sem conexão: tenta na próxima.
+      }
+    }
+    window.addEventListener("online", tentarDeNovo);
+    const id = window.setInterval(tentarDeNovo, 30_000);
+    return () => {
+      vivo = false;
+      window.removeEventListener("online", tentarDeNovo);
+      window.clearInterval(id);
+    };
+  }, [tela, enviado, baseServidor, leituraFalhou, conflitoLeitura, dataISO, setorChaveAtual]);
 
   useEffect(() => {
     function focarPrimeiroPendente() {
@@ -371,11 +588,31 @@ export function ContagemForm({
     return () => window.removeEventListener(EVENTO_CONTINUAR_CONTAGEM, focarPrimeiroPendente);
   }, [todos, confirmados]);
 
+  /** Rascunho do servidor desta data e setor. Sem conexão, segue só com o
+   * do aparelho: a contagem nunca trava por causa do rascunho. */
+  async function buscarRascunhoServidor(setorChave: string): Promise<LeituraServidor> {
+    try {
+      const lido = await lerRascunhoContagemAction(dataISO, setorChave);
+      return "erro" in lido ? { ok: false } : { ok: true, rascunho: lido.rascunho };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   function confirmarData() {
     if (!dataISO) return;
     if (!usaSetor) {
-      restaurarRascunho(ativos.map((p) => p.sku));
-      setTela("aviso");
+      setErro(null);
+      setAbrindo(true);
+      startTransition(async () => {
+        try {
+          const doServidor = await buscarRascunhoServidor(SETOR_SEM_SETOR);
+          restaurarRascunho(ativos.map((p) => p.sku), doServidor);
+          setTela("aviso");
+        } finally {
+          setAbrindo(false);
+        }
+      });
       return;
     }
     if (!setorId) return;
@@ -401,12 +638,94 @@ export function ContagemForm({
         setEscopoItens(aberta.itens);
         setJaConcluido(aberta.jaConcluido);
         setVersaoSetor(aberta.versao);
-        restaurarRascunho(aberta.itens.map((item) => item.sku));
+        restaurarRascunho(aberta.itens.map((item) => item.sku), await buscarRascunhoServidor(setorId));
         setTela("aviso");
       } catch (falha) {
         setErro(mensagemFalhaChamada(falha, "Não deu pra abrir a contagem agora. Tenta de novo em instantes."));
       } finally {
         setAbrindo(false);
+      }
+    });
+  }
+
+  // ── Contagens NÃO enviadas (04/12/2026) ──────────────────────────────
+  const [pendentes, setPendentes] = useState<RascunhoPendente[]>(rascunhosPendentes);
+  // Lista nova do servidor (depois de enviar ou descartar): vale a nova.
+  const [pendentesDaProp, setPendentesDaProp] = useState(rascunhosPendentes);
+  if (pendentesDaProp !== rascunhosPendentes) {
+    setPendentesDaProp(rascunhosPendentes);
+    setPendentes(rascunhosPendentes);
+  }
+  const [abrirAoRetomar, setAbrirAoRetomar] = useState(false);
+
+  /** "Continuar": escolhe a data (e o setor, ou os grupos do fluxo antigo)
+   * do rascunho e abre a contagem, que recupera o digitado. */
+  function continuarRascunho(alvo: { dataISO: string; setorChave: string }) {
+    setErro(null);
+    setDataISO(alvo.dataISO);
+    if (alvo.setorChave !== SETOR_SEM_SETOR) {
+      setSetorId(alvo.setorChave);
+      setAbrirAoRetomar(true);
+      return;
+    }
+    setAbrindo(true);
+    startTransition(async () => {
+      try {
+        const lido = await lerRascunhoContagemAction(alvo.dataISO, alvo.setorChave);
+        const gruposDoRascunho = "erro" in lido ? undefined : lido.rascunho?.dados.grupos;
+        setGrupos(Array.isArray(gruposDoRascunho) ? gruposDoRascunho : []);
+        setAbrirAoRetomar(true);
+      } catch {
+        setAbrirAoRetomar(true);
+      } finally {
+        setAbrindo(false);
+      }
+    });
+  }
+
+  // Abre depois de a data, o setor e os grupos já estarem na tela.
+  useEffect(() => {
+    if (!abrirAoRetomar) return;
+    const id = window.setTimeout(() => {
+      setAbrirAoRetomar(false);
+      confirmarData();
+    }, 0);
+    return () => window.clearTimeout(id);
+    // confirmarData lê o estado já atualizado desta renderização.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirAoRetomar]);
+
+  // Vindo do aviso do topo do app: abre direto a contagem pendente.
+  useEffect(() => {
+    if (!retomar) return;
+    // Tira o ?retomar= do endereço: recarregar depois do envio não reabre a data.
+    window.history.replaceState(window.history.state, "", "/estoque/contagem");
+    const id = window.setTimeout(() => continuarRascunho(retomar), 0);
+    return () => window.clearTimeout(id);
+    // Só na entrada da tela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function descartarPendente(alvo: RascunhoPendente) {
+    const segue = window.confirm(
+      `Descartar a contagem de ${isoParaBr(alvo.dataISO)} que NÃO foi enviada? ` +
+        "Os números digitados somem deste aparelho e do servidor. Isso não tem volta.",
+    );
+    if (!segue) return;
+    setErro(null);
+    startTransition(async () => {
+      try {
+        const resultado = await descartarRascunhoContagemAction(alvo.dataISO, alvo.setorChave);
+        if ("erro" in resultado) {
+          setErro(resultado.erro);
+          return;
+        }
+        limparRascunho(chaveRascunho("contagem", userId, unidadeId, alvo.dataISO, alvo.setorChave));
+        setPendentes((lista) =>
+          lista.filter((r) => !(r.meu && r.dataISO === alvo.dataISO && r.setorChave === alvo.setorChave)),
+        );
+      } catch (falha) {
+        setErro(mensagemFalhaChamada(falha, "Não deu pra descartar agora. Tenta de novo em instantes."));
       }
     });
   }
@@ -627,6 +946,60 @@ export function ContagemForm({
         <p className="mt-1 text-sm text-cinza-medio">Informe a data da contagem para começar.</p>
         {/* Vídeo da contagem (26/10/2026): o (?) do cabeçalho só reabre o tour, então fica aqui. */}
         <LinkVideoContagem />
+        {pendentes.length > 0 && (
+          <div
+            role="status"
+            className="mt-6 rounded-xl border border-vermelho/40 bg-vermelho/5 p-4 text-left"
+            data-contagens-nao-enviadas
+          >
+            <div className="text-[11px] font-bold uppercase tracking-wide text-vermelho">
+              {pendentes.length === 1 ? "Contagem NÃO enviada" : "Contagens NÃO enviadas"}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-cinza">
+              Começada e não enviada ainda não entra no estoque. Continue (em qualquer aparelho) e toque
+              em Enviar Inventário no fim.
+            </p>
+            <ul className="mt-3 flex flex-col gap-2.5">
+              {pendentes.map((r) => (
+                <li
+                  key={`${r.meu ? "meu" : r.autorNome}-${r.dataISO}-${r.setorChave}`}
+                  className="rounded-lg border border-cinza-claro bg-branco px-3 py-2.5"
+                >
+                  <p className="text-sm font-semibold text-azul-noite">{textoRascunhoPendente(r)}</p>
+                  {r.meu ? (
+                    <div className="mt-2 flex gap-2">
+                      {/* Começada num modo (com ou sem setor) que a unidade já não usa: só descartar. */}
+                      {(r.setorChave === SETOR_SEM_SETOR) === !usaSetor ? (
+                      <button
+                        type="button"
+                        onClick={() => continuarRascunho(r)}
+                        disabled={abrindo || isPending}
+                        className="min-h-11 flex-1 rounded-lg bg-ambar px-3 text-sm font-bold text-azul-noite disabled:opacity-50"
+                      >
+                        Continuar contagem
+                      </button>
+                      ) : (
+                        <p className="flex-1 text-xs text-cinza-medio">
+                          Começada antes da mudança no jeito de contar desta unidade: descarte e conte de novo.
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => descartarPendente(r)}
+                        disabled={abrindo || isPending}
+                        className="min-h-11 rounded-lg border border-cinza-claro px-3 text-xs font-semibold text-cinza-medio hover:bg-off-white disabled:opacity-50"
+                      >
+                        Descartar
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-xs text-cinza-medio">Só quem começou consegue continuar e enviar.</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="mt-6 rounded-xl border border-cinza-claro bg-branco p-5 text-left">
           <label className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-cinza-medio">
             Data da contagem
@@ -724,7 +1097,7 @@ export function ContagemForm({
           }
           className="mt-6 w-full rounded-lg bg-ambar px-4 py-3.5 text-sm font-bold text-azul-noite disabled:opacity-40"
         >
-          {usaSetor ? (abrindo ? "Abrindo..." : "Iniciar contagem") : "Confirmar data"}
+          {abrindo ? "Abrindo..." : usaSetor ? "Iniciar contagem" : "Confirmar data"}
         </button>
         {!usaSetor && ativos.length === 0 && (
           <p className="mt-2 text-xs text-vermelho">Nenhum produto ativo nesse grupo.</p>
@@ -1023,6 +1396,15 @@ export function ContagemForm({
           <div className="mt-1.5 h-[3px] overflow-hidden rounded bg-azul-petroleo">
             <div className="h-full rounded bg-ambar transition-all" style={{ width: `${pct}%` }} />
           </div>
+          {!enviado && (
+            <p
+              role="status"
+              data-situacao-rascunho
+              className={`mt-1 text-[11px] font-semibold leading-snug ${linhaSituacao.falhou ? "text-red-300" : "text-ambar"}`}
+            >
+              {linhaSituacao.texto}
+            </p>
+          )}
           {renderBusca()}
         </div>
 
@@ -1126,6 +1508,15 @@ export function ContagemForm({
         <div className="mt-1 text-right text-[10px] text-cinza-claro">
           {confirmadosCount} de {totalItens} itens confirmados
         </div>
+        {!enviado && (
+          <p
+            role="status"
+            data-situacao-rascunho
+            className={`mt-1 text-[11px] font-semibold leading-snug ${linhaSituacao.falhou ? "text-red-300" : "text-ambar"}`}
+          >
+            {linhaSituacao.texto}
+          </p>
+        )}
         {renderBusca()}
       </div>
 
