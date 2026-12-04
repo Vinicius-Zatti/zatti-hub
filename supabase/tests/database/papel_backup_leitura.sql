@@ -6,7 +6,13 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(11);
+
+-- A senha entra como verificador SCRAM (gerado no cofre), nunca em texto puro. Valor de teste.
+select lives_ok(
+  $$ alter role backup_leitura with password 'SCRAM-SHA-256$4096:c2FsdGRldGVzdGUxMjM0NQ==$WrMxSUMJouOqRiACXxaKSOXtmpfI25FVDF3XkayUPjo=:+ixbm/GtelRAniyS9hUofVgQ53URNNORCYuMuV2HY9M=' $$,
+  'quem aplica a migração consegue definir a senha do backup_leitura por verificador SCRAM'
+);
 
 select ok((select rolcanlogin and rolbypassrls from pg_roles where rolname = 'backup_leitura'),
   'backup_leitura entra no banco e lê sem filtro de RLS (exigência do pg_dump)');
