@@ -141,7 +141,7 @@ export function Historico({ fila, posts, conta, aviso, nomes = {} }: { fila: Ite
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <p className="flex items-center gap-1.5 text-[13px] font-bold">
-                    <IconeRede rede="instagram" /> {conta} <span className="text-[11px] font-normal text-[var(--s-suave)]">· {p.formato}</span>
+                    <IconeRede rede="instagram" /> {(p.conta && nomes[p.conta]) || conta} <span className="text-[11px] font-normal text-[var(--s-suave)]">· {p.formato}</span>
                   </p>
                   <Selo s="publicado" />
                 </div>
@@ -161,7 +161,7 @@ export function Historico({ fila, posts, conta, aviso, nomes = {} }: { fila: Ite
             </li>
           ))}
       </ul>
-      {detalhe && <DetalhePost post={detalhe} conta={conta} aoFechar={() => setDetalhe(null)} />}
+      {detalhe && <DetalhePost post={detalhe} conta={(detalhe.conta && nomes[detalhe.conta]) || conta} aoFechar={() => setDetalhe(null)} />}
     </Cartao>
   );
 }

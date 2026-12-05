@@ -69,6 +69,8 @@ export type PostAnalytics = {
   legenda: string;
   /** Miniatura da CDN da Meta (Social, 05/12). */
   capa: string | null;
+  /** Conta do Instagram do post, quando o Social soma mais de uma (05/12). */
+  conta?: string;
   views: number | null;
   alcance: number | null;
   curtidas: number | null;

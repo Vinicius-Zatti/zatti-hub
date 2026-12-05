@@ -1,5 +1,5 @@
 import { interacoesPost } from "@/lib/publicacoes/analytics";
-import type { ItemFila, LeituraAnalytics, PostAnalytics } from "@/lib/publicacoes/tipos";
+import type { ItemFila, LeituraAnalytics, PostAnalytics, TotaisPeriodo } from "@/lib/publicacoes/tipos";
 import type { Periodo } from "@/lib/social/tipos";
 
 /** Contas do Social (Dashboard, Analytics, Calendário): funções puras sobre a leitura do Vini e a fila do publicador. */
@@ -127,3 +127,41 @@ export function gradeMes(ano: number, mes: number): string[][] {
 }
 
 export { interacoesPost };
+
+// ── Mais de uma conta (05/12/2026, @vinicius.zatti) ──────────────────────────
+/** Soma de números: se alguma conta não tem o dado, o total também não tem (nunca meia soma). */
+const somaOuNada = (vs: (number | null | undefined)[]) => (vs.every((v) => typeof v === "number") ? (vs as number[]).reduce((a, b) => a + b, 0) : null);
+function somarTotais(ts: TotaisPeriodo[]): TotaisPeriodo {
+  const chaves = Object.keys(ts[0]) as (keyof TotaisPeriodo)[];
+  return Object.fromEntries(chaves.map((k) => [k, somaOuNada(ts.map((t) => t[k]))])) as TotaisPeriodo;
+}
+
+/** Junta as leituras das contas do filtro numa só: totais e dias somados, posts juntos com a conta de cada um. */
+export function somarLeituras(leituras: { conta: string; l: LeituraAnalytics }[]): LeituraAnalytics | null {
+  if (!leituras.length) return null;
+  const posts = leituras.flatMap(({ conta, l }) => l.posts.map((p) => ({ ...p, conta }))).sort((a, b) => (b.quando ?? 0) - (a.quando ?? 0));
+  if (leituras.length === 1) return { ...leituras[0].l, posts };
+  const ls = leituras.map((x) => x.l);
+  const periodos = Object.fromEntries((["7", "30", "90"] as const).map((n) => {
+    const ps = ls.map((l) => l.periodos[n]);
+    if (ps.some((p) => !p)) return [n, null];
+    const atual = somarTotais(ps.map((p) => p!.atual));
+    const anteriores = ps.map((p) => p!.anterior);
+    return [n, { atual, anterior: anteriores.every(Boolean) ? somarTotais(anteriores as TotaisPeriodo[]) : null }];
+  })) as LeituraAnalytics["periodos"];
+  const dias = [...new Set(ls.flatMap((l) => l.porDia.map((d) => d.dia)))].sort();
+  const porDia = dias.map((dia) => {
+    const ds = ls.map((l) => l.porDia.find((d) => d.dia === dia));
+    const campo = (k: "alcance" | "interacoes" | "views" | "seguidoresNovos") => somaOuNada(ds.map((d) => d?.[k]));
+    return { dia, alcance: campo("alcance"), interacoes: campo("interacoes"), views: campo("views"), seguidoresNovos: campo("seguidoresNovos") };
+  });
+  const quandos = ls.map((l) => l.atualizadoEm);
+  return {
+    atualizadoEm: quandos.every((q) => q != null) ? Math.min(...(quandos as number[])) : null,
+    seguidores: somaOuNada(ls.map((l) => l.seguidores)),
+    periodos,
+    alcance90Somado: ls.some((l) => l.alcance90Somado),
+    porDia,
+    posts,
+  };
+}

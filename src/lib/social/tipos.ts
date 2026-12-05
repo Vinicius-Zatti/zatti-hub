@@ -50,10 +50,14 @@ export function contasDoFiltro(config: ConfigSocial, f: Filtros): Conta[] {
   return config.contas.filter((c) => (f.perfil === "todos" || c.perfil === f.perfil) && (f.rede === "todas" || c.rede === f.rede));
 }
 
-/** O único painel com números hoje é o Instagram do @viniciusczanetti (token do Vini). */
+/** Conta padrão do publicador (@viniciusczanetti). */
 export const CONTA_COM_DADOS = "ig-vinicius";
+/** Contas do filtro com números: os Instagrams conectados que o Vini lê (05/12/2026, @vinicius.zatti entrou). */
+export function contasComDados(config: ConfigSocial, f: Filtros): string[] {
+  return contasDoFiltro(config, f).filter((c) => podePublicar(c)).map((c) => c.id);
+}
 export function filtroTemDados(config: ConfigSocial, f: Filtros): boolean {
-  return contasDoFiltro(config, f).some((c) => c.id === CONTA_COM_DADOS && c.conectada);
+  return contasComDados(config, f).length > 0;
 }
 
 /** Contas em que o publicador do Vini já publica (cada uma com o próprio token, 05/12/2026). */

@@ -173,7 +173,7 @@ export function Calendario({ itens, mes, hoje, conta, nomes = {} }: { itens: Ite
                         </span>
                       </p>
                       <p className="flex items-center gap-1 text-[11px] text-[var(--s-suave)]">
-                        <IconeRede rede="instagram" className="h-3 w-3" /> {(i.fila?.conta && nomes[i.fila.conta]) || conta} · {i.formato}
+                        <IconeRede rede="instagram" className="h-3 w-3" /> {nomes[i.fila?.conta ?? i.post?.conta ?? ""] || conta} · {i.formato}
                       </p>
                     </div>
                   </div>
