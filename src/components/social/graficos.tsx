@@ -108,7 +108,7 @@ export function GraficoLinha({ dias, series, altura = 260 }: { dias: string[]; s
           </g>
         ))}
         {dias.map((d, i) =>
-          i % passo === 0 || i === dias.length - 1 ? (
+          (i % passo === 0 && dias.length - 1 - i >= passo / 2) || i === dias.length - 1 ? (
             <text key={d} x={x(i)} y={H - 6} textAnchor="middle" fontSize={11} fill="var(--s-suave)">
               {diaMes(d)}
             </text>
