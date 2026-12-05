@@ -3,16 +3,18 @@ import { Aviso } from "@/components/social/ui";
 import { requireEscritorio } from "@/lib/acesso";
 import { cartoes, porFormato, serieComparada, topPosts } from "@/lib/publicacoes/analytics";
 import { postsDoPeriodo } from "@/lib/social/dados";
-import { analyticsSocial, configSocial } from "@/lib/social/leitura";
-import { CONTA_COM_DADOS, contasDoFiltro, filtroTemDados, lerFiltros } from "@/lib/social/tipos";
+import { analyticsDoFiltro, configSocial } from "@/lib/social/leitura";
+import { CONTA_COM_DADOS, contasDoFiltro, lerFiltros, nomesDasContas } from "@/lib/social/tipos";
 
 export default async function AnalyticsSocial({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireEscritorio();
-  const [config, analytics, sp] = await Promise.all([configSocial(), analyticsSocial(), searchParams]);
+  const [config, sp] = await Promise.all([configSocial(), searchParams]);
   if (!config.ok) return <Aviso tom="erro">{config.mensagem}</Aviso>;
   const f = lerFiltros(sp);
-  const ok = analytics.ok && filtroTemDados(config.config, f);
+  const analytics = await analyticsDoFiltro(config.config, f);
   const l = analytics.ok ? analytics.dados : null;
+  const ok = !!l;
+  const nomes = nomesDasContas(config.config);
   const contas = contasDoFiltro(config.config, f).filter((c) => c.conectada).length;
   const posts = ok && l ? postsDoPeriodo(l.posts, f.dias, analytics.ok ? analytics.lidoEm : 0) : [];
   const vazio = { atualizadoEm: null, seguidores: null, periodos: { 7: null, 30: null, 90: null }, alcance90Somado: false, porDia: [], posts: [] };
@@ -28,7 +30,8 @@ export default async function AnalyticsSocial({ searchParams }: { searchParams: 
         serie: ok && l ? serieComparada(l.porDia, f.dias) : [],
         formatos: porFormato(posts),
         top: topPosts(posts, 10),
-        conta: config.config.contas.find((c) => c.id === CONTA_COM_DADOS)?.nome ?? "@viniciusczanetti",
+        conta: (analytics.ok && analytics.contas.length === 1 ? nomes[analytics.contas[0]] : null) ?? nomes[CONTA_COM_DADOS] ?? "@viniciusczanetti",
+        nomes,
       }}
     />
   );

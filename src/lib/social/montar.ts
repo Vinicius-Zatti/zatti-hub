@@ -1,18 +1,27 @@
 import type { DadosDashboard } from "@/components/social/painel-dashboard";
 import type { ItemFila, LeituraAnalytics } from "@/lib/publicacoes/tipos";
 import { diasDoPeriodo, formatosDoPeriodo, kpisDashboard, publicacoesPorDia, totaisRede } from "@/lib/social/dados";
-import { CONTA_COM_DADOS, contasDoFiltro, filtroTemDados, type ConfigSocial, type Filtros } from "@/lib/social/tipos";
+import { contasDoFiltro, type ConfigSocial, type Filtros } from "@/lib/social/tipos";
 
-/** Monta o Dashboard para o filtro. Hoje só o Instagram do @viniciusczanetti tem números (token do Vini);
- * filtro sem essa conta mostra a tela vazia com o motivo, nunca número inventado. */
-export function montarDashboard(config: ConfigSocial, f: Filtros, l: LeituraAnalytics | null, fila: ItemFila[], agoraMs: number, avisoLeitura: string | null): DadosDashboard {
+/** Monta o Dashboard para o filtro. `l` é a soma dos Instagrams conectados do filtro (analyticsDoFiltro); `porConta`
+ * dá o alcance de cada perfil. Filtro sem conta com números mostra a tela vazia com o motivo, nunca número inventado. */
+export function montarDashboard(
+  config: ConfigSocial,
+  f: Filtros,
+  l: LeituraAnalytics | null,
+  fila: ItemFila[],
+  agoraMs: number,
+  avisoLeitura: string | null,
+  porConta: Record<string, LeituraAnalytics> = {},
+): DadosDashboard {
   const contas = contasDoFiltro(config, f).filter((c) => c.conectada).length;
-  const ok = !!l && filtroTemDados(config, f);
+  const ok = !!l;
   const vazio: LeituraAnalytics = { atualizadoEm: null, seguidores: null, periodos: { 7: null, 30: null, 90: null }, alcance90Somado: false, porDia: [], posts: [] };
-  const base = ok && l ? l : { ...vazio, porDia: (l?.porDia ?? []).map((d) => ({ dia: d.dia, alcance: null, interacoes: null, views: null, seguidoresNovos: null })) };
+  // Sem leitura: os 90 dias em branco, para os gráficos manterem o eixo (nunca número inventado).
+  const diasVazios = Array.from({ length: 90 }, (_, i) => new Date(agoraMs - 3 * 3600 * 1000 - (90 - i) * 86400000).toISOString().slice(0, 10));
+  const base = l ?? { ...vazio, porDia: diasVazios.map((dia) => ({ dia, alcance: null, interacoes: null, views: null, seguidoresNovos: null })) };
   const dias = diasDoPeriodo(base, f.dias);
   const ig = totaisRede(ok ? l : null, f.dias, agoraMs);
-  const conectadaIG = config.contas.find((c) => c.id === CONTA_COM_DADOS)?.conectada ?? false;
   return {
     comDados: ok,
     contas,
@@ -27,8 +36,10 @@ export function montarDashboard(config: ConfigSocial, f: Filtros, l: LeituraAnal
     },
     formatos: ok ? formatosDoPeriodo(base, fila, f.dias, agoraMs) : [],
     perfis: config.perfis.map((perfil) => {
-      const temIG = perfil.id === config.contas.find((c) => c.id === CONTA_COM_DADOS)?.perfil && conectadaIG;
-      return { perfil, alcance: temIG && l ? (l.periodos[f.dias]?.atual.alcance ?? null) : null, conectado: config.contas.some((c) => c.perfil === perfil.id && c.conectada) };
+      const leituras = config.contas.filter((c) => c.perfil === perfil.id && porConta[c.id]).map((c) => porConta[c.id]);
+      const alcances = leituras.map((x) => x.periodos[f.dias]?.atual.alcance ?? null);
+      const alcance = alcances.length && alcances.every((a) => typeof a === "number") ? (alcances as number[]).reduce((a, b) => a + b, 0) : null;
+      return { perfil, alcance, conectado: config.contas.some((c) => c.perfil === perfil.id && c.conectada) };
     }),
     redes: { instagram: ig, facebook: { alcance: null, interacoes: null, publicacoes: null, seguidores: null } },
     porDia: publicacoesPorDia(base, f.dias),

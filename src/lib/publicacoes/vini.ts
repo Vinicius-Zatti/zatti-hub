@@ -66,8 +66,9 @@ export async function lerFila(): Promise<{ ok: true; itens: ItemFila[]; ignorado
 
 /** Os números vêm do mesmo GET que o painel do Instagram V1 já lê. */
 /** `lidoEm`: instante da leitura, para a tela recortar "últimos 30 dias" (mesmo desenho do painel do Instagram). */
-export async function lerAnalytics(): Promise<{ ok: true; dados: LeituraAnalytics; lidoEm: number } | Falha> {
-  const r = await pedir("/zatti-hub/instagram");
+export async function lerAnalytics(conta?: string): Promise<{ ok: true; dados: LeituraAnalytics; lidoEm: number } | Falha> {
+  // ?conta= (05/12/2026): métricas de outra conta do Social; sem ela, @viniciusczanetti.
+  const r = await pedir(conta && conta !== "ig-vinicius" ? `/zatti-hub/instagram?conta=${encodeURIComponent(conta)}` : "/zatti-hub/instagram");
   if (!r.ok) return r;
   const dados = lerRespostaAnalytics(r.json);
   return dados ? { ok: true, dados, lidoEm: Date.now() } : { ok: false, mensagem: FORA };

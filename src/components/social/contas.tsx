@@ -5,7 +5,7 @@ import { useState } from "react";
 import { salvarContasAction } from "@/app/(social)/social/actions";
 import { Icone, IconeRede } from "@/components/social/icones";
 import { Aviso, Cartao, classeBotao } from "@/components/social/ui";
-import { CONTA_COM_DADOS, REDES, ROTULO_REDE, type Conta, type ConfigSocial, type Rede } from "@/lib/social/tipos";
+import { CONTA_COM_DADOS, REDES, podePublicar, ROTULO_REDE, type Conta, type ConfigSocial, type Rede } from "@/lib/social/tipos";
 
 const CAMPO = "rounded-xl border border-[var(--s-borda)] bg-[var(--s-cartao-2)] px-3 py-2 text-[13px] outline-none focus:border-[var(--s-destaque)]";
 const COMO_CONECTAR: Record<Rede, string> = {
@@ -79,7 +79,7 @@ export function Contas({ config }: { config: ConfigSocial }) {
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-bold">{c.nome}</p>
                     <p className={`text-[11px] ${c.conectada ? "text-[var(--s-verde)]" : "text-[var(--s-suave)]"}`}>
-                      {c.conectada ? (c.id === CONTA_COM_DADOS ? "Conectada · publica pelo Vini e traz as métricas todo dia às 8h" : "Conectada") : "Não conectada · cadastrada para quando conectar"}
+                      {c.conectada ? (podePublicar(c) ? "Conectada · publica pelo Vini e traz as métricas todo dia às 8h" : "Conectada") : "Não conectada · cadastrada para quando conectar"}
                     </p>
                   </div>
                   <select
@@ -101,7 +101,7 @@ export function Contas({ config }: { config: ConfigSocial }) {
                       <Icone nome="link" /> Conectar
                     </button>
                   )}
-                  {c.id !== CONTA_COM_DADOS &&
+                  {!podePublicar(c) && c.id !== CONTA_COM_DADOS &&
                     (apagar === c.id ? (
                       <span className="flex items-center gap-2 text-xs">
                         Tirar {c.nome}?

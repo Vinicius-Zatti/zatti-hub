@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ItemFila, LeituraAnalytics, PostAnalytics } from "@/lib/publicacoes/tipos";
-import { formatosDoPeriodo, gradeMes, itensCalendario, kpisDashboard } from "@/lib/social/dados";
+import { formatosDoPeriodo, gradeMes, itensCalendario, kpisDashboard, somarLeituras } from "@/lib/social/dados";
 import { contasDoFiltro, filtroTemDados, lerFiltros, nomesDasContas, podePublicar, type ConfigSocial } from "@/lib/social/tipos";
 import { agendarSchema, lerRespostaFila } from "@/lib/publicacoes/validacao";
 
@@ -90,4 +90,33 @@ describe("Social: duas contas do Instagram (05/12)", () => {
     expect(agendarSchema.safeParse({ ...e, conta: "ig-zatti" }).success).toBe(true);
     expect(agendarSchema.safeParse({ ...e, conta: "IG ZATTI!" }).success).toBe(false);
   });
+});
+
+describe("Social: soma das contas (05/12)", () => {
+  const tot = (a: number | null) => ({ alcance: a, views: 1, interacoes: 2, curtidas: 1, comentarios: 1, compartilhamentos: 0, salvamentos: 0, seguidoresNovos: 1 });
+  const leitura = (alcance: number | null, seguidores: number | null, posts: PostAnalytics[]): LeituraAnalytics => ({
+    atualizadoEm: AGORA, seguidores, alcance90Somado: false, posts,
+    periodos: { 7: { atual: tot(alcance), anterior: tot(1) }, 30: { atual: tot(alcance), anterior: null }, 90: null },
+    porDia: [{ dia: "2026-12-04", alcance, interacoes: 1, views: 1, seguidoresNovos: 0 }],
+  });
+  it("uma conta: igual, com a conta em cada post", () => {
+    const l = somarLeituras([{ conta: "ig-zatti", l: leitura(10, 5, [post("a", 1)]) }]);
+    expect(l?.periodos["7"]?.atual.alcance).toBe(10);
+    expect(l?.posts[0].conta).toBe("ig-zatti");
+  });
+  it("duas contas: soma totais, dias e seguidores; falta em uma = sem dado; posts juntos do mais novo", () => {
+    const l = somarLeituras([
+      { conta: "ig-vinicius", l: leitura(10, 100, [post("v", 5)]) },
+      { conta: "ig-zatti", l: leitura(4, null, [post("z", 1)]) },
+    ])!;
+    expect(l.periodos["7"]?.atual.alcance).toBe(14);
+    expect(l.periodos["7"]?.anterior?.alcance).toBe(2);
+    expect(l.periodos["30"]?.anterior).toBeNull();
+    expect(l.periodos["90"]).toBeNull();
+    expect(l.seguidores).toBeNull();
+    expect(l.porDia[0].alcance).toBe(14);
+    expect(l.posts.map((p) => `${p.id}:${p.conta}`)).toEqual(["z:ig-zatti", "v:ig-vinicius"]);
+    expect(somarLeituras([{ conta: "a", l: leitura(null, 1, []) }, { conta: "b", l: leitura(3, 1, []) }])!.periodos["7"]?.atual.alcance).toBeNull();
+  });
+  it("sem conta: nada", () => expect(somarLeituras([])).toBeNull());
 });

@@ -33,6 +33,8 @@ export type DadosAnalytics = {
   formatos: { formato: string; posts: number; interacoes: number; mediaPorPost: number }[];
   top: PostAnalytics[];
   conta: string;
+  /** Nome de cada conta pelo id, para o post mostrar de qual conta é quando o filtro soma mais de uma. */
+  nomes?: Record<string, string>;
 };
 
 /** Analytics igual ao do LK Social: 9 cartões com variação, alcance contra o período anterior, formatos e
@@ -128,7 +130,7 @@ export function PainelAnalytics({ d }: { d: DadosAnalytics }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-semibold">{p.legenda || "Sem legenda"}</p>
                   <p className="flex items-center gap-1 text-[11px] text-[var(--s-suave)]">
-                    <IconeRede rede="instagram" className="h-3 w-3" /> {d.conta} · {p.formato} · {p.quando ? new Date(p.quando).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "sem data"}
+                    <IconeRede rede="instagram" className="h-3 w-3" /> {(p.conta && d.nomes?.[p.conta]) || d.conta} · {p.formato} · {p.quando ? new Date(p.quando).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "sem data"}
                   </p>
                 </div>
                 <div className="text-right text-[11px] text-[var(--s-suave)]">
@@ -145,7 +147,7 @@ export function PainelAnalytics({ d }: { d: DadosAnalytics }) {
           </ul>
         )}
       </Cartao>
-      {aberto && <DetalhePost post={aberto} conta={d.conta} aoFechar={() => setAberto(null)} />}
+      {aberto && <DetalhePost post={aberto} conta={(aberto.conta && d.nomes?.[aberto.conta]) || d.conta} aoFechar={() => setAberto(null)} />}
     </div>
   );
 }
