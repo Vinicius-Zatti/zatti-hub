@@ -51,6 +51,8 @@ export const agendarSchema = z
       .array(z.string().regex(USUARIO, { message: "Colaborador inválido (use o @ do perfil)" }))
       .max(LIMITE_COLABORADORES, { message: `No máximo ${LIMITE_COLABORADORES} colaboradores` }),
     tambemStory: z.boolean(),
+    /** Conta do Instagram (ig-vinicius, ig-zatti). Sem ela, o Vini usa ig-vinicius. */
+    conta: z.string().regex(/^[a-z0-9-]{1,40}$/, { message: "Conta inválida" }).optional(),
     /** "agora" ou data e hora de São Paulo no formato do input (AAAA-MM-DDTHH:MM). */
     quando: z.union([z.literal("agora"), z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, { message: "Data e hora inválidas" })]),
   })
@@ -122,6 +124,7 @@ function lerItem(b: unknown): ItemFila | null {
     midias: num(b.midias) ?? 1,
     junto: /^[0-9a-f]{8}$/.test(str(b.junto, 20)) ? str(b.junto, 20) : null,
     origem: b.origem === "hub" ? "hub" : "base",
+    conta: /^[a-z0-9-]{1,40}$/.test(str(b.conta, 40)) ? str(b.conta, 40) : "ig-vinicius",
     // O Vini manda só o nome do arquivo; quem monta a URL é lerFila (vini.ts), com o VINI_URL.
     previa: NOME_MIDIA.test(str(b.previa, 60)) ? str(b.previa, 60) : null,
     previaVideo: /\.(mp4|mov)$/.test(str(b.previa, 60)),

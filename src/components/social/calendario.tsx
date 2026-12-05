@@ -25,7 +25,7 @@ const hora = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { timeZone
 
 /** Calendário editorial igual ao do LK: mês inteiro (segunda a domingo), etiqueta por status com o ícone da rede,
  * o dia aberto à direita. Junta o que saiu pelo painel (publicador do Vini) e o que foi feito direto na rede. */
-export function Calendario({ itens, mes, hoje, conta }: { itens: ItemCalendario[]; mes: string; hoje: string; conta: string }) {
+export function Calendario({ itens, mes, hoje, conta, nomes = {} }: { itens: ItemCalendario[]; mes: string; hoje: string; conta: string; nomes?: Record<string, string> }) {
   const router = useRouter();
   const sp = useSearchParams();
   const [ano, m] = mes.split("-").map(Number);
@@ -173,7 +173,7 @@ export function Calendario({ itens, mes, hoje, conta }: { itens: ItemCalendario[
                         </span>
                       </p>
                       <p className="flex items-center gap-1 text-[11px] text-[var(--s-suave)]">
-                        <IconeRede rede="instagram" className="h-3 w-3" /> {conta} · {i.formato}
+                        <IconeRede rede="instagram" className="h-3 w-3" /> {(i.fila?.conta && nomes[i.fila.conta]) || conta} · {i.formato}
                       </p>
                     </div>
                   </div>

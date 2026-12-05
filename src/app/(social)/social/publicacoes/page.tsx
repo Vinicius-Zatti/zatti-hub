@@ -4,7 +4,7 @@ import { Aviso } from "@/components/social/ui";
 import { requireEscritorio } from "@/lib/acesso";
 import { hojeSP } from "@/lib/social/dados";
 import { analyticsSocial, configSocial, filaSocial } from "@/lib/social/leitura";
-import { CONTA_COM_DADOS } from "@/lib/social/tipos";
+import { CONTA_COM_DADOS, nomesDasContas } from "@/lib/social/tipos";
 
 // "Sugerir legenda" e o estudo da IA levam alguns segundos no Vini.
 export const maxDuration = 120;
@@ -18,7 +18,7 @@ export default async function PublicacoesSocial({ searchParams }: { searchParams
   return (
     <div className="mx-auto flex max-w-[944px] flex-col gap-4">
       <NovaPublicacaoSocial config={config.config} diaInicial={dia} />
-      <Historico fila={fila.ok ? fila.itens : []} posts={analytics.ok ? analytics.dados.posts : []} conta={conta} aviso={fila.ok ? null : fila.mensagem} />
+      <Historico fila={fila.ok ? fila.itens : []} posts={analytics.ok ? analytics.dados.posts : []} conta={conta} nomes={nomesDasContas(config.config)} aviso={fila.ok ? null : fila.mensagem} />
     </div>
   );
 }

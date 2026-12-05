@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ItemFila, LeituraAnalytics, PostAnalytics } from "@/lib/publicacoes/tipos";
 import { formatosDoPeriodo, gradeMes, itensCalendario, kpisDashboard } from "@/lib/social/dados";
-import { contasDoFiltro, filtroTemDados, lerFiltros, type ConfigSocial } from "@/lib/social/tipos";
+import { contasDoFiltro, filtroTemDados, lerFiltros, nomesDasContas, podePublicar, type ConfigSocial } from "@/lib/social/tipos";
+import { agendarSchema, lerRespostaFila } from "@/lib/publicacoes/validacao";
 
 const AGORA = Date.parse("2026-12-05T15:00:00Z");
 const post = (id: string, diasAtras: number, formato = "Reels", link: string | null = null): PostAnalytics => ({
@@ -67,5 +68,26 @@ describe("Social: calendário", () => {
       ["f-1", "publicado", "painel"],
       ["f-2", "teste", "painel"],
     ]);
+  });
+});
+
+describe("Social: duas contas do Instagram (05/12)", () => {
+  const zatti = { id: "ig-zatti", rede: "instagram" as const, perfil: "zatti", nome: "@vinicius.zatti", conectada: true };
+  it("publica só em Instagram conectado e conhecido do publicador", () => {
+    expect(podePublicar(zatti)).toBe(true);
+    expect(podePublicar({ ...zatti, conectada: false })).toBe(false);
+    expect(podePublicar({ ...zatti, id: "ig-outra" })).toBe(false);
+    expect(podePublicar(config.contas[1])).toBe(false);
+    expect(nomesDasContas({ ...config, contas: [...config.contas, zatti] })["ig-zatti"]).toBe("@vinicius.zatti");
+  });
+  it("a fila traz a conta de cada item; sem conta é o @viniciusczanetti", () => {
+    const base = { id: "abcd1234", formato: "feed", horario: "2026-12-06T12:00:00Z", status: "agendado", midias: 1 };
+    const r = lerRespostaFila({ ok: true, itens: [{ ...base, conta: "ig-zatti" }, { ...base, id: "abcd1235" }] });
+    expect(r?.itens.map((i) => i.conta)).toEqual(["ig-zatti", "ig-vinicius"]);
+  });
+  it("o pedido de agendar aceita a conta e recusa conta malformada", () => {
+    const e = { formato: "feed", midias: [`${"a".repeat(32)}.jpg`], legenda: "", titulo: "", colaboradores: [], tambemStory: false, quando: "agora" };
+    expect(agendarSchema.safeParse({ ...e, conta: "ig-zatti" }).success).toBe(true);
+    expect(agendarSchema.safeParse({ ...e, conta: "IG ZATTI!" }).success).toBe(false);
   });
 });

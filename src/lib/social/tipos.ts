@@ -56,6 +56,12 @@ export function filtroTemDados(config: ConfigSocial, f: Filtros): boolean {
   return contasDoFiltro(config, f).some((c) => c.id === CONTA_COM_DADOS && c.conectada);
 }
 
+/** Contas em que o publicador do Vini já publica (cada uma com o próprio token, 05/12/2026). */
+export const CONTAS_PUBLICAVEIS = ["ig-vinicius", "ig-zatti"];
+export const podePublicar = (c: Conta) => c.conectada && c.rede === "instagram" && CONTAS_PUBLICAVEIS.includes(c.id);
+/** Nome de cada conta pelo id, para o Histórico e o Calendário mostrarem de onde é cada item. */
+export const nomesDasContas = (config: ConfigSocial): Record<string, string> => Object.fromEntries(config.contas.map((c) => [c.id, c.nome]));
+
 /** Perfis de reserva, só para a moldura quando o Vini não responde. */
 export const PADRAO_PERFIS: Perfil[] = [
   { id: "vinicius", nome: "Vinícius Zanetti", descricao: "Perfil pessoal", cor: "#c9882a", tipo: "pessoal" },

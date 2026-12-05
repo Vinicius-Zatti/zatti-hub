@@ -33,7 +33,7 @@ function Miniatura({ url, video }: { url: string | null; video?: boolean }) {
 
 /** Histórico igual ao do LK: "Pelo painel" (fila do publicador do Vini, fonte única, com reagendar e tirar da fila
  * confirmados na linha) e "Direto na rede" (posts feitos no app, sem passar pelo painel). */
-export function Historico({ fila, posts, conta, aviso }: { fila: ItemFila[]; posts: PostAnalytics[]; conta: string; aviso: string | null }) {
+export function Historico({ fila, posts, conta, aviso, nomes = {} }: { fila: ItemFila[]; posts: PostAnalytics[]; conta: string; aviso: string | null; nomes?: Record<string, string> }) {
   const router = useRouter();
   const [aba, setAba] = useState<"painel" | "rede">("painel");
   const [acao, setAcao] = useState<{ id: string; tipo: "tirar" | "reagendar" } | null>(null);
@@ -79,7 +79,7 @@ export function Historico({ fila, posts, conta, aviso }: { fila: ItemFila[]; pos
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <p className="flex items-center gap-1.5 text-[13px] font-bold">
-                        <IconeRede rede="instagram" /> {conta}
+                        <IconeRede rede="instagram" /> {(i.conta && nomes[i.conta]) || conta}
                         <span className="text-[11px] font-normal text-[var(--s-suave)]">· {i.formato === "teste" ? "Reel de teste" : i.formato}{i.formato === "carrossel" ? ` (${i.midias})` : ""}{i.junto ? " · acompanha um post" : ""}</span>
                       </p>
                       <Selo s={i.status} />
