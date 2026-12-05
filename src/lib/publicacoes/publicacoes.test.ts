@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { abaAtiva } from "@/components/escritorio/abas-escritorio";
-import { cartoes, interacoesPost, porFormato, serieComparada, topPosts } from "@/lib/publicacoes/analytics";
-import { problemaMidias, recorteFeed } from "@/lib/publicacoes/midia";
+import { cartoes, interacoesPost, porFormato, postsRecentes, serieComparada, topPosts } from "@/lib/publicacoes/analytics";
+import { problemaMidias, recorteFeed, recorteProporcao } from "@/lib/publicacoes/midia";
 import type { PostAnalytics } from "@/lib/publicacoes/tipos";
 import {
   agendarSchema,
   contarHashtags,
+  horarioJaPassou,
   horarioSaoPaulo,
+  proximaHoraCheia,
   lerColaboradores,
   lerRespostaAnalytics,
   lerRespostaFila,
@@ -132,5 +134,25 @@ describe("contas do painel", () => {
   });
   it("aba Publicações acende no menu do Escritório", () => {
     expect(abaAtiva("/escritorio/publicacoes")).toBe("/escritorio/publicacoes");
+  });
+});
+
+describe("ajustes da revisão (05/12)", () => {
+  it("padrão do Agendar é a próxima hora cheia de Brasília; horário passado é barrado antes de subir", () => {
+    const agora = Date.parse("2026-12-05T16:20:00Z"); // 13h20 em Brasília
+    expect(proximaHoraCheia(agora)).toBe("2026-12-05T14:00");
+    expect(proximaHoraCheia(Date.parse("2026-12-06T02:30:00Z"))).toBe("2026-12-06T00:00");
+    expect(horarioJaPassou("2026-12-05T12:00", agora)).toBe(true);
+    expect(horarioJaPassou("2026-12-05T14:00", agora)).toBe(false);
+  });
+  it("carrossel recorta na proporção da primeira foto", () => {
+    // Primeira foto saiu 4:5; a segunda, quadrada, perde as laterais; a terceira, em pé, perde em cima e embaixo.
+    expect(recorteProporcao(1080, 1080, 0.8)).toEqual({ x: 108, y: 0, largura: 864, altura: 1080 });
+    expect(recorteProporcao(1080, 1920, 0.8)).toEqual({ x: 0, y: 285, largura: 1080, altura: 1350 });
+  });
+  it("top posts e formatos só dos últimos 30 dias", () => {
+    const agora = Date.parse("2026-12-05T12:00:00Z");
+    const p = (id: string, dias: number | null) => ({ id, link: null, quando: dias == null ? null : agora - dias * 86400000, formato: "Reels", legenda: "", views: null, alcance: null, curtidas: 1, comentarios: 0, compartilhamentos: null, salvamentos: null });
+    expect(postsRecentes([p("a", 2), p("b", 40), p("c", null)], agora).map((x) => x.id)).toEqual(["a"]);
   });
 });

@@ -1,6 +1,5 @@
 import { PainelPublicacoes } from "@/components/publicacoes/painel-publicacoes";
 import { requireEscritorio } from "@/lib/acesso";
-import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { lerAnalytics, lerFila } from "@/lib/publicacoes/vini";
 
 // Fila e números lidos ao vivo do Vini a cada visita, como o Instagram e a Operação.
@@ -18,7 +17,7 @@ export default async function PublicacoesPage() {
       ignorados={fila.ok ? fila.ignorados : 0}
       analytics={analytics.ok ? analytics.dados : null}
       avisoAnalytics={analytics.ok ? null : analytics.mensagem}
-      hoje={hojeIsoBrasil()}
+      agoraMs={analytics.ok ? analytics.lidoEm : 0}
     />
   );
 }

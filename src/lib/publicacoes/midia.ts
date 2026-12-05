@@ -25,6 +25,16 @@ export function problemaMidias(formato: Formato, arquivos: { tipo: string; taman
   return null;
 }
 
+/** Recorte central numa proporção exata (largura/altura). O carrossel usa a da primeira foto: o Instagram força todas a ela. */
+export function recorteProporcao(largura: number, altura: number, alvo: number): { x: number; y: number; largura: number; altura: number } {
+  if (largura / altura > alvo) {
+    const w = Math.round(altura * alvo);
+    return { x: Math.round((largura - w) / 2), y: 0, largura: w, altura };
+  }
+  const h = Math.round(largura / alvo);
+  return { x: 0, y: Math.round((altura - h) / 2), largura, altura: h };
+}
+
 /** Recorte central para caber entre 4:5 e 1,91:1 (feed e carrossel). Stories não corta. */
 export function recorteFeed(largura: number, altura: number): { x: number; y: number; largura: number; altura: number } {
   const p = largura / altura;

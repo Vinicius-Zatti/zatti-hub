@@ -20,14 +20,14 @@ export function PainelPublicacoes({
   ignorados,
   analytics,
   avisoAnalytics,
-  hoje,
+  agoraMs,
 }: {
   fila: ItemFila[] | null;
   avisoFila: string | null;
   ignorados: number;
   analytics: LeituraAnalytics | null;
   avisoAnalytics: string | null;
-  hoje: string;
+  agoraMs: number;
 }) {
   const [aba, setAba] = useState<(typeof ABAS)[number]["id"]>("nova");
   const pendentes = fila?.filter((i) => i.status === "agendado" || i.status === "processando").length ?? 0;
@@ -55,9 +55,9 @@ export function PainelPublicacoes({
         ))}
       </div>
 
-      {aba === "nova" && <NovaPublicacao hoje={hoje} aoAgendar={() => setAba("fila")} />}
+      {aba === "nova" && <NovaPublicacao aoAgendar={() => setAba("fila")} />}
       {aba === "fila" && <FilaPublicacoes itens={fila} aviso={avisoFila} ignorados={ignorados} />}
-      {aba === "analytics" && <AnalyticsPublicacoes dados={analytics} aviso={avisoAnalytics} />}
+      {aba === "analytics" && <AnalyticsPublicacoes dados={analytics} aviso={avisoAnalytics} agoraMs={agoraMs} />}
     </div>
   );
 }

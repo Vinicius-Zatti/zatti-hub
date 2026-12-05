@@ -5,13 +5,13 @@ import { Secao, Vazio } from "@/components/clientes/ui";
 import { CartaoNumero } from "@/components/instagram/cartao-numero";
 import { diaMes, numeroBr, variacao } from "@/lib/instagram/painel";
 import { dataHoraBr } from "@/lib/operacao/quadro";
-import { cartoes, interacoesPost, porFormato, serieComparada, topPosts, type PeriodoAnalytics } from "@/lib/publicacoes/analytics";
+import { cartoes, interacoesPost, porFormato, postsRecentes, serieComparada, topPosts, type PeriodoAnalytics } from "@/lib/publicacoes/analytics";
 import type { LeituraAnalytics } from "@/lib/publicacoes/tipos";
 
 const PERIODOS: PeriodoAnalytics[] = ["7", "30", "90"];
 
 /** Analytics igual ao do LK Social, com o que o painel do Instagram V1 já coleta no Vini. */
-export function AnalyticsPublicacoes({ dados, aviso }: { dados: LeituraAnalytics | null; aviso: string | null }) {
+export function AnalyticsPublicacoes({ dados, aviso, agoraMs }: { dados: LeituraAnalytics | null; aviso: string | null; agoraMs: number }) {
   const [periodo, setPeriodo] = useState<PeriodoAnalytics>("30");
   if (!dados) {
     return (
@@ -21,8 +21,9 @@ export function AnalyticsPublicacoes({ dados, aviso }: { dados: LeituraAnalytics
     );
   }
   const serie = serieComparada(dados.porDia, periodo);
-  const top = topPosts(dados.posts);
-  const formatos = porFormato(dados.posts);
+  const recentes = postsRecentes(dados.posts, agoraMs);
+  const top = topPosts(recentes);
+  const formatos = porFormato(recentes);
   const maxFormato = Math.max(1, ...formatos.map((f) => f.mediaPorPost));
 
   return (

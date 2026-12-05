@@ -4,17 +4,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agendarAction, pedirUploadAction } from "@/app/(app)/escritorio/publicacoes/actions";
 import { GerarLegenda } from "@/components/publicacoes/gerar-legenda";
-import { enviarMidia, prepararMidia } from "@/components/publicacoes/preparar-midia";
+import { enviarMidia, prepararMidia, proporcaoFeed } from "@/components/publicacoes/preparar-midia";
 import { PreviaPublicacao } from "@/components/publicacoes/previa-publicacao";
 import { ACEITOS, limitesFormato, problemaMidias } from "@/lib/publicacoes/midia";
 import { AJUDA_FORMATO, FORMATOS, LIMITE_COLABORADORES, LIMITE_HASHTAGS, LIMITE_LEGENDA, ROTULO_FORMATO, type Formato } from "@/lib/publicacoes/tipos";
-import { contarHashtags, lerColaboradores } from "@/lib/publicacoes/validacao";
+import { contarHashtags, horarioJaPassou, lerColaboradores, proximaHoraCheia } from "@/lib/publicacoes/validacao";
 
 type Arquivo = { chave: string; file: File; url: string };
 
 /** "Nova publicação" igual à do LK Social: formato, mídia, legenda (com IA), colaboradores, agora ou agendar,
  * prévia ao lado. A tela só grava e pede; o Vini publica no horário. Conta: @viniciusczanetti. */
-export function NovaPublicacao({ hoje, aoAgendar }: { hoje: string; aoAgendar: () => void }) {
+export function NovaPublicacao({ aoAgendar }: { aoAgendar: () => void }) {
   const router = useRouter();
   const [formato, setFormato] = useState<Formato>("reels");
   const [arquivos, setArquivos] = useState<Arquivo[]>([]);
@@ -22,7 +22,7 @@ export function NovaPublicacao({ hoje, aoAgendar }: { hoje: string; aoAgendar: (
   const [colabTexto, setColabTexto] = useState("");
   const [tambemStory, setTambemStory] = useState(false);
   const [quando, setQuando] = useState<"agora" | "agendar">("agendar");
-  const [dataHora, setDataHora] = useState(`${hoje}T12:00`);
+  const [dataHora, setDataHora] = useState(() => proximaHoraCheia(Date.now()));
   const [progresso, setProgresso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [feito, setFeito] = useState<string | null>(null);
@@ -51,11 +51,17 @@ export function NovaPublicacao({ hoje, aoAgendar }: { hoje: string; aoAgendar: (
   async function agendar() {
     if (problema || progresso) return;
     setErro(null);
+    if (quando === "agendar" && horarioJaPassou(dataHora, Date.now())) {
+      setErro("Esse horário já passou. Escolha outro ou use \"Agora\".");
+      return;
+    }
     try {
       const nomes: string[] = [];
+      // Carrossel: todas as fotos na proporção da primeira (o Instagram força todas a ela).
+      const proporcao = formato === "carrossel" ? await proporcaoFeed(arquivos[0].file) : null;
       for (const [n, a] of arquivos.entries()) {
         setProgresso(`Preparando ${n + 1}/${arquivos.length}...`);
-        const corpo = await prepararMidia(a.file, formato);
+        const corpo = await prepararMidia(a.file, formato, proporcao);
         const tipo = a.file.type.startsWith("video/") ? a.file.type : "image/jpeg";
         const bilhete = await pedirUploadAction();
         if (!bilhete.ok) throw new Error(bilhete.mensagem);
@@ -119,7 +125,10 @@ export function NovaPublicacao({ hoje, aoAgendar }: { hoje: string; aoAgendar: (
           <label className="text-sm font-bold text-azul-noite" htmlFor="pub-midia">
             Mídia {max > 1 ? `(${arquivos.length}/${max})` : ""}
           </label>
-          <input id="pub-midia" type="file" accept={ACEITOS.join(",")} multiple={max > 1} onChange={(e) => escolher(e.target.files)} className="text-sm" />
+          <input id="pub-midia" type="file" accept={ACEITOS.join(",")} multiple={max > 1} onChange={(e) => {
+              escolher(e.target.files);
+              e.target.value = "";
+            }} className="text-sm" />
           <p className="text-xs text-cinza-medio">Foto vira JPEG e, no Feed e no Carrossel, é cortada no centro entre 4:5 e 1,91:1. Vídeo até 300 MB.</p>
           {arquivos.length > 0 && (
             <ul className="flex flex-wrap gap-2">

@@ -1,14 +1,29 @@
 "use client";
 
-import { escalaMaxima, recorteFeed } from "@/lib/publicacoes/midia";
+import { escalaMaxima, recorteFeed, recorteProporcao } from "@/lib/publicacoes/midia";
 import type { Formato } from "@/lib/publicacoes/tipos";
 
 /** Foto vira JPEG antes de subir (a Meta não aceita PNG no feed). Feed e carrossel cortam no centro para
  * caber entre 4:5 e 1,91:1; Stories e Reels mantêm a proporção. Vídeo sobe como está. */
-export async function prepararMidia(arquivo: File, formato: Formato): Promise<Blob> {
+/** Proporção (largura/altura) que a foto teria depois do recorte do feed; null para vídeo. */
+export async function proporcaoFeed(arquivo: File): Promise<number | null> {
+  if (arquivo.type.startsWith("video/")) return null;
+  const imagem = await createImageBitmap(arquivo);
+  const r = recorteFeed(imagem.width, imagem.height);
+  imagem.close();
+  return r.largura / r.altura;
+}
+
+/** `proporcao`: no carrossel, a da primeira foto (o Instagram força todas a ela). */
+export async function prepararMidia(arquivo: File, formato: Formato, proporcao: number | null = null): Promise<Blob> {
   if (arquivo.type.startsWith("video/")) return arquivo;
   const imagem = await createImageBitmap(arquivo);
-  const r = formato === "feed" || formato === "carrossel" ? recorteFeed(imagem.width, imagem.height) : { x: 0, y: 0, largura: imagem.width, altura: imagem.height };
+  const r =
+    formato === "carrossel" && proporcao
+      ? recorteProporcao(imagem.width, imagem.height, proporcao)
+      : formato === "feed" || formato === "carrossel"
+        ? recorteFeed(imagem.width, imagem.height)
+        : { x: 0, y: 0, largura: imagem.width, altura: imagem.height };
   const escala = escalaMaxima(r.largura, r.altura);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(r.largura * escala);

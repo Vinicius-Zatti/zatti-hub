@@ -62,11 +62,12 @@ export async function lerFila(): Promise<{ ok: true; itens: ItemFila[]; ignorado
 }
 
 /** Os números vêm do mesmo GET que o painel do Instagram V1 já lê. */
-export async function lerAnalytics(): Promise<{ ok: true; dados: LeituraAnalytics } | Falha> {
+/** `lidoEm`: instante da leitura, para a tela recortar "últimos 30 dias" (mesmo desenho do painel do Instagram). */
+export async function lerAnalytics(): Promise<{ ok: true; dados: LeituraAnalytics; lidoEm: number } | Falha> {
   const r = await pedir("/zatti-hub/instagram");
   if (!r.ok) return r;
   const dados = lerRespostaAnalytics(r.json);
-  return dados ? { ok: true, dados } : { ok: false, mensagem: FORA };
+  return dados ? { ok: true, dados, lidoEm: Date.now() } : { ok: false, mensagem: FORA };
 }
 
 export async function agendar(corpo: Record<string, unknown>): Promise<{ ok: true; id: string; horario: string } | Falha> {

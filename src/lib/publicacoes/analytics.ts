@@ -71,3 +71,8 @@ export function serieComparada(
   const anterior = porDia.length >= 2 * n ? porDia.slice(-2 * n, -n) : [];
   return atual.map((d, i) => ({ dia: d.dia, atual: d.alcance, anterior: anterior[i]?.alcance ?? null }));
 }
+
+/** Só os posts dos últimos `dias` (o que os títulos da tela prometem). Post sem data fica de fora. */
+export function postsRecentes(posts: PostAnalytics[], agoraMs: number, dias = 30): PostAnalytics[] {
+  return posts.filter((p) => p.quando != null && p.quando >= agoraMs - dias * 24 * 3600 * 1000);
+}

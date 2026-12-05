@@ -172,3 +172,16 @@ export function lerRespostaAnalytics(json: unknown): LeituraAnalytics | null {
     posts: lista(m.posts).slice(0, 200).map(lerPost).filter((p): p is PostAnalytics => p != null),
   };
 }
+
+/** Próxima hora cheia em Brasília, no formato do input ("2026-12-05T14:00"): padrão do "Agendar". */
+export function proximaHoraCheia(agoraMs: number): string {
+  const sp = new Date(agoraMs - 3 * 3600 * 1000);
+  sp.setUTCMinutes(0, 0, 0);
+  sp.setUTCHours(sp.getUTCHours() + 1);
+  return sp.toISOString().slice(0, 16);
+}
+
+/** Conferido antes de subir a mídia, para nada subir à toa (o Vini também recusa). */
+export function horarioJaPassou(local: string, agoraMs: number): boolean {
+  return Date.parse(horarioSaoPaulo(local)) < agoraMs - 60 * 1000;
+}
