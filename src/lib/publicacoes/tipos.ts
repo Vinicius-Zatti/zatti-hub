@@ -42,6 +42,8 @@ export type ItemFila = {
   /** Story que acompanha o post de id `junto`. */
   junto: string | null;
   origem: "hub" | "base";
+  /** Conta do Instagram do item (05/12/2026, Social com dois perfis). Sem ela, ig-vinicius. */
+  conta?: string;
   /** URL pública da primeira mídia no Vini (/conteudo/midia), enquanto o arquivo existe; depois, null. */
   previa: string | null;
   previaVideo: boolean;

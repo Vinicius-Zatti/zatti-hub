@@ -12,7 +12,7 @@ import { Aviso, Cartao, Segmentado, classeBotao } from "@/components/social/ui";
 import { ACEITOS, limitesFormato, problemaMidias } from "@/lib/publicacoes/midia";
 import { FORMATOS, LIMITE_COLABORADORES, LIMITE_HASHTAGS, LIMITE_LEGENDA, ROTULO_FORMATO, type Formato } from "@/lib/publicacoes/tipos";
 import { contarHashtags, horarioJaPassou, proximaHoraCheia } from "@/lib/publicacoes/validacao";
-import { CONTA_COM_DADOS, ROTULO_REDE, type ConfigSocial } from "@/lib/social/tipos";
+import { ROTULO_REDE, podePublicar, type ConfigSocial } from "@/lib/social/tipos";
 
 type Arquivo = { chave: string; file: File; url: string };
 const ICONE_FORMATO: Record<Formato, NomeIcone> = { feed: "quadrado", carrossel: "carrossel", reels: "reels", stories: "stories" };
@@ -24,8 +24,9 @@ const CAMPO = "w-full rounded-xl border border-[var(--s-borda)] bg-[var(--s-cart
 export function NovaPublicacaoSocial({ config, diaInicial }: { config: ConfigSocial; diaInicial: string | null }) {
   const router = useRouter();
   const [cfg, setCfg] = useState(config);
-  const conectadas = cfg.contas.filter((c) => c.conectada && c.id === CONTA_COM_DADOS);
-  const [contas, setContas] = useState<string[]>(conectadas.map((c) => c.id));
+  const conectadas = cfg.contas.filter(podePublicar);
+  // Começa só com a primeira conta marcada: publicar em duas é escolha de quem clica.
+  const [contas, setContas] = useState<string[]>(conectadas.slice(0, 1).map((c) => c.id));
   const [formato, setFormato] = useState<Formato>("feed");
   const [arquivos, setArquivos] = useState<Arquivo[]>([]);
   const [legenda, setLegenda] = useState("");
@@ -50,7 +51,7 @@ export function NovaPublicacaoSocial({ config, diaInicial }: { config: ConfigSoc
     const faltam = tags.filter((t) => !legenda.toLowerCase().includes(t.toLowerCase()));
     return faltam.length ? `${legenda.trimEnd()}${legenda.trim() ? "\n\n" : ""}${faltam.join(" ")}` : legenda;
   }, [legenda, tags]);
-  const conta = conectadas[0]?.nome ?? "@viniciusczanetti";
+  const conta = cfg.contas.find((c) => c.id === contas[0])?.nome ?? conectadas[0]?.nome ?? "@viniciusczanetti";
   const problema =
     (contas.length === 0 ? "Escolha onde publicar." : null) ??
     (arquivos.length === 0 ? "O Instagram exige uma foto ou vídeo." : null) ??
@@ -106,17 +107,27 @@ export function NovaPublicacaoSocial({ config, diaInicial }: { config: ConfigSoc
         nomes.push(await enviarMidia(bilhete.url, corpo, tipo, (p) => setProgresso(`Enviando ${n + 1}/${arquivos.length}: ${p}%`)));
       }
       setProgresso(quando === "agora" ? "Mandando publicar..." : "Agendando...");
-      const r = await agendarAction({
-        formato,
-        midias: nomes,
-        legenda: stories ? "" : textoFinal,
-        titulo: "",
-        colaboradores: stories ? [] : colabs,
-        tambemStory: !stories && tambemStory,
-        quando: quando === "agora" ? "agora" : dataHora,
-      });
-      if (!r.ok) throw new Error(r.mensagem);
-      setFeito(r.aviso ?? (quando === "agora" ? "Na fila. O Vini publica no próximo minuto e avisa no grupo de Conteúdo." : "Agendado. O Vini publica no horário e avisa no grupo de Conteúdo."));
+      // Uma peça na fila por conta marcada; a mídia é a mesma. Se uma conta recusar, as anteriores já estão na fila.
+      const feitas: string[] = [];
+      let aviso: string | null = null;
+      for (const id of contas) {
+        const nome = cfg.contas.find((c) => c.id === id)?.nome ?? id;
+        const r = await agendarAction({
+          formato,
+          midias: nomes,
+          legenda: stories ? "" : textoFinal,
+          titulo: "",
+          colaboradores: stories ? [] : colabs,
+          tambemStory: !stories && tambemStory,
+          quando: quando === "agora" ? "agora" : dataHora,
+          conta: id,
+        });
+        if (!r.ok) throw new Error(feitas.length ? `${nome}: ${r.mensagem} (${feitas.join(", ")} já está na fila)` : r.mensagem);
+        feitas.push(nome);
+        aviso = aviso ?? r.aviso;
+      }
+      const onde = feitas.join(" e ");
+      setFeito(aviso ?? (quando === "agora" ? `Na fila (${onde}). O Vini publica no próximo minuto e avisa no grupo de Conteúdo.` : `Agendado (${onde}). O Vini publica no horário e avisa no grupo de Conteúdo.`));
       setArquivos([]);
       setLegenda("");
       setTags([]);
@@ -138,7 +149,7 @@ export function NovaPublicacaoSocial({ config, diaInicial }: { config: ConfigSoc
             <span className="text-xs text-[var(--s-suave)]">Onde publicar</span>
             <div className="flex flex-wrap gap-2">
               {cfg.contas.map((c) => {
-                const pode = c.conectada && c.id === CONTA_COM_DADOS;
+                const pode = podePublicar(c);
                 const marcado = contas.includes(c.id);
                 return (
                   <button
