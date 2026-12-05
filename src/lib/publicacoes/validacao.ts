@@ -67,6 +67,19 @@ export const legendaSchema = z
 
 export const cancelarSchema = z.object({ id: z.string().regex(/^[0-9a-f]{8}$/) }).strict();
 
+/** Reagendar pela Fila (05/12/2026): mesmo formato do input de data e hora de Brasília. */
+export const reagendarSchema = z
+  .object({
+    id: z.string().regex(/^[0-9a-f]{8}$/),
+    quando: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, { message: "Data e hora inválidas" }),
+  })
+  .strict();
+
+/** Instante -> valor do input de data e hora em Brasília ("2026-12-06T18:30"). */
+export function paraInputSaoPaulo(ms: number): string {
+  return new Date(ms - 3 * 3600 * 1000).toISOString().slice(0, 16);
+}
+
 /** "2026-12-06T12:00" em São Paulo (UTC-3, sem horário de verão) -> ISO em UTC. */
 export function horarioSaoPaulo(local: string): string {
   return new Date(`${local}:00-03:00`).toISOString();
@@ -109,6 +122,9 @@ function lerItem(b: unknown): ItemFila | null {
     midias: num(b.midias) ?? 1,
     junto: /^[0-9a-f]{8}$/.test(str(b.junto, 20)) ? str(b.junto, 20) : null,
     origem: b.origem === "hub" ? "hub" : "base",
+    // O Vini manda só o nome do arquivo; quem monta a URL é lerFila (vini.ts), com o VINI_URL.
+    previa: NOME_MIDIA.test(str(b.previa, 60)) ? str(b.previa, 60) : null,
+    previaVideo: /\.(mp4|mov)$/.test(str(b.previa, 60)),
   };
 }
 

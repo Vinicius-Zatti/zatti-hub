@@ -58,7 +58,10 @@ export async function lerFila(): Promise<{ ok: true; itens: ItemFila[]; ignorado
     console.error("[publicacoes] fila fora do contrato");
     return { ok: false, mensagem: FORA };
   }
-  return { ok: true, ...lido };
+  // Prévia: a mesma URL pública que a Meta lê; host = VINI_URL, liberado no img-src/media-src da CSP.
+  const base = configuracao()?.base;
+  const itens = lido.itens.map((i) => ({ ...i, previa: i.previa && base ? `${base}/conteudo/midia/${i.previa}` : null }));
+  return { ok: true, itens, ignorados: lido.ignorados };
 }
 
 /** Os números vêm do mesmo GET que o painel do Instagram V1 já lê. */
@@ -81,6 +84,12 @@ export async function agendar(corpo: Record<string, unknown>): Promise<{ ok: tru
 export async function cancelar(id: string): Promise<{ ok: true } | Falha> {
   const r = await pedir("/zatti-hub/publicacoes/cancelar", { id });
   return r.ok ? { ok: true } : r;
+}
+
+export async function reagendar(id: string, horario: string): Promise<{ ok: true; horario: string } | Falha> {
+  const r = await pedir("/zatti-hub/publicacoes/reagendar", { id, horario });
+  if (!r.ok) return r;
+  return { ok: true, horario: typeof r.json.horario === "string" ? r.json.horario : horario };
 }
 
 /** A IA leva alguns segundos: tempo limite maior que o das outras chamadas. */

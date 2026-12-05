@@ -13,6 +13,8 @@ import {
   lerColaboradores,
   lerRespostaAnalytics,
   lerRespostaFila,
+  paraInputSaoPaulo,
+  reagendarSchema,
 } from "@/lib/publicacoes/validacao";
 import { assinarBilhete, urlUpload } from "@/lib/publicacoes/vini";
 
@@ -154,5 +156,30 @@ describe("ajustes da revisão (05/12)", () => {
     const agora = Date.parse("2026-12-05T12:00:00Z");
     const p = (id: string, dias: number | null) => ({ id, link: null, quando: dias == null ? null : agora - dias * 86400000, formato: "Reels", legenda: "", views: null, alcance: null, curtidas: 1, comentarios: 0, compartilhamentos: null, salvamentos: null });
     expect(postsRecentes([p("a", 2), p("b", 40), p("c", null)], agora).map((x) => x.id)).toEqual(["a"]);
+  });
+});
+
+describe("fila única do publicador (05/12)", () => {
+  it("prévia: só nome de arquivo do Vini; vídeo reconhecido; nome estranho vira null", () => {
+    const VID = `${"b".repeat(32)}.mp4`;
+    const r = lerRespostaFila({
+      ok: true,
+      itens: [
+        { id: "0000000a", formato: "reels", horario: "2026-12-06T15:00:00Z", status: "agendado", previa: VID },
+        { id: "0000000b", formato: "feed", horario: "2026-12-06T15:00:00Z", status: "agendado", previa: "https://outro.site/x.jpg" },
+        { id: "0000000c", formato: "teste", horario: "2026-12-06T15:00:00Z", status: "erro", previa: null },
+      ],
+    });
+    expect(r?.itens.map((i) => [i.previa, i.previaVideo])).toEqual([
+      [VID, true],
+      [null, false],
+      [null, false],
+    ]);
+  });
+  it("reagendar: id do publicador e horário do input; volta para o input em Brasília", () => {
+    expect(reagendarSchema.safeParse({ id: "0000000a", quando: "2026-12-07T18:30" }).success).toBe(true);
+    expect(reagendarSchema.safeParse({ id: "0000000a", quando: "amanhã" }).success).toBe(false);
+    expect(reagendarSchema.safeParse({ id: "x", quando: "2026-12-07T18:30" }).success).toBe(false);
+    expect(paraInputSaoPaulo(Date.parse(horarioSaoPaulo("2026-12-07T18:30")))).toBe("2026-12-07T18:30");
   });
 });

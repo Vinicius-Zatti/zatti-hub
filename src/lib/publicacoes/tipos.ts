@@ -42,6 +42,9 @@ export type ItemFila = {
   /** Story que acompanha o post de id `junto`. */
   junto: string | null;
   origem: "hub" | "base";
+  /** URL pública da primeira mídia no Vini (/conteudo/midia), enquanto o arquivo existe; depois, null. */
+  previa: string | null;
+  previaVideo: boolean;
 };
 
 /** Totais de um período (ou do período anterior). `null` = a Meta não devolveu: "sem dado", nunca 0. */

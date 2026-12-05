@@ -19,11 +19,12 @@ const contentSecurityPolicy = [
   "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   // Fotos privadas (ficha técnica e Checklist Garante) chegam por URL assinada do Storage.
-  `img-src 'self' blob: data: https://${hostSupabase}${extraLocal}`,
+  // Prévia da Fila de Publicações: a mídia guardada no Vini (/conteudo/midia), só esse host.
+  `img-src 'self' blob: data: https://${hostSupabase}${extraLocal}${extraVini}`,
   "font-src 'self'",
   `connect-src 'self' https://${hostSupabase} wss://${hostSupabase} https://challenges.cloudflare.com${extraLocal}${extraVini}`,
   // Prévia do vídeo escolhido na tela Publicações (arquivo local, blob:).
-  "media-src 'self' blob:",
+  `media-src 'self' blob:${extraVini}`,
   "frame-src https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
