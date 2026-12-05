@@ -65,6 +65,8 @@ export type PostAnalytics = {
   quando: number | null;
   formato: string;
   legenda: string;
+  /** Miniatura da CDN da Meta (Social, 05/12). */
+  capa: string | null;
   views: number | null;
   alcance: number | null;
   curtidas: number | null;
@@ -78,6 +80,6 @@ export type LeituraAnalytics = {
   seguidores: number | null;
   periodos: Record<"7" | "30" | "90", { atual: TotaisPeriodo; anterior: TotaisPeriodo | null } | null>;
   alcance90Somado: boolean;
-  porDia: { dia: string; alcance: number | null; interacoes: number | null }[];
+  porDia: { dia: string; alcance: number | null; interacoes: number | null; views: number | null; seguidoresNovos: number | null }[];
   posts: PostAnalytics[];
 };

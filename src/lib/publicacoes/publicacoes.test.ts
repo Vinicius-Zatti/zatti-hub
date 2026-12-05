@@ -117,7 +117,7 @@ describe("leitura tolerante do Vini", () => {
 
 describe("contas do painel", () => {
   const post = (id: string, formato: string, curtidas: number | null, comentarios: number | null): PostAnalytics => ({
-    id, link: null, quando: null, formato, legenda: "", views: null, alcance: null, curtidas, comentarios, compartilhamentos: null, salvamentos: null,
+    id, link: null, quando: null, formato, legenda: "", capa: null, views: null, alcance: null, curtidas, comentarios, compartilhamentos: null, salvamentos: null,
   });
   it("interações por post, top e formatos ignoram post sem número", () => {
     const posts = [post("a", "Reels", 10, 2), post("b", "Foto", 3, null), post("c", "Reels", null, null), post("d", "Reels", 4, 0)];
@@ -129,13 +129,14 @@ describe("contas do painel", () => {
     ]);
   });
   it("série atual x anterior; 90 dias sem anterior", () => {
-    const porDia = Array.from({ length: 14 }, (_, i) => ({ dia: `2026-11-${String(i + 1).padStart(2, "0")}`, alcance: i, interacoes: null }));
+    const porDia = Array.from({ length: 14 }, (_, i) => ({ dia: `2026-11-${String(i + 1).padStart(2, "0")}`, alcance: i, interacoes: null, views: null, seguidoresNovos: null }));
     const s = serieComparada(porDia, "7");
     expect(s[0]).toEqual({ dia: "2026-11-08", atual: 7, anterior: 0 });
     expect(serieComparada(porDia, "90").every((d) => d.anterior === null)).toBe(true);
   });
-  it("aba Publicações acende no menu do Escritório", () => {
-    expect(abaAtiva("/escritorio/publicacoes")).toBe("/escritorio/publicacoes");
+  it("aba Social acende no menu do Escritório (Publicações virou o Social)", () => {
+    expect(abaAtiva("/social/dashboard")).toBe("/social/dashboard");
+    expect(abaAtiva("/social/publicacoes")).toBe("/social/dashboard");
   });
 });
 
@@ -154,7 +155,7 @@ describe("ajustes da revisão (05/12)", () => {
   });
   it("top posts e formatos só dos últimos 30 dias", () => {
     const agora = Date.parse("2026-12-05T12:00:00Z");
-    const p = (id: string, dias: number | null) => ({ id, link: null, quando: dias == null ? null : agora - dias * 86400000, formato: "Reels", legenda: "", views: null, alcance: null, curtidas: 1, comentarios: 0, compartilhamentos: null, salvamentos: null });
+    const p = (id: string, dias: number | null) => ({ id, link: null, quando: dias == null ? null : agora - dias * 86400000, formato: "Reels", legenda: "", capa: null, views: null, alcance: null, curtidas: 1, comentarios: 0, compartilhamentos: null, salvamentos: null });
     expect(postsRecentes([p("a", 2), p("b", 40), p("c", null)], agora).map((x) => x.id)).toEqual(["a"]);
   });
 });

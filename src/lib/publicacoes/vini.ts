@@ -26,7 +26,7 @@ export function urlUpload(agora = Date.now()): { ok: true; url: string } | Falha
   return { ok: true, url: `${cfg.base}/publicacoes/midia?bilhete=${encodeURIComponent(bilhete)}` };
 }
 
-async function pedir(caminho: string, corpo?: unknown, tempoMs?: number): Promise<{ ok: true; json: Record<string, unknown> } | Falha> {
+export async function pedir(caminho: string, corpo?: unknown, tempoMs?: number): Promise<{ ok: true; json: Record<string, unknown> } | Falha> {
   let resposta: Response;
   try {
     resposta = await chamar(caminho, corpo, tempoMs);

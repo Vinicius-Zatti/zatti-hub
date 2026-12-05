@@ -20,7 +20,8 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   // Fotos privadas (ficha técnica e Checklist Garante) chegam por URL assinada do Storage.
   // Prévia da Fila de Publicações: a mídia guardada no Vini (/conteudo/midia), só esse host.
-  `img-src 'self' blob: data: https://${hostSupabase}${extraLocal}${extraVini}`,
+  // Capas dos posts no Social (miniaturas da CDN da Meta, 05/12/2026).
+  `img-src 'self' blob: data: https://${hostSupabase}${extraLocal}${extraVini} https://*.cdninstagram.com https://*.fbcdn.net`,
   "font-src 'self'",
   `connect-src 'self' https://${hostSupabase} wss://${hostSupabase} https://challenges.cloudflare.com${extraLocal}${extraVini}`,
   // Prévia do vídeo escolhido na tela Publicações (arquivo local, blob:).

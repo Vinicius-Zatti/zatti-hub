@@ -158,6 +158,7 @@ function lerPost(b: unknown): PostAnalytics | null {
     quando: paraMs(b.quando),
     formato: str(b.formato, 30) || "Post",
     legenda: str(b.legenda, 300),
+    capa: linkHttps(b.capa),
     views: num(b.views),
     alcance: num(b.alcance),
     curtidas: num(b.curtidas),
@@ -177,7 +178,7 @@ export function lerRespostaAnalytics(json: unknown): LeituraAnalytics | null {
     .slice(0, 120)
     .filter(ehObj)
     .filter((d) => typeof d.dia === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.dia))
-    .map((d) => ({ dia: d.dia as string, alcance: num(d.alcance), interacoes: num(d.interacoes) }))
+    .map((d) => ({ dia: d.dia as string, alcance: num(d.alcance), interacoes: num(d.interacoes), views: num(d.views), seguidoresNovos: num(d.seguidoresNovos) }))
     .sort((a, b) => a.dia.localeCompare(b.dia));
   return {
     atualizadoEm: paraMs(m.atualizadoEm),
