@@ -8,6 +8,9 @@ const extraLocal = supabaseLocal ? ` ${supabaseLocal}` : "";
 // cai no curinga antigo para não quebrar a tela.
 const refSupabase = /^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/.exec(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "")?.[1];
 const hostSupabase = refSupabase ? `${refSupabase}.supabase.co` : "*.supabase.co";
+// Publicações (05/12/2026): o navegador sobe a mídia direto ao Vini (bilhete de uso único), só para esse host.
+const hostVini = /^https:\/\/([a-z0-9.-]+)\/?$/i.exec(process.env.VINI_URL?.trim() ?? "")?.[1];
+const extraVini = hostVini ? ` https://${hostVini}` : "";
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -18,7 +21,9 @@ const contentSecurityPolicy = [
   // Fotos privadas (ficha técnica e Checklist Garante) chegam por URL assinada do Storage.
   `img-src 'self' blob: data: https://${hostSupabase}${extraLocal}`,
   "font-src 'self'",
-  `connect-src 'self' https://${hostSupabase} wss://${hostSupabase} https://challenges.cloudflare.com${extraLocal}`,
+  `connect-src 'self' https://${hostSupabase} wss://${hostSupabase} https://challenges.cloudflare.com${extraLocal}${extraVini}`,
+  // Prévia do vídeo escolhido na tela Publicações (arquivo local, blob:).
+  "media-src 'self' blob:",
   "frame-src https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",

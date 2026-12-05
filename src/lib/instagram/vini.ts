@@ -20,9 +20,10 @@ const AVISO_SEM_RESPOSTA =
 export type LeituraVini = { ok: true; dados: LeituraInstagram; ignorados: number; lidoEm: number } | { ok: false; mensagem: string };
 export type EscritaVini = { ok: true } | { ok: false; mensagem: string };
 
-class ErroConfiguracao extends Error {}
+export class ErroConfiguracao extends Error {}
 
-function configuracao(): { base: string; token: string } | null {
+/** Também usado pela tela Publicações (`lib/publicacoes/vini.ts`), mesmo Vini e mesmo token. */
+export function configuracao(): { base: string; token: string } | null {
   const url = process.env.VINI_URL?.trim();
   const token = process.env.ZATTI_HUB_OPERACAO_TOKEN?.trim();
   if (!url || !token) {
@@ -36,11 +37,11 @@ function configuracao(): { base: string; token: string } | null {
   return { base: url.replace(/\/+$/, ""), token };
 }
 
-async function chamar(caminho: string, corpo?: unknown): Promise<Response> {
+export async function chamar(caminho: string, corpo?: unknown, tempoMs = TEMPO_LIMITE_MS): Promise<Response> {
   const cfg = configuracao();
   if (!cfg) throw new ErroConfiguracao();
   const controle = new AbortController();
-  const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+  const relogio = setTimeout(() => controle.abort(), tempoMs);
   const post = corpo !== undefined;
   try {
     return await fetch(`${cfg.base}${caminho}`, {
