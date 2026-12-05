@@ -1,0 +1,63 @@
+/** Social do Hub (05/12/2026, PED-035): clone do LK Social com a marca Zatti, troca de perfil e as redes
+ * Instagram, Facebook, YouTube e TikTok. Configuração guardada no Vini (src/zatti/social-config.js). */
+
+export const REDES = ["instagram", "facebook", "youtube", "tiktok"] as const;
+export type Rede = (typeof REDES)[number];
+export const ROTULO_REDE: Record<Rede, string> = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", tiktok: "TikTok" };
+export const COR_REDE: Record<Rede, string> = { instagram: "var(--s-insta)", facebook: "var(--s-face)", youtube: "var(--s-yt)", tiktok: "var(--s-tiktok)" };
+
+export type Perfil = { id: string; nome: string; descricao: string; cor: string; tipo: "pessoal" | "marca" };
+export type Conta = { id: string; rede: Rede; perfil: string | null; nome: string; conectada: boolean };
+export type ConfigIA = {
+  tom: string;
+  regras: string;
+  emoji: "nenhum" | "poucos" | "alguns" | "muitos";
+  tamanho: "curta" | "media" | "longa";
+  chamada: string;
+  nHashtags: number;
+  hashtagsFixas: string;
+  opcoes: number;
+  modelo: "economico" | "caprichado";
+  limiteDia: number;
+  usarGuia: boolean;
+};
+export type ConfigSocial = {
+  perfis: Perfil[];
+  contas: Conta[];
+  hashtags: string[];
+  ia: ConfigIA;
+  guia: { texto: string; feitoEm: string | null; posts: number } | null;
+  uso: { hoje: number; mes: number; custoMes: number };
+};
+
+export type Periodo = "7" | "30" | "90";
+/** Filtros do topo (na URL): perfil ("todos" = todas as contas), rede ("todas") e período. */
+export type Filtros = { perfil: string; rede: Rede | "todas"; dias: Periodo };
+
+export function lerFiltros(sp: Record<string, string | string[] | undefined>): Filtros {
+  const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+  const rede = um(sp.rede);
+  const dias = um(sp.dias);
+  return {
+    perfil: /^[a-z0-9-]{1,40}$/.test(um(sp.perfil)) ? um(sp.perfil) : "todos",
+    rede: (REDES as readonly string[]).includes(rede) ? (rede as Rede) : "todas",
+    dias: dias === "7" || dias === "90" ? dias : "30",
+  };
+}
+
+/** Contas que entram no filtro (perfil + rede). */
+export function contasDoFiltro(config: ConfigSocial, f: Filtros): Conta[] {
+  return config.contas.filter((c) => (f.perfil === "todos" || c.perfil === f.perfil) && (f.rede === "todas" || c.rede === f.rede));
+}
+
+/** O único painel com números hoje é o Instagram do @viniciusczanetti (token do Vini). */
+export const CONTA_COM_DADOS = "ig-vinicius";
+export function filtroTemDados(config: ConfigSocial, f: Filtros): boolean {
+  return contasDoFiltro(config, f).some((c) => c.id === CONTA_COM_DADOS && c.conectada);
+}
+
+/** Perfis de reserva, só para a moldura quando o Vini não responde. */
+export const PADRAO_PERFIS: Perfil[] = [
+  { id: "vinicius", nome: "Vinícius Zanetti", descricao: "Perfil pessoal", cor: "#c9882a", tipo: "pessoal" },
+  { id: "zatti", nome: "Zatti Consultoria", descricao: "Marca", cor: "#315a73", tipo: "marca" },
+];

@@ -8,7 +8,7 @@ import { pareceCredencial } from "@/lib/clientes/jornada";
 import { ErroPublico, mensagemErroPublica } from "@/lib/erros";
 import { dataHoraBr, dataIsoBrasil } from "@/lib/operacao/quadro";
 import { ROTULO_FORMATO } from "@/lib/publicacoes/tipos";
-import { agendarSchema, cancelarSchema, horarioSaoPaulo, legendaSchema } from "@/lib/publicacoes/validacao";
+import { agendarSchema, cancelarSchema, horarioSaoPaulo, legendaSchema, reagendarSchema } from "@/lib/publicacoes/validacao";
 import * as vini from "@/lib/publicacoes/vini";
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
 
@@ -89,6 +89,23 @@ export async function cancelarAction(input: unknown): Promise<Resultado> {
     return { ok: true };
   } catch (err) {
     return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível cancelar.") };
+  }
+}
+
+/** Reagendar pela Fila: qualquer item ainda agendado do publicador (do Hub ou do Afonso). O Story que acompanha
+ * o post muda junto, lá no Vini. A peça do Calendário não é mexida aqui (pode não existir, no item do Afonso). */
+export async function reagendarAction(input: unknown): Promise<Resultado<{ horario: string }>> {
+  const acesso = await requireEscritorio();
+  try {
+    await exigirLimiteRequisicao("conteudo_salvar");
+    const { id, quando } = validar(reagendarSchema, input);
+    const r = await vini.reagendar(id, horarioSaoPaulo(quando));
+    if (!r.ok) return r;
+    await registrarAuditoria({ acesso, acao: "publicacao_reagendar", entidade: "publicacao", entidadeId: id, dadosNovos: { horario: r.horario } });
+    revalidatePath("/escritorio/publicacoes");
+    return { ok: true, horario: r.horario };
+  } catch (err) {
+    return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível reagendar.") };
   }
 }
 

@@ -15,7 +15,7 @@ export const CABECALHO_CAMINHO = "x-zh-caminho";
 
 /** Telas da área interna. As rotas antigas (/agenda, /meu-tempo, /escritorio)
  * ficam onde estavam porque o Calendar e os scripts do Vini apontam pra elas. */
-export const PREFIXOS_AREA_INTERNA = ["/inicio", "/escritorio", "/agenda", "/meu-tempo", "/acessos"] as const;
+export const PREFIXOS_AREA_INTERNA = ["/inicio", "/escritorio", "/agenda", "/meu-tempo", "/acessos", "/social"] as const;
 
 /** Telas de restaurante: com a Zatti HUB escolhida, voltam para o Início. */
 export const PREFIXOS_RESTAURANTE = [

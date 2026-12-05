@@ -190,3 +190,40 @@ body {
     transform: none;
   }
 }
+
+/* Social (05/12/2026, PED-035): clone do LK Social com a identidade Zatti. Escuro = azul institucional (nunca preto),
+   destaque âmbar; claro = marfim. Variáveis só dentro de .social-app. */
+.social-app {
+  --s-fundo: #0d1f2d;
+  --s-lateral: #0a1824;
+  --s-cartao: #13293a;
+  --s-cartao-2: #183247;
+  --s-borda: #23435a;
+  --s-texto: #f5f0e8;
+  --s-suave: #9fb2c0;
+  --s-destaque: #c9882a;
+  --s-destaque-texto: #0d1f2d;
+  --s-destaque-fundo: rgba(201, 136, 42, 0.14);
+  --s-verde: #3ecf8e;
+  --s-vermelho: #f2777a;
+  --s-roxo: #9b8cff;
+  --s-insta: #e4407a;
+  --s-face: #4f8cf7;
+  --s-yt: #ff4d4d;
+  --s-tiktok: #25f4ee;
+  background: var(--s-fundo);
+  color: var(--s-texto);
+}
+.social-app[data-tema="claro"] {
+  --s-fundo: #f5f0e8;
+  --s-lateral: #ece4d6;
+  --s-cartao: #ffffff;
+  --s-cartao-2: #faf6ef;
+  --s-borda: #e2d8c6;
+  --s-texto: #0d1f2d;
+  --s-suave: #5d6f7c;
+  --s-destaque-fundo: rgba(201, 136, 42, 0.16);
+  --s-tiktok: #0d1f2d;
+}
+.social-app[data-densidade="compacto"] .s-lista > * { padding-top: 0.35rem; padding-bottom: 0.35rem; }
+.social-app[data-animacoes="nao"] * { transition: none !important; animation: none !important; }
