@@ -34,13 +34,14 @@ describe("Social: dashboard", () => {
     atualizadoEm: AGORA, seguidores: 5000, alcance90Somado: true,
     periodos: { 7: { atual: { alcance: 1000, views: null, interacoes: 50, curtidas: null, comentarios: null, compartilhamentos: null, salvamentos: null, seguidoresNovos: 9 }, anterior: null }, 30: null, 90: null },
     porDia: Array.from({ length: 10 }, (_, i) => ({ dia: `2026-11-${String(25 + i).padStart(2, "0")}`.replace("2026-11-31", "2026-12-01").replace("2026-11-32", "2026-12-02").replace("2026-11-33", "2026-12-03").replace("2026-11-34", "2026-12-04"), alcance: i, interacoes: i, views: null, seguidoresNovos: null })),
-    posts: [post("a", 1), post("b", 3, "Foto"), post("c", 10)],
+    posts: [post("a", 1), post("b", 3, "Foto"), post("c", 10), post("d", 15)],
   };
   it("cartões com taxa de interação e publicações do período contra o anterior", () => {
     const k = kpisDashboard(leitura, "7", AGORA);
     expect(k.map((x) => x.atual)).toEqual([1000, 50, 9, 2]);
     expect(k[1].rodape).toBe("taxa de 5%");
     expect(k[3].anterior).toBe(1);
+    expect(kpisDashboard({ ...leitura, posts: [post("a", 1)] }, "7", AGORA)[3].anterior).toBeNull();
     expect(k[0].serie).toHaveLength(7);
   });
   it("formatos somam os Stories publicados pelo painel", () => {

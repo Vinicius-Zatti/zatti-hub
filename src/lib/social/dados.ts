@@ -33,8 +33,14 @@ export function kpisDashboard(l: LeituraAnalytics, p: Periodo, agoraMs: number):
       rodape: l.seguidores == null ? "total sem dado" : `${l.seguidores.toLocaleString("pt-BR")} no total`,
       serie: dias.map((d) => d.seguidoresNovos),
     },
-    { rotulo: "Publicações realizadas", atual: atuais.length, anterior: posts(2 * n, n).length, rodape: "feed e reels, sem stories", serie: porDiaPosts },
+    // Só compara se os posts lidos cobrem o período anterior inteiro; senão a variação seria inventada.
+    { rotulo: "Publicações realizadas", atual: atuais.length, anterior: cobreAnterior(l.posts, agoraMs, n) ? posts(2 * n, n).length : null, rodape: "feed e reels, sem stories", serie: porDiaPosts },
   ];
+}
+
+function cobreAnterior(lista: LeituraAnalytics["posts"], agoraMs: number, n: number): boolean {
+  const datas = lista.map((x) => x.quando).filter((q): q is number => q != null);
+  return datas.length > 0 && Math.min(...datas) <= agoraMs - 2 * n * DIA;
 }
 
 /** Hoje (AAAA-MM-DD) em São Paulo, lido na hora do pedido. */
