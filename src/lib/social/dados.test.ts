@@ -3,6 +3,7 @@ import type { ItemFila, LeituraAnalytics, PostAnalytics } from "@/lib/publicacoe
 import { formatosDoPeriodo, gradeMes, itensCalendario, kpisDashboard, somarLeituras } from "@/lib/social/dados";
 import { contasDoFiltro, filtroTemDados, lerFiltros, nomesDasContas, podePublicar, type ConfigSocial } from "@/lib/social/tipos";
 import { agendarSchema, lerRespostaFila } from "@/lib/publicacoes/validacao";
+import { montarDashboard } from "@/lib/social/montar";
 
 const AGORA = Date.parse("2026-12-05T15:00:00Z");
 const post = (id: string, diasAtras: number, formato = "Reels", link: string | null = null): PostAnalytics => ({
@@ -121,4 +122,13 @@ describe("Social: soma das contas (05/12)", () => {
     expect(somarLeituras([{ conta: "a", l: leitura(null, 1, []) }, { conta: "b", l: leitura(3, 1, []) }])!.periodos["7"]?.atual.alcance).toBeNull();
   });
   it("sem conta: nada", () => expect(somarLeituras([])).toBeNull());
+  it("Instagram × Facebook: cada rede com as próprias contas; posts da Página sem leitura = sem dado (06/12)", () => {
+    const ig = leitura(10, 100, [post("v", 1)]);
+    const fb = leitura(4, 10, []);
+    const cfg = { ...config, contas: [...config.contas, { id: "fb-zatti", rede: "facebook" as const, perfil: "zatti", nome: "Zatti (Facebook)", conectada: true }] };
+    const l = somarLeituras([{ conta: "ig-vinicius", l: ig }, { conta: "fb-zatti", l: fb }]);
+    const d = montarDashboard(cfg, { perfil: "todos", rede: "todas", dias: "7" }, l, [], AGORA, null, { "ig-vinicius": ig, "fb-zatti": fb });
+    expect([d.redes.instagram.alcance, d.redes.facebook.alcance, d.redes.facebook.publicacoes]).toEqual([10, 4, null]);
+    expect(d.kpis[0].atual).toBe(14);
+  });
 });
