@@ -110,7 +110,10 @@ export function NovaPublicacaoSocial({ config, diaInicial }: { config: ConfigSoc
       // Uma peça na fila por conta marcada; a mídia é a mesma. Se uma conta recusar, as anteriores já estão na fila.
       const feitas: string[] = [];
       let aviso: string | null = null;
-      for (const id of contas) {
+      // A Página do Facebook não recebe Stories pela API: no Stories ela fica de fora e o resto segue.
+      const destino = stories ? contas.filter((id) => cfg.contas.find((c) => c.id === id)?.rede !== "facebook") : contas;
+      if (!destino.length) throw new Error("A Página do Facebook não recebe Stories por aqui. Escolha Feed, Carrossel ou Reels.");
+      for (const id of destino) {
         const nome = cfg.contas.find((c) => c.id === id)?.nome ?? id;
         const r = await agendarAction({
           formato,

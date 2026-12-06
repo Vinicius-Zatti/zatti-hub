@@ -61,8 +61,9 @@ export function filtroTemDados(config: ConfigSocial, f: Filtros): boolean {
 }
 
 /** Contas em que o publicador do Vini já publica (cada uma com o próprio token, 05/12/2026). */
-export const CONTAS_PUBLICAVEIS = ["ig-vinicius", "ig-zatti"];
-export const podePublicar = (c: Conta) => c.conectada && c.rede === "instagram" && CONTAS_PUBLICAVEIS.includes(c.id);
+// fb-zatti (06/12/2026): Página Zatti do Facebook, publicada e lida pelo Vini como as contas do Instagram.
+export const CONTAS_PUBLICAVEIS = ["ig-vinicius", "ig-zatti", "fb-zatti"];
+export const podePublicar = (c: Conta) => c.conectada && (c.rede === "instagram" || c.rede === "facebook") && CONTAS_PUBLICAVEIS.includes(c.id);
 /** Nome de cada conta pelo id, para o Histórico e o Calendário mostrarem de onde é cada item. */
 export const nomesDasContas = (config: ConfigSocial): Record<string, string> => Object.fromEntries(config.contas.map((c) => [c.id, c.nome]));
 

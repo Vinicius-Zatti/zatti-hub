@@ -78,6 +78,8 @@ describe("Social: duas contas do Instagram (05/12)", () => {
     expect(podePublicar({ ...zatti, conectada: false })).toBe(false);
     expect(podePublicar({ ...zatti, id: "ig-outra" })).toBe(false);
     expect(podePublicar(config.contas[1])).toBe(false);
+    expect(podePublicar({ id: "fb-zatti", rede: "facebook", perfil: "zatti", nome: "Zatti (Facebook)", conectada: true })).toBe(true);
+    expect(podePublicar({ id: "fb-outra", rede: "facebook", perfil: "zatti", nome: "Outra", conectada: true })).toBe(false);
     expect(nomesDasContas({ ...config, contas: [...config.contas, zatti] })["ig-zatti"]).toBe("@vinicius.zatti");
   });
   it("a fila traz a conta de cada item; sem conta é o @viniciusczanetti", () => {
