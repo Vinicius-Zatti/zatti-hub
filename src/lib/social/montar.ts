@@ -23,7 +23,8 @@ export function montarDashboard(
   const dias = diasDoPeriodo(base, f.dias);
   // Instagram × Facebook (06/12/2026): cada rede soma só as próprias contas; sem porConta (leitura antiga), tudo é Instagram.
   const daRede = (rede: "instagram" | "facebook") => {
-    const ls = config.contas.filter((c) => c.rede === rede && porConta[c.id]).map((c) => ({ conta: c.id, l: porConta[c.id] }));
+    // porConta traz todas as contas (o "Desempenho por perfil" usa): aqui só as do filtro.
+    const ls = contasDoFiltro(config, f).filter((c) => c.rede === rede && porConta[c.id]).map((c) => ({ conta: c.id, l: porConta[c.id] }));
     return ls.length ? somarLeituras(ls) : null;
   };
   const semPorConta = !Object.keys(porConta).length;

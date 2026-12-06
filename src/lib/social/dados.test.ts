@@ -130,5 +130,7 @@ describe("Social: soma das contas (05/12)", () => {
     const d = montarDashboard(cfg, { perfil: "todos", rede: "todas", dias: "7" }, l, [], AGORA, null, { "ig-vinicius": ig, "fb-zatti": fb });
     expect([d.redes.instagram.alcance, d.redes.facebook.alcance, d.redes.facebook.publicacoes]).toEqual([10, 4, null]);
     expect(d.kpis[0].atual).toBe(14);
+    const soZatti = montarDashboard(cfg, { perfil: "zatti", rede: "todas", dias: "7" }, fb, [], AGORA, null, { "ig-vinicius": ig, "fb-zatti": fb });
+    expect([soZatti.redes.instagram.alcance, soZatti.redes.facebook.alcance]).toEqual([null, 4]);
   });
 });
