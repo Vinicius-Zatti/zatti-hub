@@ -5,7 +5,8 @@ import { z } from "zod";
  * leitura é tolerante (linha fora do contrato sai e é contada) e a entrada é
  * estrita. Nunca chega telefone nem id de grupo: o Vini não manda. */
 
-export type SituacaoCanal = "ativo" | "desligado" | "provisorio";
+/** Inativo (07/12/2026): a pessoa saiu do cliente; o canal fica no quadro, só registrando. */
+export type SituacaoCanal = "ativo" | "desligado" | "provisorio" | "inativo";
 export type CanalCliente = {
   id: string;
   cliente: string;
@@ -37,7 +38,7 @@ function lerCanal(v: unknown): CanalCliente | null {
   const nome = texto(v.nome);
   if (!id || !ID.test(id) || !cliente || !nome) return null;
   if (typeof v.ler !== "boolean" || typeof v.guardar !== "boolean") return null;
-  const situacao: SituacaoCanal = v.situacao === "desligado" || v.situacao === "provisorio" ? v.situacao : "ativo";
+  const situacao: SituacaoCanal = v.situacao === "desligado" || v.situacao === "provisorio" || v.situacao === "inativo" ? v.situacao : "ativo";
   const em = texto(v.ultimaMensagemEm, 40);
   return {
     id,

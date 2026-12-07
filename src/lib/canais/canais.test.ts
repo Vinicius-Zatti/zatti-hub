@@ -45,6 +45,11 @@ describe("leitura do quadro de canais", () => {
     expect(r?.canais[0].situacao).toBe("ativo");
   });
 
+  it("canal inativo (pessoa saiu do cliente) chega como inativo", () => {
+    const r = lerRespostaCanais({ canais: [canal({ situacao: "inativo" })] });
+    expect(r?.canais[0].situacao).toBe("inativo");
+  });
+
   it("resposta sem lista não é aceita", () => {
     expect(lerRespostaCanais({ itens: [] })).toBeNull();
     expect(lerRespostaCanais(null)).toBeNull();
