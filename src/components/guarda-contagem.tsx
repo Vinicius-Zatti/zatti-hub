@@ -50,8 +50,11 @@ export function GuardaContagemProvider({ children }: { children: React.ReactNode
       const alvo = (e.target as HTMLElement)?.closest?.("a");
       if (!alvo) return;
       if (cliqueAbreOutraAba(e, alvo)) return;
+      // Download (CSV de backup) não é sair da tela: o link de blob: com `download`
+      // reabria o aviso sem fim e o backup nunca baixava (X-Tudo, 07/12).
+      if (alvo.hasAttribute("download")) return;
       const href = alvo.getAttribute("href");
-      if (!href || href.startsWith("#") || href.startsWith("http")) return;
+      if (!href || href.startsWith("#") || href.startsWith("http") || href.startsWith("blob:") || href.startsWith("data:")) return;
       if (href === window.location.pathname) return;
       e.preventDefault();
       e.stopPropagation();
