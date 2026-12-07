@@ -151,4 +151,11 @@ $$;
 drop policy if exists unidades_agente_financeiro_select on public.unidades;
 create policy unidades_agente_financeiro_select on public.unidades
   for select to authenticated
-  using (public.agente_financeiro_na_unidade(id));
+  using (auth.uid() is not null and public.agente_financeiro_na_unidade(id));
+
+-- Os gatilhos de auditoria do Financeiro gravam com a sessão de quem escreve (auth.uid()). A policy antiga
+-- exige vínculo na unidade; esta deixa o agente acrescentar o próprio log, só nas unidades liberadas.
+drop policy if exists logs_auditoria_insert_agente_financeiro on public.logs_auditoria;
+create policy logs_auditoria_insert_agente_financeiro on public.logs_auditoria
+  for insert to authenticated
+  with check (user_id = auth.uid() and public.agente_financeiro_na_unidade(unidade_id));

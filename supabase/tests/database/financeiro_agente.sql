@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 
 update fin_acesso_exclusivo set ativo = true where id;
 
@@ -62,6 +62,8 @@ select throws_ok($$insert into fin_contas_financeiras (unidade_id, nome, tipo) v
   '42501', null, 'agente não cria conta em outra unidade');
 select ok(not public.usuario_tem_acesso_unidade('uni-ag', null), 'agente não ganha a unidade nos outros módulos');
 select ok(not public.usuario_e_titular_financeiro(), 'agente não vira titular do Financeiro');
+select throws_ok($$insert into logs_auditoria (unidade_id, user_id, acao, entidade) values ('uni-ag2', '00000000-0000-0000-0000-0000000ae001', 'x', 'x')$$,
+  '42501', null, 'agente não escreve log em unidade fora do alcance');
 
 -- ── Regra de quem não é agente continua igual ─────────────────────────────────────────────────────────
 select pg_temp.como('00000000-0000-0000-0000-0000000ae002');
