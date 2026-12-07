@@ -441,6 +441,7 @@ export async function registrarContagemBanco(
     throw new ErroPublico(MENSAGEM_DATA_POR_SETOR);
   }
   let contagem: { id: string } | null = contagemEncontrada;
+  let criadaAgora = false;
   if (!contagem) {
     const criada = await supabase
       .from("contagens")
@@ -449,39 +450,65 @@ export async function registrarContagemBanco(
       .single();
     if (criada.error) throw new Error(`Não foi possível criar a contagem: ${criada.error.message}`);
     contagem = criada.data;
+    criadaAgora = true;
   }
 
   const produtos = await listarProdutosBanco(unidadeId);
   const porSku = new Map(produtos.map((produto) => [produto.sku, produto]));
   const { error: erroItens } = await supabase.from("contagem_itens").insert(
-    linhas.map(({ sku, quantidade, nomeAvulso, unidadeAvulso }) => {
-      if (nomeAvulso) {
-        return {
-          contagem_id: contagem!.id,
-          sku,
-          nome: nomeAvulso,
-          unidade_base: unidadeAvulso || "UN",
-          quantidade,
-          alerta: "Sem cadastro, falta criar produto",
-          avulso: true,
-        };
-      }
-      const produto = porSku.get(sku);
-      const precoUnitario = produto?.precoUnitario ?? null;
-      return {
-        contagem_id: contagem!.id,
-        sku,
-        grupo: produto?.grupo ?? "",
-        nome: produto?.nome ?? "",
-        unidade_base: produto?.unidadeBase ?? "",
-        quantidade,
-        preco_unitario: precoUnitario,
-        total: precoUnitario === null ? null : Number((quantidade * precoUnitario).toFixed(2)),
-        alerta: calcularAlerta(quantidade, precoUnitario, produto),
-      };
-    }),
+    linhasDaContagemLegada(contagem.id, linhas, porSku),
   );
-  if (erroItens) throw new Error(`Não foi possível registrar os itens: ${erroItens.message}`);
+  if (erroItens) {
+    // Cabeçalho criado agora e sem item nenhum não pode ficar (caso X-Tudo 06/12:
+    // a data aparecia como contada, vazia). O de antes, se havia, fica.
+    if (criadaAgora) {
+      const { error: erroLimpeza } = await supabase.from("contagens").delete().eq("id", contagem.id);
+      if (erroLimpeza) console.error("[contagem] cabeçalho vazio não foi apagado", erroLimpeza.message);
+    }
+    console.error("[contagem] itens recusados pelo banco", erroItens.code, erroItens.message);
+    throw new Error(`Não foi possível registrar os itens: ${erroItens.message}`);
+  }
+}
+
+/** Linhas do envio legado, TODAS com as mesmas colunas. Num lote, o PostgREST
+ * grava como nulo a coluna que falta em alguma linha: item avulso sem `grupo`
+ * e item do cadastro sem `avulso` faziam o banco recusar o lote inteiro
+ * (not-null), e a contagem com qualquer avulso nunca entrava (X-Tudo, 06/12). */
+export function linhasDaContagemLegada(
+  contagemId: string,
+  linhas: NovaContagemBanco[],
+  porSku: Map<string, Produto>,
+) {
+  return linhas.map(({ sku, quantidade, nomeAvulso, unidadeAvulso }) => {
+    if (nomeAvulso) {
+      return {
+        contagem_id: contagemId,
+        sku,
+        grupo: "",
+        nome: nomeAvulso,
+        unidade_base: unidadeAvulso || "UN",
+        quantidade,
+        preco_unitario: null,
+        total: null,
+        alerta: "Sem cadastro, falta criar produto",
+        avulso: true,
+      };
+    }
+    const produto = porSku.get(sku);
+    const precoUnitario = produto?.precoUnitario ?? null;
+    return {
+      contagem_id: contagemId,
+      sku,
+      grupo: produto?.grupo ?? "",
+      nome: produto?.nome ?? "",
+      unidade_base: produto?.unidadeBase ?? "",
+      quantidade,
+      preco_unitario: precoUnitario,
+      total: precoUnitario === null ? null : Number((quantidade * precoUnitario).toFixed(2)),
+      alerta: calcularAlerta(quantidade, precoUnitario, produto),
+      avulso: false,
+    };
+  });
 }
 
 export async function atualizarQuantidadeInventarioBanco(

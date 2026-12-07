@@ -47,8 +47,10 @@ export function contarItensDoRascunho(dados: Pick<RascunhoContagemDados, "valore
  * - o local continua a mesma versão do servidor (com o que foi digitado sem
  *   conexão por cima): vale o local; senão, vale o do servidor. */
 export function escolherRascunho(
-  local: { versaoServidor?: number | null } | null,
-  leitura: { ok: false } | { ok: true; servidor: { versao: number } | null },
+  local: ({ versaoServidor?: number | null } & Partial<Pick<RascunhoContagemDados, "valores" | "confirmados">>) | null,
+  leitura:
+    | { ok: false }
+    | { ok: true; servidor: ({ versao: number } & { dados?: Pick<RascunhoContagemDados, "valores" | "confirmados"> }) | null },
 ): { usar: "local" | "servidor" | null; descartarLocal: boolean } {
   if (!leitura.ok) return { usar: local ? "local" : null, descartarLocal: false };
   const versaoLocal = typeof local?.versaoServidor === "number" ? local.versaoServidor : null;
@@ -57,7 +59,25 @@ export function escolherRascunho(
     return { usar: local ? "local" : null, descartarLocal: false };
   }
   if (local && versaoLocal === leitura.servidor.versao) return { usar: "local", descartarLocal: false };
+  // Versões diferentes: nunca troca a contagem mais completa por uma menor (X-Tudo, 06/12:
+  // o tablet tinha os 149 itens e o servidor parou em 34 depois de um conflito; recarregar
+  // apagaria horas de contagem). O aparelho com mais itens vale e sobe por cima.
+  if (local && leitura.servidor.dados && progresso(local) > progresso(leitura.servidor.dados)) {
+    return { usar: "local", descartarLocal: false };
+  }
   return { usar: "servidor", descartarLocal: false };
+}
+
+function progresso(dados: Partial<Pick<RascunhoContagemDados, "valores" | "confirmados">>): number {
+  const valores: Record<string, string> = {};
+  for (const [sku, v] of Object.entries(dados.valores && typeof dados.valores === "object" ? dados.valores : {})) {
+    if (typeof v === "string") valores[sku] = v;
+  }
+  const { preenchidos, confirmados } = contarItensDoRascunho({
+    valores,
+    confirmados: dados.confirmados && typeof dados.confirmados === "object" ? dados.confirmados : {},
+  });
+  return confirmados * 100_000 + preenchidos;
 }
 
 /** O que vai ao servidor, montado igual na tela e na restauração (a
