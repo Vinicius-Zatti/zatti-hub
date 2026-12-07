@@ -13,7 +13,7 @@ import {
 import { GRUPO_ORDEM, GRUPO_OPCOES, nomeGrupo } from "@/lib/grupos";
 import type { Setor } from "@/lib/types";
 import type { AndamentoSetor, ModalidadeContagem } from "@/lib/contagem/setor";
-import { useGuardaContagem, EVENTO_CONTINUAR_CONTAGEM } from "@/components/guarda-contagem";
+import { useGuardaContagem, EVENTO_CONTINUAR_CONTAGEM, EVENTO_BAIXAR_CSV_CONTAGEM } from "@/components/guarda-contagem";
 import { WHATSAPP_VINICIUS } from "@/lib/suporte";
 import { baixarArquivo } from "@/lib/baixar-arquivo";
 import { mensagemFalhaChamada } from "@/lib/erro-chamada";
@@ -939,6 +939,17 @@ export function ContagemForm({
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     baixarArquivo(blob, `inventario-${slugArquivo(unidadeNome)}-${dataISO}.csv`);
   }
+
+  // Aviso de saída pede o backup: baixa o CSV do que está na tela agora.
+  const baixarCsvRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    baixarCsvRef.current = handleCSV;
+  });
+  useEffect(() => {
+    const ouvir = () => baixarCsvRef.current();
+    window.addEventListener(EVENTO_BAIXAR_CSV_CONTAGEM, ouvir);
+    return () => window.removeEventListener(EVENTO_BAIXAR_CSV_CONTAGEM, ouvir);
+  }, []);
 
   // ── TELA 1: DATA ──────────────────────────────────────────────────────
   // `data-sem-tour` (telas 1 e 2): o tour do primeiro acesso não abre no começo

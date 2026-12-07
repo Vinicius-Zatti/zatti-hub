@@ -23,6 +23,10 @@ export function useGuardaContagem() {
  * tela de Contagem escuta isso pra focar no primeiro item que falta. */
 export const EVENTO_CONTINUAR_CONTAGEM = "guarda-contagem:continuar";
 
+/** "Baixar CSV" no aviso de saída (Vinícius, 07/12/2026, caso X-Tudo): a tela de
+ * Contagem escuta e baixa o backup do que está digitado, sem sair. */
+export const EVENTO_BAIXAR_CSV_CONTAGEM = "guarda-contagem:baixar-csv";
+
 /** Intercepta QUALQUER navegação (clique em link, fechar aba) enquanto uma
  * contagem está em andamento, porque o progresso só existe em memória até
  * clicar em "Enviar Inventário" - sair sem avisar perde tudo. Montado uma
@@ -93,7 +97,14 @@ export function GuardaContagemProvider({ children }: { children: React.ReactNode
               digitou fica salvo como rascunho para continuar depois, neste ou em outro aparelho, mas
               só vale quando você tocar em Enviar Inventário.
             </p>
-            <div className="mt-4 flex gap-2">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(EVENTO_BAIXAR_CSV_CONTAGEM))}
+              className="mt-4 block w-full rounded-md border border-azul-petroleo px-3 py-2.5 text-sm font-semibold text-azul-noite hover:bg-off-white"
+            >
+              Baixar CSV (backup da contagem)
+            </button>
+            <div className="mt-2 flex gap-2">
               <button
                 type="button"
                 onClick={continuarContagem}
