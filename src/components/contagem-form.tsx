@@ -103,7 +103,7 @@ function textoSituacaoRascunho(situacao: SituacaoRascunhoServidor): { texto: str
   if (situacao.tipo === "conflito") {
     return {
       texto:
-        "Esta contagem mudou em outro aparelho ou já foi enviada por alguém da equipe. Recarregue a página para ver a versão certa antes de continuar.",
+        "Outro aparelho gravou um rascunho desta data. O que está nesta tela continua guardado neste aparelho: pode terminar e enviar. Se quiser, baixe o CSV de backup.",
       falhou: true,
     };
   }
@@ -1373,7 +1373,7 @@ export function ContagemForm({
   // ocupar a tela. O que é secundário (o que falta, motivo de reenvio, CSV) abre sob demanda.
   function renderCompacta() {
     const faltam = totalItens - confirmadosCount;
-    const temDetalhe = (!enviado && faltando.length > 0) || tudoConfirmado || (usaSetor && jaConcluido);
+    const temDetalhe = (!enviado && faltando.length > 0) || (usaSetor && jaConcluido && tudoConfirmado && !enviado);
     return (
       <div className="pb-24" data-modo-foco>
         <div className="sticky top-0 z-10 -mx-3 bg-azul-noite px-3 pb-1.5 pt-2 sm:-mx-6 sm:px-6">
@@ -1432,15 +1432,16 @@ export function ContagemForm({
                     />
                   </label>
                 )}
-                {tudoConfirmado && (
-                  <button
-                    onClick={handleCSV}
-                    className="block w-full rounded-lg border border-azul-petroleo px-3 py-2 text-xs font-semibold text-cinza-claro hover:bg-azul-petroleo"
-                  >
-                    Baixar CSV (backup)
-                  </button>
-                )}
               </div>
+            )}
+            {/* Backup sempre à mão (X-Tudo, 06/12: a contagem não subia e o CSV ficava escondido no detalhe). */}
+            {!enviado && confirmadosCount > 0 && (
+              <button
+                onClick={handleCSV}
+                className="mb-1.5 block w-full rounded-lg border border-azul-petroleo px-3 py-1.5 text-xs font-semibold text-cinza-claro hover:bg-azul-petroleo"
+              >
+                Baixar CSV (backup da contagem)
+              </button>
             )}
             {erro && <div className="mb-1.5 text-center text-[11px] text-red-300">{erro}</div>}
             <div className="flex items-center gap-2">
@@ -1595,7 +1596,7 @@ export function ContagemForm({
             </button>
           )}
 
-          {tudoConfirmado && (
+          {confirmadosCount > 0 && (
             <button
               onClick={handleCSV}
               className="mt-2 block w-full rounded-lg border border-azul-petroleo px-3 py-2 text-xs font-semibold text-cinza-claro hover:bg-azul-petroleo"

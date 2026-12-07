@@ -43,6 +43,24 @@ describe("rascunho da contagem no servidor", () => {
     expect(escolherRascunho(null, { ok: true, servidor: null })).toEqual({ usar: null, descartarLocal: false });
   });
 
+  it("nunca troca a contagem mais completa do aparelho pela menor do servidor (X-Tudo 06/12)", () => {
+    const conf = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`S${i}`, i]));
+    const val = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`S${i}`, String(i)]));
+    const servidor = { versao: 53, dados: { valores: val(35), confirmados: conf(34) } };
+    // Tablet com os 149 confirmados, preso numa versão antiga depois do conflito: vale o tablet.
+    expect(
+      escolherRascunho({ versaoServidor: 12, valores: val(149), confirmados: conf(149) }, { ok: true, servidor }),
+    ).toEqual({ usar: "local", descartarLocal: false });
+    // Aparelho com menos que o servidor: vale o servidor, como antes.
+    expect(
+      escolherRascunho({ versaoServidor: 12, valores: val(10), confirmados: conf(10) }, { ok: true, servidor }),
+    ).toEqual({ usar: "servidor", descartarLocal: false });
+    // Lixo no navegador não derruba a escolha.
+    expect(
+      escolherRascunho({ versaoServidor: 1, valores: { A: 3 as unknown as string }, confirmados: {} }, { ok: true, servidor }),
+    ).toEqual({ usar: "servidor", descartarLocal: false });
+  });
+
   it("itens fora da lista da tela vão intactos ao servidor", () => {
     const dados = montarDadosServidor({
       valores: { A: " 2 ", B: "" },
