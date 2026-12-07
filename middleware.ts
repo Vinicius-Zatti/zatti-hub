@@ -24,6 +24,8 @@ export const ROTAS_PUBLICAS_EXATAS = new Set([
   "/api/equipe/acesso",
   // Alerta de nota baixa das Avaliações (12/11/2026): mesmo token do escopo 'garante'.
   "/api/avaliacoes/alertas", "/api/avaliacoes/alertas/enviados",
+  // Agente financeiro (07/12/2026): token de sessão da conta do agente, conferido na própria rota.
+  "/api/financeiro/agente",
 ]);
 
 /** A rota em si ou algo embaixo dela ("/login" e "/login/x"), nunca um nome que só começa igual

@@ -1,10 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { tokenSessaoAgente } from "./sessao-agente";
 
 /** Client do Supabase pro servidor (Server Components, Server Actions,
  * Route Handlers) - sempre criar um novo por request, nunca reaproveitar
  * entre requests. */
 export async function createClient() {
+  // Porta do agente financeiro: mesma API, sessão da conta do agente (ver sessao-agente.ts).
+  const tokenAgente = tokenSessaoAgente();
+  if (tokenAgente) {
+    return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      global: { headers: { Authorization: `Bearer ${tokenAgente}` } },
+      cookies: { getAll: () => [], setAll: () => {} },
+    });
+  }
+
   const cookieStore = await cookies();
 
   return createServerClient(
