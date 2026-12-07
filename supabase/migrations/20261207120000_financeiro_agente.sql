@@ -82,7 +82,10 @@ as $$
       and public.pode_modulo('financeiro', 'ver', p_unidade_id)
     )
     or (
-      public.agente_financeiro_na_unidade(p_unidade_id)
+      -- Só onde a tela não exige papel (p_papeis nulo): o agente nunca vale como Gestão. Apagar, fechar ou
+      -- reabrir mês, escapar da trava de mês fechado e ler cadastro pessoal continuam fora (revisão 07/12).
+      p_papeis is null
+      and public.agente_financeiro_na_unidade(p_unidade_id)
       and exists (
         select 1 from public.unidades u
         where u.id = p_unidade_id and u.ativo and u.financeiro_gerencial_habilitado = true
@@ -110,7 +113,8 @@ as $$
   from public.fin_agentes a
   join public.fin_agentes_unidades au on au.user_id = a.user_id
   join public.unidades u on u.id = au.unidade_id
-  where a.user_id = auth.uid()
+  where p_papeis is null
+    and a.user_id = auth.uid()
     and a.ativo
     and u.ativo
     and u.financeiro_gerencial_habilitado = true;
@@ -136,7 +140,8 @@ as $$
       and public.pode_modulo('financeiro', 'editar', p_unidade_id)
     )
     or (
-      public.agente_financeiro_na_unidade(p_unidade_id)
+      p_papeis is null
+      and public.agente_financeiro_na_unidade(p_unidade_id)
       and exists (
         select 1 from public.unidades u
         where u.id = p_unidade_id and u.ativo
@@ -159,3 +164,57 @@ drop policy if exists logs_auditoria_insert_agente_financeiro on public.logs_aud
 create policy logs_auditoria_insert_agente_financeiro on public.logs_auditoria
   for insert to authenticated
   with check (user_id = auth.uid() and public.agente_financeiro_na_unidade(unidade_id));
+
+-- ── O que a porta usa e a tela restringe à Gestão: liberado de forma explícita ──────────────────────
+-- Criar conta financeira (a policy antiga é só Gestão). Editar e desativar conta continuam fora.
+drop policy if exists fin_contas_financeiras_insert_agente on public.fin_contas_financeiras;
+create policy fin_contas_financeiras_insert_agente on public.fin_contas_financeiras
+  for insert to authenticated
+  with check (auth.uid() is not null and public.agente_financeiro_na_unidade(unidade_id));
+
+-- Marca VALIDAR: só a observação do lançamento, nunca outro campo. O gatilho de mês fechado do banco vale
+-- (o agente não é Gestão) e o de auditoria grava o agente.
+create or replace function public.fin_agente_marcar_validar(p_unidade text, p_lancamento uuid, p_motivo text)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_obs text;
+  v_marca text;
+  v_nova text;
+begin
+  if not public.agente_financeiro_na_unidade(p_unidade) then
+    raise exception 'Sem acesso de agente a esta unidade' using errcode = '42501';
+  end if;
+  if p_motivo is null or char_length(btrim(p_motivo)) not between 3 and 300 then
+    raise exception 'Motivo do VALIDAR precisa ter de 3 a 300 caracteres' using errcode = '23514';
+  end if;
+  select coalesce(l.observacao, '') into v_obs
+    from public.fin_lancamentos l
+   where l.id = p_lancamento and l.unidade_id = p_unidade
+   for update;
+  if not found then
+    raise exception 'Lancamento nao encontrado nesta unidade' using errcode = 'P0001';
+  end if;
+  v_marca := 'VALIDAR: ' || btrim(p_motivo);
+  if btrim(v_obs) like v_marca || '%' then
+    return btrim(v_obs);
+  end if;
+  v_nova := left(case when btrim(v_obs) = '' then v_marca else v_marca || E'
+' || btrim(v_obs) end, 2000);
+  update public.fin_lancamentos set observacao = v_nova where id = p_lancamento and unidade_id = p_unidade;
+  return v_nova;
+end;
+$$;
+
+revoke all on function public.fin_agente_marcar_validar(text, uuid, text) from public, anon;
+grant execute on function public.fin_agente_marcar_validar(text, uuid, text) to authenticated;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'vini_operador') then
+    revoke execute on function public.fin_agente_marcar_validar(text, uuid, text) from vini_operador;
+  end if;
+end $$;

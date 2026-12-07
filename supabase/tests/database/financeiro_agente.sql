@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(28);
 
 update fin_acesso_exclusivo set ativo = true where id;
 
@@ -49,7 +49,8 @@ set local role authenticated;
 
 -- ── Agente na unidade liberada ────────────────────────────────────────────────────────────────────────
 select pg_temp.como('00000000-0000-0000-0000-0000000ae001');
-select ok(public.usuario_pode_usar_financeiro_gerencial('uni-ag', array['gestao']), 'agente usa o Financeiro da unidade liberada');
+select ok(public.usuario_pode_usar_financeiro_gerencial('uni-ag', null), 'agente usa o Financeiro da unidade liberada');
+select ok(not public.usuario_pode_usar_financeiro_gerencial('uni-ag', array['gestao']), 'agente nunca vale como Gestão');
 select ok(public.usuario_pode_usar_conciliacao('uni-ag', null), 'agente usa a Conciliação da unidade liberada');
 select is((select count(*)::int from fin_lancamentos), 1, 'agente vê só os lançamentos da unidade liberada');
 select lives_ok($$insert into fin_contas_financeiras (id, unidade_id, nome, tipo)
@@ -64,6 +65,20 @@ select ok(not public.usuario_tem_acesso_unidade('uni-ag', null), 'agente não ga
 select ok(not public.usuario_e_titular_financeiro(), 'agente não vira titular do Financeiro');
 select throws_ok($$insert into logs_auditoria (unidade_id, user_id, acao, entidade) values ('uni-ag2', '00000000-0000-0000-0000-0000000ae001', 'x', 'x')$$,
   '42501', null, 'agente não escreve log em unidade fora do alcance');
+
+-- ── Sem poder de Gestão (revisão 07/12) ───────────────────────────────────────────────────────────────
+delete from fin_lancamentos where unidade_id = 'uni-ag';
+select is((select count(*)::int from fin_lancamentos), 1, 'agente não apaga lançamento');
+select throws_ok($$insert into fin_fechamentos (unidade_id, competencia, fechado, atualizado_por)
+  values ('uni-ag', '2026-11-01', true, '00000000-0000-0000-0000-0000000ae001')$$, '42501', null, 'agente não fecha nem reabre mês');
+update fin_lancamentos set descricao = 'trocada' where unidade_id = 'uni-ag';
+select is((select descricao from fin_lancamentos), 'Fornecedor uni-ag', 'agente não edita lançamento pela API');
+select is(public.fin_agente_marcar_validar('uni-ag', '00000000-0000-0000-0000-0000000aad01', 'quem é o fornecedor?'),
+  'VALIDAR: quem é o fornecedor?', 'agente marca VALIDAR na observação');
+select is(public.fin_agente_marcar_validar('uni-ag', '00000000-0000-0000-0000-0000000aad01', 'quem é o fornecedor?'),
+  'VALIDAR: quem é o fornecedor?', 'VALIDAR repetido não duplica');
+select throws_ok($$select public.fin_agente_marcar_validar('uni-ag2', '00000000-0000-0000-0000-0000000aad02', 'fora do alcance')$$,
+  '42501', null, 'VALIDAR só em unidade liberada');
 
 -- ── Regra de quem não é agente continua igual ─────────────────────────────────────────────────────────
 select pg_temp.como('00000000-0000-0000-0000-0000000ae002');

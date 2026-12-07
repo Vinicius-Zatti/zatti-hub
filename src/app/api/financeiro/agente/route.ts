@@ -184,7 +184,9 @@ async function executar(admin: Admin, agente: { id: string; nome: string }, unid
         quitarRestante: !!p.quitar_restante,
       }));
       await barrarMesFechado(u, [mov.data]);
-      const chave = chaveConciliacao(mov.id, pedido.parcelas, (t) => createHash("sha256").update(t, "utf8").digest("hex"));
+      // Mesmo pedido = mesma chave (valor efetivo e "quitar restante" entram). Depois de um desfazer pela tela,
+      // o mesmo pedido devolve a decisão antiga: aí a conciliação nova é pela tela, com Vinícius.
+      const chave = chaveConciliacao(mov.id, parcelas, (t) => createHash("sha256").update(t, "utf8").digest("hex"));
       if (pedido.simular) return { simulado: true, movimento: mov, parcelas, chave };
       await exigirLimiteRequisicao("fin_conciliacao_reprocessar");
       // "Confirmar só este": baixa as parcelas, sem regra nova (aprender = não).
@@ -247,16 +249,16 @@ async function executar(admin: Admin, agente: { id: string; nome: string }, unid
         .maybeSingle();
       if (error) throw new Error("agente_lancamento");
       if (!atual) throw new ErroPublico("Lançamento não encontrado nesta unidade.");
-      const observacao = observacaoComValidar((atual.observacao as string | null) ?? "", pedido.motivo);
-      if (pedido.simular) return { simulado: true, lancamento: atual.id, observacao };
       await barrarMesFechado(u, [atual.data_competencia as string]);
+      if (pedido.simular) return { simulado: true, lancamento: atual.id, observacao: observacaoComValidar((atual.observacao as string | null) ?? "", pedido.motivo) };
       await exigirLimiteRequisicao("fin_lancamento_editar");
-      const { error: erroUpdate } = await supabase
-        .from("fin_lancamentos")
-        .update({ observacao })
-        .eq("unidade_id", u)
-        .eq("id", atual.id);
-      if (erroUpdate) throw new ErroPublico("O banco recusou a marca VALIDAR neste lançamento.");
+      // Função própria do banco: só a observação muda; mês fechado e auditoria valem pelo gatilho.
+      const { data: observacao, error: erroRpc } = await supabase.rpc("fin_agente_marcar_validar", {
+        p_unidade: u,
+        p_lancamento: atual.id,
+        p_motivo: pedido.motivo,
+      });
+      if (erroRpc) throw new ErroPublico("O banco recusou a marca VALIDAR neste lançamento.");
       await auditar(admin, agente.id, u, "marcar_validar", atual.id as string, { motivo: pedido.motivo });
       revalidarFinanceiro();
       return { lancamento: atual.id, observacao };

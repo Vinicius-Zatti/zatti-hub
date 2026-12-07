@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   chaveConciliacao,
@@ -53,12 +54,14 @@ describe("importação", () => {
 });
 
 describe("regras auxiliares", () => {
-  const hash = (t: string) => t.replace(/[^a-z0-9]/gi, "").padEnd(64, "0");
+  const hash = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
 
   it("chave da conciliação é a mesma para o mesmo pedido, em qualquer ordem", () => {
-    const a = chaveConciliacao(ID, [{ parcela_id: ID2, valor_centavos: 100 }, { parcela_id: ID, valor_centavos: 50 }], hash);
-    const b = chaveConciliacao(ID, [{ parcela_id: ID, valor_centavos: 50 }, { parcela_id: ID2, valor_centavos: 100 }], hash);
-    expect(a).toBe(b);
+    const p1 = { parcelaId: ID2, valorCentavos: 100, quitarRestante: false };
+    const p2 = { parcelaId: ID, valorCentavos: 50, quitarRestante: false };
+    const a = chaveConciliacao(ID, [p1, p2], hash);
+    expect(chaveConciliacao(ID, [p2, p1], hash)).toBe(a);
+    expect(chaveConciliacao(ID, [{ ...p1, quitarRestante: true }, p2], hash)).not.toBe(a);
     expect(a).toMatch(/^[A-Za-z0-9_-]{8,80}$/);
   });
 

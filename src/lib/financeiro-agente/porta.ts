@@ -85,8 +85,12 @@ export function validarPedidoImportacao(campos: Record<string, string>): { ok: t
 }
 
 /** Chave idempotente da conciliação: o mesmo pedido repetido devolve a mesma decisão em vez de duplicar. */
-export function chaveConciliacao(movimentoId: string, parcelas: { parcela_id: string; valor_centavos?: number }[], hash: (t: string) => string): string {
-  const base = [movimentoId, ...parcelas.map((p) => `${p.parcela_id}:${p.valor_centavos ?? ""}`).sort()].join("|");
+export function chaveConciliacao(
+  movimentoId: string,
+  parcelas: { parcelaId: string; valorCentavos: number; quitarRestante: boolean }[],
+  hash: (t: string) => string,
+): string {
+  const base = [movimentoId, ...parcelas.map((p) => `${p.parcelaId}:${p.valorCentavos}:${p.quitarRestante ? 1 : 0}`).sort()].join("|");
   return `agente-${hash(base).slice(0, 40)}`;
 }
 
