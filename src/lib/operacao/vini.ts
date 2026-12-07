@@ -116,3 +116,6 @@ export function enviarAcaoOperacao(entrada: EntradaAcaoOperacao): Promise<Escrit
 export function enviarEstadoTarefa(entrada: EntradaTarefaOperacao): Promise<EscritaVini> {
   return escrever("/zatti-hub/operacao/tarefa", entrada);
 }
+
+// Quadro Canais dos clientes (07/12/2026) fala com o mesmo Vini, pelo mesmo token e as mesmas regras.
+export { chamar as chamarVini, escrever as escreverNoVini, ErroConfiguracao };
