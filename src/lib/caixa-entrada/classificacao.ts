@@ -7,8 +7,12 @@ import type { ItemExtraido } from "./extracao";
 // É embalagem. Nota de compra de mercadoria nunca vai para Deduções nem para custo de venda. Frete, seguro e
 // outras despesas cobrados pelo fornecedor são custo do produto (mesma lógica do IPI e do ICMS ST).
 // Funções puras: o reconhecimento pelo nome do item manda; a IA decide só o que o nome não resolve.
+// Material de consumo (Vinícius, 07/12/2026: "guardanapo não é embalagem... é material de consumo, em custos
+// operacionais"): embalagem é só o que vai junto com o produto vendido (caixa, sacola, pote, copo, tampa,
+// talher e canudo de delivery). O que se gasta no salão e na operação (guardanapo, papel toalha, papel
+// higiênico, touca, luva descartável, palito) vai para "Material de consumo" (Custos de Ocupação).
 
-export type TipoItemCompra = "proteina" | "bebida" | "mercadoria" | "embalagem" | "limpeza";
+export type TipoItemCompra = "proteina" | "bebida" | "mercadoria" | "embalagem" | "limpeza" | "consumo";
 
 export type ContaClassificavel = { id: string; nome: string; caminho: string; papelDre: string; codigoSistema: string | null };
 
@@ -26,11 +30,15 @@ const RAIZES: [TipoItemCompra, RegExp][] = [
   ],
   [
     "limpeza",
-    /^(SODA CAUSTICA|DETERGENTES?|DESINFETANTES?|DESENGORDURANTE|SANITARIA|AGUA SANITARIA|ALVEJANTE|CLORO|SABAO|SABONETE|ESPONJAS?|LIMPADOR|MULTIUSO|ALCOOL|LUSTRA|SACO DE LIXO|SACO LIXO|PAPEL HIGIENICO|PAPEL TOALHA|TOALHA DE PAPEL|PANO|PANOS|FLANELA|VASSOURA|RODO|LUVAS?)$/,
+    /^(SODA CAUSTICA|DETERGENTES?|DESINFETANTES?|DESENGORDURANTE|SANITARIA|AGUA SANITARIA|ALVEJANTE|CLORO|SABAO|SABONETE|ESPONJAS?|LIMPADOR|MULTIUSO|ALCOOL|LUSTRA|SACO DE LIXO|SACOS DE LIXO|SACO LIXO|SACO P LIXO|SACO PARA LIXO|ROLO PERFEX|PERFEX|PANO|PANOS|FLANELA|VASSOURA|RODO)$/,
+  ],
+  [
+    "consumo",
+    /^(GUARDANAPOS?|PAPEL GUARDANAPO|PAPEL HIGIENICO|PAPEL TOALHA|PAPEL TO|TOALHA DE PAPEL|TOALHA INTERFOLHA|PAPEL INTERFOLHA|INTERFOLHA|PAPEL TOALHA INTERFOLHA|TOUCAS?|LUVAS?|MASCARAS?|AVENTAL DESCARTAVEL|PROPE|PALITOS?|PALITO DE DENTE)$/,
   ],
   [
     "embalagem",
-    /^(EMBALAGENS?|EMB|CAIXAS?|SACOLAS?|SACOS?|SAQUINHOS?|POTES?|COPOS?|TAMPAS?|GUARDANAPOS?|FILME|PAPEL FILME|BANDEJAS?|MARMITEX|MARMITAS?|CANUDOS?|LACRES?|ETIQUETAS?|BOBINA|BOBINAS|PAPEL ACOPLADO|PAPEL MANTEIGA|PAPEL ALUMINIO|FORMA ALUMINIO|ISOPOR|TALHER|TALHERES|GARFOS?|FACAS?|COLHER|COLHERES|PALITOS?|HAMBURGUEIRA|PIZZAIOLA|ENVELOPES?)$/,
+    /^(EMBALAGENS?|EMB|CAIXAS?|SACOLAS?|SACOS?|SAQUINHOS?|POTES?|COPOS?|TAMPAS?|FILME|PAPEL FILME|BANDEJAS?|MARMITEX|MARMITAS?|CANUDOS?|LACRES?|ETIQUETAS?|BOBINA|BOBINAS|PAPEL ACOPLADO|PAPEL MANTEIGA|PAPEL ALUMINIO|FORMA ALUMINIO|ISOPOR|TALHER|TALHERES|GARFOS?|FACAS?|COLHER|COLHERES|HAMBURGUEIRA|PIZZAIOLA|ENVELOPES?)$/,
   ],
   [
     "mercadoria",
@@ -80,6 +88,7 @@ const CODIGO_POR_TIPO: Record<TipoItemCompra, string[]> = {
   mercadoria: ["cmc_compras_mercadorias"],
   embalagem: ["cmc_compras_embalagens"],
   limpeza: ["co_limpeza"],
+  consumo: ["co_material_consumo"],
 };
 
 /** Conta da unidade para o tipo: pela conta padrão do sistema e, no plano personalizado, pelo papel na DRE. */
@@ -90,6 +99,7 @@ export function contaDoTipo(contas: ContaClassificavel[], tipo: TipoItemCompra):
   }
   if (tipo === "embalagem") return contas.find((x) => x.papelDre === "cmc_embalagens") ?? null;
   if (tipo === "limpeza") return null;
+  if (tipo === "consumo") return contas.find((x) => /material de consumo/i.test(x.nome)) ?? null;
   // Plano personalizado: a conta de CMV pelo nome; a geral é a que não é de bebida nem de proteína.
   const cmv = contas.filter((x) => x.papelDre === "cmc_mercadorias");
   const nomeado = (re: RegExp) => cmv.find((x) => re.test(x.nome.normalize("NFD").replace(/\p{M}/gu, "")));
@@ -107,8 +117,9 @@ const DESCRICAO_POR_CODIGO: Record<string, string> = {
   cmc_compras_mercadorias: "alimento e insumo de cozinha que não é proteína nem bebida: batata, pão, queijo, molho, óleo, hortifruti, farinha, laticínio, ovo, tempero",
   cmc_proteinas: "carne bovina, frango, porco (barriga, lombo, pernil, costela), bacon, linguiça, calabresa, embutido, peixe, frutos do mar, hambúrguer/blend",
   cmc_bebidas: "bebida pronta para revenda: refrigerante, água, suco, cerveja, energético, destilado",
-  cmc_compras_embalagens: "só o que É embalagem ou descartável: caixa de pizza/hambúrguer, sacola, saco, pote, copo, tampa, guardanapo, filme, bandeja, canudo, etiqueta. Alimento vendido em caixa ou pacote NÃO é embalagem",
-  co_limpeza: "produto de limpeza: detergente, desinfetante, água sanitária, álcool, esponja, papel toalha",
+  cmc_compras_embalagens: "só o que vai junto com o produto vendido: caixa de pizza/hambúrguer, sacola, saco, pote, copo, tampa, talher e canudo descartáveis, filme, bandeja, etiqueta. Guardanapo NÃO é embalagem (é material de consumo). Alimento vendido em caixa ou pacote NÃO é embalagem",
+  co_material_consumo: "material de consumo do salão e da operação, que não vai junto com o produto vendido: guardanapo, papel toalha, papel higiênico, touca, luva descartável, palito de dente",
+  co_limpeza: "produto de limpeza: detergente, desinfetante, água sanitária, álcool, esponja, saco de lixo",
   co_gas: "gás de cozinha (GLP)",
   ca_material_escritorio: "papel sulfite, caneta, bobina de impressora fiscal",
   sno_equipamentos_investimentos: "equipamento, máquina, móvel ou utensílio durável",

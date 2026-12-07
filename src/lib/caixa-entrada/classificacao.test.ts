@@ -26,6 +26,7 @@ const PLANO = [
   conta("merc", "Custo com mercadorias", "cmc_mercadorias", "cmc_compras_mercadorias"),
   conta("prot", "Custo com proteínas", "cmc_mercadorias", "cmc_proteinas"),
   conta("limp", "Limpeza", "custo_ocupacao", "co_limpeza"),
+  conta("cons", "Material de consumo", "custo_ocupacao", "co_material_consumo"),
   conta("frete-cli", "Descontos em entregas e frete grátis", "custo_venda_variavel", "cvv_entregas_fretes"),
   conta("desc", "Descontos concedidos", "deducao_receita", "deducao_descontos"),
   conta("mkt", "Agência e assessoria de marketing", "custo_comercial", "cc_agencia_marketing"),
@@ -46,7 +47,9 @@ describe("tipoDoItemDeCompra", () => {
     // Embalagem de verdade.
     ["CAIXA PIZZA 35CM", "embalagem"],
     ["SACOLA KRAFT G", "embalagem"],
-    ["GUARDANAPO 22X20 C/50", "embalagem"],
+    ["COPO DESCARTAVEL 300ML C/100", "embalagem"],
+    ["TALHER DESCARTAVEL KIT", "embalagem"],
+    ["CANUDO BIODEGRADAVEL", "embalagem"],
     ["POTE PLASTICO 250ML C/TAMPA", "embalagem"],
     ["FILME PVC 28CM", "embalagem"],
     ["EMB HAMBURGUER KRAFT", "embalagem"],
@@ -64,6 +67,19 @@ describe("tipoDoItemDeCompra", () => {
     ["AGUA SANITARIA 2L", "limpeza"],
     ["DETERGENTE NEUTRO 500ML", "limpeza"],
     ["SACO DE LIXO 100L", "limpeza"],
+    // Itens reais da The House (out/nov 2026) que caíam em embalagem pela palavra SACO.
+    ["SACO P LIXO PRETO 110 LT 4KG", "limpeza"],
+    ["ROLO PERFEX GRANDE MULTI PLUS 300MT", "limpeza"],
+    // Material de consumo, nunca embalagem (Vinícius, 07/12/2026).
+    ["GUARDANAPO 22X20 C/50", "consumo"],
+    ["PAPEL GUARDANAPO FOLHA DUPLA", "consumo"],
+    ["PAPEL TOALHA INTERFOLHA 1000FLS", "consumo"],
+    ["PAPEL HIGIENICO ROLAO 300M", "consumo"],
+    ["TOUCA DESCARTAVEL C/100", "consumo"],
+    ["LUVA VINIL DESCARTAVEL M", "consumo"],
+    ["PALITO DE DENTE SACHE", "consumo"],
+    ["PAPEL TO 100%CELULOSE LIMP MAX 19X20 VERDE", "consumo"],
+    ["SACHES DE GUARDANAPOS DE PAPEL 30X15 C/250 X 2", "consumo"],
     // Nome que não diz o que é: a IA decide.
     ["PRODUTO 123", null],
   ])("%s -> %s", (descricao, tipo) => {
@@ -88,6 +104,15 @@ describe("aplicarRegrasDeCompra", () => {
     const itens = [item("COMISSAO PLATAFORMA", 1000, "frete-cli")];
     expect(aplicarRegrasDeCompra(itens, PLANO, false)[0].planoContasCodigo).toBe("frete-cli");
   });
+  it("guardanapo vai para Material de consumo mesmo quando a IA escolheu embalagem (Vinícius, 07/12/2026)", () => {
+    const itens = [item("GUARDANAPO 22X20 C/50", 1290, "emb"), item("CAIXA PIZZA 35CM", 5000, "emb")];
+    expect(aplicarRegrasDeCompra(itens, PLANO, true).map((i) => i.planoContasCodigo)).toEqual(["cons", "emb"]);
+  });
+  it("plano personalizado acha Material de consumo pelo nome; sem a conta, a IA decide", () => {
+    expect(contaDoTipo([conta("mc", "Material de consumo", "custo_ocupacao", null)], "consumo")?.id).toBe("mc");
+    const semConta = PLANO.filter((c) => c.id !== "cons");
+    expect(aplicarRegrasDeCompra([item("GUARDANAPO 22X20", 100, "emb")], semConta, true)[0].planoContasCodigo).toBe("emb");
+  });
   it("unidade sem conta de proteínas manda carne para mercadorias", () => {
     const semProteina = PLANO.filter((c) => c.id !== "prot");
     expect(aplicarRegrasDeCompra([item("CARNE MOIDA 1KG", 100)], semProteina, true)[0].planoContasCodigo).toBe("merc");
@@ -108,12 +133,14 @@ describe("aplicarRegrasDeCompra", () => {
 
 describe("contas e lista para a IA", () => {
   it("nota de compra não oferece Deduções nem Custos de Venda", () => {
-    expect(contasDeCompra(PLANO).map((c) => c.id)).toEqual(["emb", "beb", "merc", "prot", "limp", "mkt"]);
+    expect(contasDeCompra(PLANO).map((c) => c.id)).toEqual(["emb", "beb", "merc", "prot", "limp", "cons", "mkt"]);
   });
   it("cada conta vai com a descrição do que recebe", () => {
     expect(linhaDoPlano("c3", PLANO[2])).toMatch(/^c3: Custo com mercadorias \(alimento/);
     expect(linhaDoPlano("c1", PLANO[0])).toMatch(/NÃO é embalagem/);
-    expect(linhaDoPlano("c6", PLANO[5])).toMatch(/nunca item de nota de compra/);
+    expect(linhaDoPlano("c6", PLANO[6])).toMatch(/nunca item de nota de compra/);
+    expect(linhaDoPlano("c1", PLANO[0])).toMatch(/Guardanapo NÃO é embalagem/);
+    expect(linhaDoPlano("c5", PLANO[5])).toMatch(/guardanapo, papel toalha/);
   });
   it("reconhece NF-e e NFC-e pela chave de acesso", () => {
     const real = "35261260795978000208550010012511041215943193";
