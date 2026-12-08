@@ -55,7 +55,13 @@ export function LinhaTabelaAnual({
   avisos,
   dicas,
   primeiroMesPrevisto = 12,
+  detalhaveis,
+  onAbrirDetalhe,
 }: {
+  /** Contas que abrem o detalhe dos lançamentos ao clicar (DRE, 08/12/2026). */
+  detalhaveis?: Set<string>;
+  /** Clique no nome (meses = null, o pai decide) ou no valor de um mês/Total/Média. */
+  onAbrirDetalhe?: (linha: LinhaDreAnual, meses: number[] | null) => void;
   /** Meses desse índice em diante são previsão: valor em cinza atenuado. */
   primeiroMesPrevisto?: number;
   /** Como a linha é calculada (ícone "i"), por id da linha. */
@@ -83,6 +89,22 @@ export function LinhaTabelaAnual({
         ? "font-semibold text-cinza"
         : "text-cinza";
   const formatar = (v: number | null) => (linha.percentual ? formatarPercentual(v) : formatarNumero(v));
+  const detalhavel = !!onAbrirDetalhe && !!detalhaveis?.has(linha.id);
+  const mesesRealizados = Array.from({ length: Math.min(primeiroMesPrevisto, 12) }, (_, i) => i);
+  // Valor clicável: mesmo número, sublinhado ao passar o mouse, abre os lançamentos.
+  const valorClicavel = (texto: string, meses: number[], rotulo: string) =>
+    detalhavel ? (
+      <button
+        type="button"
+        onClick={() => onAbrirDetalhe!(linha, meses)}
+        className="font-mono underline decoration-cinza-claro decoration-dotted underline-offset-4 hover:text-azul-petroleo hover:decoration-azul-petroleo"
+        aria-label={`Ver lançamentos de ${linha.rotulo} - ${rotulo}`}
+      >
+        {texto}
+      </button>
+    ) : (
+      texto
+    );
 
   return (
     <>
@@ -103,9 +125,20 @@ export function LinhaTabelaAnual({
             ) : (
               <span className="inline-block h-3.5 w-3.5 shrink-0" />
             )}
-            <span className={nomeCompleto ? "" : "min-w-0 truncate"} title={linha.rotulo}>
-              {linha.rotulo}
-            </span>
+            {detalhavel ? (
+              <button
+                type="button"
+                onClick={() => onAbrirDetalhe!(linha, null)}
+                className={`${nomeCompleto ? "" : "min-w-0 truncate"} text-left hover:text-azul-petroleo hover:underline`}
+                title={`${linha.rotulo} - ver lançamentos`}
+              >
+                {linha.rotulo}
+              </button>
+            ) : (
+              <span className={nomeCompleto ? "" : "min-w-0 truncate"} title={linha.rotulo}>
+                {linha.rotulo}
+              </span>
+            )}
             {dicas?.[linha.id] && <DicaCalculo texto={dicas[linha.id]} rotulo={linha.rotulo} />}
             {avisos?.[linha.id] && (
               <span className="shrink-0 rounded-full bg-ambar/20 px-1.5 py-0.5 text-[10px] font-semibold text-azul-noite" title="Veja o aviso acima dos quadros">
@@ -114,8 +147,8 @@ export function LinhaTabelaAnual({
             )}
           </span>
         </td>
-        {visiveis.has("media") && <td className={`whitespace-nowrap px-3 py-2 text-right font-mono ${pesoTexto}`}>{formatar(linha.media)}</td>}
-        {visiveis.has("total") && <td className={`whitespace-nowrap px-3 py-2 text-right font-mono ${pesoTexto}`}>{formatar(linha.total)}</td>}
+        {visiveis.has("media") && <td className={`whitespace-nowrap px-3 py-2 text-right font-mono ${pesoTexto}`}>{valorClicavel(formatar(linha.media), mesesRealizados, "média do ano")}</td>}
+        {visiveis.has("total") && <td className={`whitespace-nowrap px-3 py-2 text-right font-mono ${pesoTexto}`}>{valorClicavel(formatar(linha.total), mesesRealizados, "total do ano")}</td>}
         {linha.valoresPorMes.map(
           (valor, indice) =>
             visiveis.has(`mes_${indice}`) && (
@@ -123,7 +156,7 @@ export function LinhaTabelaAnual({
                 key={indice}
                 className={`whitespace-nowrap px-3 py-2 text-right font-mono ${indice >= primeiroMesPrevisto ? "text-cinza-medio opacity-60" : pesoTexto}`}
               >
-                {formatar(valor)}
+                {valor ? valorClicavel(formatar(valor), [indice], MESES_ABREVIADOS[indice]) : formatar(valor)}
               </td>
             ),
         )}
@@ -153,6 +186,8 @@ export function LinhaTabelaAnual({
             avisos={avisos}
             dicas={dicas}
             primeiroMesPrevisto={primeiroMesPrevisto}
+            detalhaveis={detalhaveis}
+            onAbrirDetalhe={onAbrirDetalhe}
           />
         ))}
     </>
