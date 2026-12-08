@@ -4,10 +4,14 @@ import type { EstadoPosicao } from "./tipos";
  * integração. Quem atualiza (Vini ou sessão autorizada) muda este arquivo e a
  * data abaixo. Regra: nível só sobe com evidência escrita (skill, serviço ou
  * arquivo que existe), e situação "aguardando"/"com problema" exige motivo. */
-export const ESTADO_ATUALIZADO_EM = "2026-10-05";
+export const ESTADO_ATUALIZADO_EM = "2026-12-08";
 
 const definido = (): EstadoPosicao => ({ nivel: "definido", situacao: "disponivel", entregas: [], alertas: [] });
 const pessoa = (): EstadoPosicao => ({ nivel: null, situacao: "disponivel", entregas: [], alertas: [] });
+/** Agente com comando próprio no Cérebro do Gestor: processo disponível, com o comando como evidência. */
+const comando = (cmd: string): EstadoPosicao => ({
+  nivel: "processo", situacao: "disponivel", evidencia: `Comando ${cmd} no Cérebro do Gestor.`, entregas: [], alertas: [],
+});
 const vaga = (): EstadoPosicao => ({ nivel: null, situacao: "vaga", entregas: [], alertas: [] });
 
 export const ESTADO: Record<string, EstadoPosicao> = {
@@ -53,7 +57,7 @@ export const ESTADO: Record<string, EstadoPosicao> = {
   "bpo-financeiro": pessoa(),
   "bpo-execucao": {
     nivel: "processo", situacao: "disponivel",
-    evidencia: "Skills dre-domquixote, dre-lucaskinhas e consulta-extrato; coleta de extrato da DQ no Vini.",
+    evidencia: "Comando /eliandro (desde 03/12/2026) com as skills dre-* e consulta-extrato; importa e concilia no Financeiro do Hub pela própria conta de agente.",
     entregas: [], alertas: [],
   },
   "cmv-estoque": pessoa(),
@@ -64,9 +68,8 @@ export const ESTADO: Record<string, EstadoPosicao> = {
 
   "dir-produto": definido(),
   "zatti-hub": {
-    nivel: "processo", situacao: "aguardando-vinicius",
-    evidencia: "Agente ajustes-app-zatti-hub e regras do repositório (AGENTS.md).",
-    motivo: "Teste de uso do Financeiro Gerencial e nome da última linha da DRE.",
+    nivel: "processo", situacao: "disponivel",
+    evidencia: "Agente ajustes-app-zatti-hub e regras do repositório (AGENTS.md); PR, CI, merge e deploy pelo Anderson.",
     entregas: [{ data: "2026-09-23", descricao: "Três correções do Financeiro Gerencial no ar (commit b3970fb)." }],
     alertas: [],
   },
@@ -101,4 +104,19 @@ export const ESTADO: Record<string, EstadoPosicao> = {
     entregas: [{ data: "2026-09-30", descricao: "Núcleo criado." }],
     alertas: [],
   },
+  "trafego-lancamento": comando("/leandro"),
+  blog: comando("/fernanda"),
+  video: comando("/olie"),
+  design: comando("/helena"),
+  "vigia-apps": comando("/otavio"),
+  "cs-dq": comando("/dario"),
+  "cs-dn": comando("/iara"),
+  "cs-mj": comando("/teodoro"),
+  "cs-xt": comando("/celso"),
+  "cs-th": comando("/nara"),
+  delivery: comando("/joao-barcelos"),
+  "hzz-trafego": comando("/bruno"),
+  "vrt-agente": comando("/lauro"),
+  "lv-socio": pessoa(),
+  "lv-projetos": comando("/bianca"),
 };

@@ -8,12 +8,12 @@
  * - `estado.ts`: nível, situação, entregas e alertas (atualizado à mão). */
 
 /** Separação obrigatória: nada da Horizzon nem da Verato se mistura com a Zatti. */
-export type Empresa = "zatti" | "horizzon" | "verato";
+export type Empresa = "zatti" | "horizzon" | "verato" | "karol";
 
 export type TipoSala = "ceo" | "recepcao" | "diretoria" | "nucleo";
 
 /** Quatro times que não se misturam: a empresa Zatti, os clientes da Zatti, a Horizzon e a Verato. */
-export type GrupoSala = "topo" | "empresa" | "clientes" | "horizzon" | "verato";
+export type GrupoSala = "topo" | "empresa" | "clientes" | "horizzon" | "verato" | "karol";
 
 export type Sala = {
   id: string;
@@ -25,8 +25,14 @@ export type Sala = {
   resumo: string;
 };
 
-/** `null` = posição vaga. `agente` = agente de IA identificado pelo próprio cargo. */
-export type OcupanteId = "vinicius" | "vini" | "bia" | "antonio" | "afonso" | "agente";
+/** `null` = posição vaga. Todo agente tem nome próprio (08/12/2026: não existe mais "agente" genérico). */
+export type OcupanteId =
+  | "vinicius" | "vini" | "bia" | "antonio" | "afonso"
+  | "flavio" | "alfredo" | "leandro" | "fernanda" | "olie"
+  | "marcos-eduardo" | "anderson" | "erico" | "helena" | "otavio"
+  | "karol-diretoria" | "bruno-financeiro"
+  | "eliandro" | "dario" | "iara" | "teodoro" | "celso" | "nara" | "joao-barcelos"
+  | "bruno-trafego" | "lauro" | "bianca";
 
 export type Posicao = {
   id: string;
