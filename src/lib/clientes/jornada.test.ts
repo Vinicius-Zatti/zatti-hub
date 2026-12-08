@@ -128,6 +128,6 @@ describe("Gestão de Clientes - regras puras", () => {
     expect(abaAtiva("/escritorio")).toBe("/escritorio");
     expect(abaAtiva("/escritorio/clientes")).toBe("/escritorio/clientes");
     expect(abaAtiva("/escritorio/clientes/abc/reunioes")).toBe("/escritorio/clientes");
-    expect(abaAtiva("/agenda/semana")).toBe("/agenda/dia");
+    expect(abaAtiva("/agenda/semana")).toBe("/agenda/painel");
   });
 });
