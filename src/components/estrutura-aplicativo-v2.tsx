@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { IconeNavegacao } from "@/components/icones-navegacao";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { BuscaGlobal, BuscaGlobalProvider } from "@/components/navegacao-v2/busca-global";
@@ -50,6 +50,12 @@ type Props = {
   organizacoes: { id: string; nome: string }[];
   usuarioEmail: string;
   usuarioNome: string | null;
+  /** Destino do logo (área do Vinícius: "/inicio"). */
+  inicioHref?: string;
+  /** Área do Vinícius (08/12/2026): sem o campo "Filtrar menus" (a busca do topo
+   * acha tudo, com sinônimos), itens mais baixos em tela de notebook e o rodapé
+   * vira um botão só com o menu do usuário, para o menu caber sem rolagem em 1366x600. */
+  compacto?: boolean;
 };
 
 export function EstruturaAplicativoV2({
@@ -64,6 +70,8 @@ export function EstruturaAplicativoV2({
   organizacoes,
   usuarioEmail,
   usuarioNome,
+  inicioHref = "/painel",
+  compacto = false,
 }: Props) {
   const pathname = usePathname();
   // Só vale no desktop: no celular o menu é a gaveta, sempre com rótulos.
@@ -87,6 +95,10 @@ export function EstruturaAplicativoV2({
   // Busca global guarda o caminho em que abriu, como a gaveta: trocou de tela, fecha.
   const [buscaEm, setBuscaEm] = useState<string | null>(null);
   const buscaAberta = buscaEm === pathname;
+  // Menu do usuário do rodapé compacto: guarda o caminho em que abriu, como a busca.
+  const [contaEm, setContaEm] = useState<string | null>(null);
+  const contaAberta = contaEm === pathname;
+  const rodapeRef = useRef<HTMLDivElement>(null);
 
   // Módulo pelo subitem mais específico: "/estoque/setores" é de Cadastros, não do Estoque.
   const labelAtivo = moduloAtivo(items, pathname);
@@ -150,6 +162,23 @@ export function EstruturaAplicativoV2({
       setPosicaoGaveta(null);
     };
   }, [gavetaAberta]);
+
+  // Menu do usuário: fecha com clique fora ou Esc.
+  useEffect(() => {
+    if (!contaAberta) return;
+    function aoClicar(evento: MouseEvent) {
+      if (!rodapeRef.current?.contains(evento.target as Node)) setContaEm(null);
+    }
+    function aoTeclar(evento: KeyboardEvent) {
+      if (evento.key === "Escape") setContaEm(null);
+    }
+    document.addEventListener("mousedown", aoClicar);
+    document.addEventListener("keydown", aoTeclar);
+    return () => {
+      document.removeEventListener("mousedown", aoClicar);
+      document.removeEventListener("keydown", aoTeclar);
+    };
+  }, [contaAberta]);
 
   function abrirBusca() {
     setGavetaEm(null);
@@ -268,10 +297,10 @@ export function EstruturaAplicativoV2({
           onTouchMove={moverArrasto}
           onTouchEnd={terminarArrasto}
           onTouchCancel={terminarArrasto}
-          className="relative flex h-14 shrink-0 items-center justify-center border-b border-white/10 px-2 lg:h-16"
+          className={`relative flex h-14 shrink-0 items-center justify-center border-b border-white/10 px-2 lg:h-16 ${compacto ? "tela-baixa:lg:h-11" : ""}`}
         >
           <Link
-            href="/painel"
+            href={inicioHref}
             aria-label="Ir para o início do Zatti Hub"
             title="Zatti Hub"
             onClick={fecharGaveta}
@@ -283,7 +312,7 @@ export function EstruturaAplicativoV2({
               width={900}
               height={520}
               priority
-              className={`h-auto w-28 ${someRecolhido}`}
+              className={`h-auto w-28 ${compacto ? "tela-baixa:lg:w-[5.5rem]" : ""} ${someRecolhido}`}
             />
             <Image
               src="/brand/zatti-hub-simbolo.svg"
@@ -325,7 +354,7 @@ export function EstruturaAplicativoV2({
         </button>
 
         {/* Busca global (só desktop; no celular é a lupa do cabeçalho). */}
-        <div className="hidden shrink-0 px-3 pt-3 lg:block">
+        <div className={`hidden shrink-0 px-3 pt-3 lg:block ${compacto ? "tela-baixa:pt-2" : ""}`}>
           <button
             type="button"
             onClick={abrirBusca}
@@ -341,7 +370,7 @@ export function EstruturaAplicativoV2({
           </button>
         </div>
 
-        <div className={`shrink-0 px-3 pt-3 ${someRecolhido}`}>
+        <div className={`shrink-0 px-3 pt-3 ${someRecolhido} ${compacto ? "lg:hidden" : ""}`}>
           <div className="relative">
             <IconeNavegacao
               nome="buscar"
@@ -378,18 +407,31 @@ export function EstruturaAplicativoV2({
           </div>
         </div>
 
-        <nav aria-label="Módulos do sistema" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3">
+        <nav aria-label="Módulos do sistema" className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 ${compacto ? "tela-baixa:lg:py-1.5" : ""}`}>
           {visiveis.length === 0 ? (
             <p className="px-3 py-4 text-sm text-white/60">Nenhum menu encontrado para &quot;{filtro.trim()}&quot;.</p>
           ) : (
-            <ul className="flex flex-col gap-1">
+            <ul className={`flex flex-col gap-1 ${compacto ? "tela-baixa:lg:gap-0" : ""}`}>
               {visiveis.map((item, indice) => {
                 const ativo = item.label === labelAtivo;
-                const classeBase = `flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar ${alinhamentoItem}`;
+                const classeBase = `flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar ${alinhamentoItem} ${compacto ? "tela-baixa:lg:min-h-[34px] tela-baixa:lg:py-1" : ""}`;
+                // Título do grupo antes do primeiro item dele (some com filtro e com o menu recolhido).
+                const tituloGrupo =
+                  item.grupo && !filtrando && item.grupo !== visiveis[indice - 1]?.grupo ? (
+                    <li
+                      key={`grupo-${item.grupo}`}
+                      aria-hidden="true"
+                      className={`px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/40 ${indice > 0 ? "mt-1 border-t border-white/10 pt-1.5" : ""} ${someRecolhido}`}
+                    >
+                      {item.grupo}
+                    </li>
+                  ) : null;
 
                 if (item.disabled) {
                   return (
-                    <li key={item.label}>
+                    <Fragment key={item.label}>
+                    {tituloGrupo}
+                    <li>
                       <div
                         aria-disabled="true"
                         title={`${item.label} - em breve`}
@@ -402,12 +444,15 @@ export function EstruturaAplicativoV2({
                         </span>
                       </div>
                     </li>
+                    </Fragment>
                   );
                 }
 
                 if (!item.sections || item.linkDireto) {
                   return (
-                    <li key={item.label}>
+                    <Fragment key={item.label}>
+                    {tituloGrupo}
+                    <li>
                       <Link
                         href={item.href}
                         aria-current={ativo ? "page" : undefined}
@@ -421,13 +466,16 @@ export function EstruturaAplicativoV2({
                         <span className={`min-w-0 flex-1 truncate text-left ${someRecolhido}`}>{item.label}</span>
                       </Link>
                     </li>
+                    </Fragment>
                   );
                 }
 
                 const aberto = grupoAberto(item.label);
                 const idGrupo = `grupo-menu-${indice}`;
                 return (
-                  <li key={item.label}>
+                  <Fragment key={item.label}>
+                  {tituloGrupo}
+                  <li>
                     <button
                       type="button"
                       aria-expanded={aberto}
@@ -460,13 +508,68 @@ export function EstruturaAplicativoV2({
                       </div>
                     )}
                   </li>
+                  </Fragment>
                 );
               })}
             </ul>
           )}
         </nav>
 
-        {/* Com o teclado aberto no celular, conta e Sair saem para sobrar espaço à lista. */}
+        {compacto ? (
+          <div
+            ref={rodapeRef}
+            className={`relative shrink-0 border-t border-white/10 p-2 ${gavetaAberta && posicaoGaveta?.tecladoAberto ? "hidden lg:block" : ""}`}
+          >
+            {/* Menu do usuário (área do Vinícius, 08/12/2026): organização, tema,
+                ajuda e Sair num painel que abre para cima; no rodapé fica uma linha só. */}
+            {contaAberta && (
+              <div
+                id="menu-conta"
+                className="absolute bottom-full left-2 z-50 mb-1 flex w-60 flex-col gap-1 rounded-xl border border-white/10 bg-azul-noite p-2 shadow-2xl"
+              >
+                <p className="truncate px-2 pt-1 text-xs text-white/60" title={usuarioEmail}>
+                  {usuarioNome || usuarioEmail || "Conta ativa"}
+                </p>
+                {variasOrganizacoes ? (
+                  <label className="flex flex-col gap-1 px-1 text-[10px] font-semibold uppercase tracking-wide text-white/45">
+                    Organização
+                    <OrgSwitcher organizacoes={organizacoes} atual={organizacaoAtual} />
+                  </label>
+                ) : null}
+                <AlternadorTema usuario={usuarioEmail || usuarioNome || ""} />
+                <ItemMenuVideosExplicativos aoAbrir={() => { setContaEm(null); fecharGaveta(); }} classeRotulo="" classeAlinhamento="" />
+                <ItemMenuSuporteWhatsApp aoAbrir={() => { setContaEm(null); fecharGaveta(); }} classeRotulo="" classeAlinhamento="" />
+                <form action={signOutAction} onSubmit={limparTodosRascunhos}>
+                  <button
+                    type="submit"
+                    className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar"
+                  >
+                    <IconeNavegacao nome="sair" className="h-5 w-5 shrink-0" />
+                    Sair
+                  </button>
+                </form>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setContaEm(contaAberta ? null : pathname)}
+              aria-expanded={contaAberta}
+              aria-controls="menu-conta"
+              aria-label={`Conta e organização: ${usuarioNome || usuarioEmail || "Conta ativa"}, ${organizacaoNome}`}
+              title="Conta, organização, tema, ajuda e Sair"
+              className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar ${contaAberta ? "bg-white/10" : ""} ${alinhamentoItem}`}
+            >
+              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ambar text-xs font-bold text-azul-noite">
+                {(usuarioNome || usuarioEmail || "?").charAt(0).toUpperCase()}
+              </span>
+              <span className={`min-w-0 flex-1 ${someRecolhido}`}>
+                <span className="block truncate text-xs font-semibold text-branco">{usuarioNome || usuarioEmail}</span>
+                <span className="block truncate text-[11px] text-white/55">{organizacaoNome}</span>
+              </span>
+              <IconeNavegacao nome="seta" className={`h-4 w-4 shrink-0 text-white/60 transition-transform ${contaAberta ? "" : "rotate-180"} ${someRecolhido}`} />
+            </button>
+          </div>
+        ) : (
         <div className={`shrink-0 border-t border-white/10 p-2 ${gavetaAberta && posicaoGaveta?.tecladoAberto ? "hidden lg:block" : ""}`}>
           {/* Uma linha só (tela baixa): inicial de quem está logado + organização
               com o seletor de troca. Nome e e-mail ficam no título da inicial. */}
@@ -532,6 +635,7 @@ export function EstruturaAplicativoV2({
             </form>
           </div>
         </div>
+        )}
       </aside>
 
       {/* Celular: espaço no fim para o conteúdo não ficar atrás da barra inferior

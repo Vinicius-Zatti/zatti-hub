@@ -91,7 +91,7 @@ export function FichaLead({
             <Link href="/escritorio/comercial" className="text-sm font-semibold text-azul-petroleo hover:underline">
               ← Comercial
             </Link>
-            <h1 className="font-display text-2xl font-bold text-azul-noite">{lead.nome}</h1>
+            <h1 data-titulo-proprio="" className="font-display text-2xl font-bold text-azul-noite">{lead.nome}</h1>
           </>
         )}
         <div className="flex flex-wrap items-center gap-2">

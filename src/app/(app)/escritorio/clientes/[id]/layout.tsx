@@ -24,7 +24,7 @@ export default async function ClienteLayout({
           ← Clientes
         </Link>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-2xl font-bold text-azul-noite">{a.organizacaoNome}</h1>
+          <h1 data-titulo-proprio="" className="font-display text-2xl font-bold text-azul-noite">{a.organizacaoNome}</h1>
           <Selo>{ROTULO_ETAPA[a.etapaAtual]}</Selo>
           <Selo tom={TOM_SAUDE[a.saude]}>Saúde: {ROTULO_SAUDE[a.saude]}</Selo>
         </div>
@@ -36,6 +36,7 @@ export default async function ClienteLayout({
         </div>
       </div>
       <SubTabs
+        mesmoNaNavegacaoV2
         items={[
           { label: "Visão geral", href: base },
           { label: "Jornada M.E.G.A.", href: `${base}/jornada` },

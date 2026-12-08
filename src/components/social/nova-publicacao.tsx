@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agendarAction, legendaAction, pedirUploadAction } from "@/app/(app)/escritorio/publicacoes/actions";
-import { salvarHashtagsAction } from "@/app/(social)/social/actions";
+import { salvarHashtagsAction } from "@/app/(app)/social/actions";
 import { enviarMidia, prepararMidia, proporcaoFeed } from "@/components/publicacoes/preparar-midia";
 import { IALegendas } from "@/components/social/ia-legendas";
 import { Icone, IconeRede, type NomeIcone } from "@/components/social/icones";

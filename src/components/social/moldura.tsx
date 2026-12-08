@@ -3,31 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Icone, IconeRede, type NomeIcone } from "@/components/social/icones";
+import { Icone, IconeRede } from "@/components/social/icones";
 import { REDES, ROTULO_REDE, type Perfil } from "@/lib/social/tipos";
 
 /** Moldura do Social, igual à do LK Social: menu de ícones à esquerda, topo com título, perfil, rede, período,
  * tema, notificações e "Nova publicação". Filtros ficam na URL (?perfil=&rede=&dias=). */
 
-type Item = { nome: string; icone: NomeIcone; href?: string };
-const GRUPOS: Item[][] = [
-  [
-    { nome: "Dashboard", icone: "dashboard", href: "/social/dashboard" },
-    { nome: "Calendário", icone: "calendario", href: "/social/calendario" },
-    { nome: "Publicações", icone: "publicacoes", href: "/social/publicacoes" },
-    { nome: "Biblioteca", icone: "biblioteca" },
-    { nome: "Campanhas", icone: "campanhas" },
-  ],
-  [
-    { nome: "Perfis", icone: "perfis", href: "/social/perfis" },
-    { nome: "Caixa de entrada", icone: "caixa" },
-    { nome: "Aprovações", icone: "aprovacoes" },
-  ],
-  [
-    { nome: "Agente de IA", icone: "agente" },
-    { nome: "Analytics", icone: "analytics", href: "/social/analytics" },
-  ],
-];
 const TITULO: Record<string, string> = {
   dashboard: "Dashboard",
   calendario: "Calendário editorial",
@@ -89,49 +70,14 @@ export function MolduraSocial({ perfis, notificacoes, children }: { perfis: Perf
   const dataHoje = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
   const hoje = dataHoje[0].toUpperCase() + dataHoje.slice(1);
 
-  const botaoMenu = (i: Item) => {
-    const ativo = i.href && caminho.startsWith(i.href);
-    const classe = `flex h-[38px] w-[42px] items-center justify-center rounded-xl transition ${ativo ? "bg-[var(--s-destaque)] text-[var(--s-destaque-texto)]" : "text-[var(--s-suave)] hover:bg-[var(--s-cartao)] hover:text-[var(--s-texto)]"} ${i.href ? "" : "opacity-45"}`;
-    return i.href ? (
-      <Link key={i.nome} href={`${i.href}${busca}`} title={i.nome} aria-label={i.nome} className={classe}>
-        <Icone nome={i.icone} className="h-[18px] w-[18px]" />
-      </Link>
-    ) : (
-      <button
-        key={i.nome}
-        type="button"
-        title={`${i.nome} (em breve)`}
-        aria-label={i.nome}
-        onClick={() => setAviso(`"${i.nome}" será liberada nas próximas etapas. Por enquanto estão liberados Dashboard, Calendário, Publicações, Perfis e Analytics.`)}
-        className={classe}
-      >
-        <Icone nome={i.icone} className="h-[18px] w-[18px]" />
-      </button>
-    );
-  };
-
   return (
-    <div className="social-app flex min-h-dvh font-sans" data-tema={tema} data-densidade={prefs.densidade} data-animacoes={prefs.animacoes}>
-      <aside className="sticky top-0 flex h-dvh w-[76px] shrink-0 flex-col items-center gap-3 border-r border-[var(--s-borda)] bg-[var(--s-lateral)] py-3">
-        <Link href="/escritorio" title="Voltar ao Zatti Hub" className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--s-cartao)]">
-          {/* eslint-disable-next-line @next/next/no-img-element -- símbolo da marca, arquivo do logo */}
-          <img src="/brand/zatti-hub-simbolo.svg" alt="Zatti" className="h-7 w-7" />
-        </Link>
-        {GRUPOS.map((g, n) => (
-          <nav key={n} aria-label={`Menu ${n + 1}`} className="flex flex-col items-center gap-2 border-t border-[var(--s-borda)] pt-3">
-            {g.map(botaoMenu)}
-          </nav>
-        ))}
-        <nav aria-label="Configurações" className="flex flex-col items-center gap-2 border-t border-[var(--s-borda)] pt-3">
-          {botaoMenu({ nome: "Configurações", icone: "configuracoes", href: "/social/configuracoes" })}
-        </nav>
-        <span className="mt-auto flex h-8 w-8 items-center justify-center rounded-full bg-[var(--s-destaque)] text-xs font-bold text-[var(--s-destaque-texto)]" title="Vinícius">
-          V
-        </span>
-      </aside>
+    <div className="social-app flex overflow-hidden rounded-2xl border border-[var(--s-borda)] font-sans" data-tema={tema} data-densidade={prefs.densidade} data-animacoes={prefs.animacoes}>
+      {/* Dentro do layout do Hub desde 08/12/2026: as telas do Social viram as
+          sub-abas de Conteúdo > Social (cabeçalho do módulo) e o menu do Hub fica
+          sempre à esquerda, com caminho de volta. O trilho de ícones próprio saiu. */}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[73px] flex-wrap items-center gap-3 border-b border-[var(--s-borda)] bg-[var(--s-fundo)]/95 px-5 py-2 backdrop-blur">
+        <header className="flex min-h-[64px] flex-wrap items-center gap-3 border-b border-[var(--s-borda)] bg-[var(--s-fundo)]/95 px-5 py-2 backdrop-blur">
           <div className="mr-auto">
             <h1 className="font-display text-[28px] font-bold uppercase leading-none tracking-wide">{TITULO[tela] ?? "Social"}</h1>
             <p className="mt-1 text-xs text-[var(--s-suave)]" suppressHydrationWarning>{hoje}</p>

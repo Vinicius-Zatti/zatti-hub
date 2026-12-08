@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { estudarAction, salvarIAAction } from "@/app/(social)/social/actions";
+import { estudarAction, salvarIAAction } from "@/app/(app)/social/actions";
 import { Icone } from "@/components/social/icones";
 import { Aviso, Segmentado, classeBotao } from "@/components/social/ui";
 import type { ConfigIA, ConfigSocial } from "@/lib/social/tipos";

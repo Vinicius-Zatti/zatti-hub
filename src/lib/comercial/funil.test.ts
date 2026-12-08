@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { abaAtiva } from "@/components/escritorio/abas-escritorio";
 import {
   buscarLeads,
   calcularIndicadores,
@@ -114,9 +113,7 @@ describe("funil comercial", () => {
     expect(filtrarLeads(leads, { origem: "", produto: "", desde: "2026-10-01" }).map((l) => l.id)).toEqual(["b"]);
   });
 
-  it("aba Comercial fica ativa nas subpáginas e momento sai no horário de Brasília", () => {
-    expect(abaAtiva("/escritorio/comercial")).toBe("/escritorio/comercial");
-    expect(abaAtiva("/escritorio/comercial/abc")).toBe("/escritorio/comercial");
+  it("momento sai no horário de Brasília", () => {
     expect(formatarMomentoBr("2026-10-02T13:26:43Z")).toBe("02/10/2026 10:26");
   });
 

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { abaAtiva } from "@/components/escritorio/abas-escritorio";
 import {
   APRESENTACAO_VINI,
   IDENTIDADE_VINI,
@@ -124,10 +123,4 @@ describe("Gestão de Clientes - regras puras", () => {
     expect(proximaReuniaoDoCliente(eventos, "", "2026-09-24")).toBeNull();
   });
 
-  it("aba Clientes fica ativa nas páginas do cliente, e Time de IA só na raiz do Escritório", () => {
-    expect(abaAtiva("/escritorio")).toBe("/escritorio");
-    expect(abaAtiva("/escritorio/clientes")).toBe("/escritorio/clientes");
-    expect(abaAtiva("/escritorio/clientes/abc/reunioes")).toBe("/escritorio/clientes");
-    expect(abaAtiva("/agenda/semana")).toBe("/agenda/painel");
-  });
 });

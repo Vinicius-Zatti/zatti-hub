@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { abaAtiva } from "@/components/escritorio/abas-escritorio";
 import {
   diaSemana,
   diasDoPeriodo,
@@ -92,7 +91,4 @@ describe("painel do Instagram", () => {
     ).toEqual(["c", "a", "b"]);
   });
 
-  it("aba Instagram fica ativa no Escritório", () => {
-    expect(abaAtiva("/escritorio/instagram")).toBe("/escritorio/instagram");
-  });
 });

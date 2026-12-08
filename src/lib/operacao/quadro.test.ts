@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { abaAtiva } from "@/components/escritorio/abas-escritorio";
 import {
   SEM_CLIENTE,
   agruparPorColuna,
@@ -157,9 +156,3 @@ describe("prazo das tarefas", () => {
   });
 });
 
-describe("menu", () => {
-  it("aba Operação fica ativa nas suas páginas", () => {
-    expect(abaAtiva("/escritorio/operacao")).toBe("/escritorio/operacao");
-    expect(abaAtiva("/escritorio")).toBe("/escritorio");
-  });
-});

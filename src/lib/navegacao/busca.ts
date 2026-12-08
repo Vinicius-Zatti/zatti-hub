@@ -33,7 +33,12 @@ function entrada(dados: Omit<EntradaBusca, "textoBusca" | "tituloBusca">, sinoni
 
 /** Tudo que a busca pode achar. Atalho vem antes da tela de mesmo destino,
  * que então sai (o "Criar cotação" do menu e o atalho são a mesma coisa). */
-export function montarEntradasBusca(menu: ItemNavegacao[], acoes: AcaoRapida[]): EntradaBusca[] {
+export function montarEntradasBusca(
+  menu: ItemNavegacao[],
+  acoes: AcaoRapida[],
+  /** Sinônimos por destino (área do Vinícius, 08/12/2026: "escritório", "guarda arquivos", "SQL"). */
+  sinonimosPorHref: Readonly<Record<string, string[]>> = {},
+): EntradaBusca[] {
   const lista: EntradaBusca[] = acoes.map((acao) =>
     entrada(
       {
@@ -57,7 +62,12 @@ export function montarEntradasBusca(menu: ItemNavegacao[], acoes: AcaoRapida[]):
   for (const modulo of menu) {
     if (modulo.disabled) continue;
     if (!modulo.sections) {
-      adicionar(entrada({ tipo: "menu", titulo: modulo.label, caminho: "", href: modulo.href, icone: modulo.icone }));
+      adicionar(
+        entrada(
+          { tipo: "menu", titulo: modulo.label, caminho: "", href: modulo.href, icone: modulo.icone },
+          sinonimosPorHref[modulo.href],
+        ),
+      );
       continue;
     }
     for (const secao of modulo.sections) {
@@ -66,7 +76,12 @@ export function montarEntradasBusca(menu: ItemNavegacao[], acoes: AcaoRapida[]):
         const caminho = secao.label === sub.label || secao.label === modulo.label
           ? modulo.label
           : `${modulo.label} > ${secao.label}`;
-        adicionar(entrada({ tipo: "menu", titulo: sub.label, caminho, href: sub.href, icone: modulo.icone }));
+        adicionar(
+          entrada(
+            { tipo: "menu", titulo: sub.label, caminho, href: sub.href, icone: modulo.icone },
+            sinonimosPorHref[sub.href],
+          ),
+        );
       }
     }
   }
@@ -96,11 +111,15 @@ export function pontuar(item: EntradaBusca, termoNormalizado: string): number | 
   return pontos;
 }
 
-/** Sem termo: só os atalhos, na ordem do catálogo (sugestões). Com termo:
+/** Sem termo: só os atalhos, na ordem do catálogo (sugestões); sem atalho, as telas. Com termo:
  * o que casa, do mais para o menos relevante. */
 export function buscarEntradas(entradas: EntradaBusca[], termo: string, limite = 20): EntradaBusca[] {
   const termoNormalizado = normalizarBusca(termo);
-  if (!termoNormalizado) return entradas.filter((item) => item.tipo === "acao").slice(0, limite);
+  if (!termoNormalizado) {
+    // Sem atalho de ação (área do Vinícius), a sugestão são as próprias telas, na ordem do menu.
+    const acoes = entradas.filter((item) => item.tipo === "acao");
+    return (acoes.length > 0 ? acoes : entradas).slice(0, limite);
+  }
   return entradas
     .map((item, ordem) => ({ item, ordem, pontos: pontuar(item, termoNormalizado) }))
     .filter((r): r is { item: EntradaBusca; ordem: number; pontos: number } => r.pontos !== null)

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { abaAtiva } from "@/components/escritorio/abas-escritorio";
 import { chaveCanalSchema, lerRespostaCanais } from "@/lib/canais/canais";
 import { lerCanais, mudarChaveCanal } from "@/lib/canais/vini";
 import { AVISO_VINI_FORA } from "@/lib/operacao/vini";
@@ -113,9 +112,3 @@ describe("cliente do Vini para o quadro", () => {
   });
 });
 
-describe("aba Canais do Escritório", () => {
-  it("fica ativa na página do quadro sem roubar Clientes", () => {
-    expect(abaAtiva("/escritorio/canais")).toBe("/escritorio/canais");
-    expect(abaAtiva("/escritorio/clientes")).toBe("/escritorio/clientes");
-  });
-});

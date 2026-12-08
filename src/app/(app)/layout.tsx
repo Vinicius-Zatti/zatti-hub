@@ -1,11 +1,15 @@
 import { EstruturaAplicativo } from "@/components/estrutura-aplicativo";
 import { EstruturaAplicativoV2 } from "@/components/estrutura-aplicativo-v2";
-import type { ItemNavegacao } from "@/lib/navegacao/tipos";
 import { usaNavegacaoV2 } from "@/lib/navegacao/piloto";
 import { escolherAtalhos } from "@/lib/navegacao/atalhos";
 import { aplicarPermissoesMenu } from "@/lib/permissoes/menu";
 import { acoesDisponiveis } from "@/lib/navegacao/acoes";
 import { montarEntradasBusca } from "@/lib/navegacao/busca";
+import {
+  escolherAtalhosAreaInterna,
+  montarMenuAreaInterna,
+  SINONIMOS_AREA_INTERNA,
+} from "@/lib/navegacao/menu-area-interna";
 import {
   montarMenuRestaurante,
   montarMenuRestaurantePiloto,
@@ -68,54 +72,9 @@ export default async function AppLayout({
       : acesso.unidadeNome;
 
   // Área de trabalho do Vinícius (organização "Zatti HUB", 15/10/2026): menu
-  // próprio, sem módulos de restaurante. Esconder é só UX - a barreira é
-  // `requireMaster()`/`requireEscritorio()` em cada layout e Server Action.
-  const itensAreaInterna: ItemNavegacao[] = [
-    { label: "Início", href: "/inicio", icone: "painel", activePrefix: "/inicio", disabled: false },
-    {
-      label: "Agenda",
-      href: "/agenda/painel",
-      icone: "agenda",
-      activePrefix: "/agenda",
-      disabled: false,
-      sections: [
-        {
-          label: "Agenda",
-          items: [
-            { label: "Painel do dia", href: "/agenda/painel" },
-            { label: "Dia", href: "/agenda/dia" },
-            { label: "Rotina da semana", href: "/agenda/semana" },
-          ],
-        },
-      ],
-    },
-    // Painel de operação (16/10/2026): quadro do que vive no WhatsApp do Vini.
-    { label: "Operação", href: "/escritorio/operacao", icone: "tarefas", activePrefix: "/escritorio/operacao", disabled: false },
-    {
-      label: "Meu Tempo",
-      href: "/meu-tempo/hoje",
-      icone: "meuTempo",
-      activePrefix: "/meu-tempo",
-      disabled: false,
-      sections: [
-        {
-          label: "Meu Tempo",
-          items: [
-            { label: "Hoje", href: "/meu-tempo/hoje" },
-            { label: "Painel mensal", href: "/meu-tempo/painel" },
-            { label: "Histórico", href: "/meu-tempo/historico" },
-            { label: "Configurações", href: "/meu-tempo/configuracoes" },
-          ],
-        },
-      ],
-    },
-    { label: "Comercial", href: "/escritorio/comercial", icone: "financeiro", activePrefix: "/escritorio/comercial", disabled: false },
-    { label: "Clientes", href: "/escritorio/clientes", icone: "organizacao", activePrefix: "/escritorio/clientes", disabled: false },
-    { label: "Conteúdo", href: "/escritorio/conteudo", icone: "marketing", activePrefix: "/escritorio/conteudo", disabled: false },
-    // "/escritorio" é prefixo das quatro (Operação, Comercial, Clientes, Conteúdo); o menu marca o prefixo mais longo.
-    { label: "Time de IA", href: "/escritorio", icone: "escritorio", activePrefix: "/escritorio", disabled: false },
-    { label: "Acessos", href: "/acessos", icone: "acessos", activePrefix: "/acessos", disabled: false },
-  ];
+  // próprio, sem módulos de restaurante (`lib/navegacao/menu-area-interna.ts`).
+  // Desde 08/12/2026 usa a mesma estrutura da Navegação V2 dos clientes.
+  const itensAreaInterna = montarMenuAreaInterna();
 
   // Menu do restaurante: mesmas regras de papel e flags nos dois menus
   // (`lib/navegacao/menu-restaurante.ts`). A unidade piloto da Navegação V2
@@ -139,7 +98,7 @@ export default async function AppLayout({
       {!acesso.areaInterna && acesso.permissoes.estoque !== "sem_acesso" ? <FaixaContagemNaoEnviada /> : null}
       {children}
       {/* Convite para instalar como app: só celular, fora do app instalado, depois do tour. */}
-      <ConviteInstalarApp comBarraInferior={navegacaoV2} />
+      <ConviteInstalarApp comBarraInferior={navegacaoV2 || acesso.areaInterna} />
     </>
   );
 
@@ -151,7 +110,20 @@ export default async function AppLayout({
         <GuardaEdicaoProvider>
           {/* Pendência de sincronização da cotação: fica viva entre telas. */}
           <SincronizadorCotacao />
-          {navegacaoV2 ? (
+          {acesso.areaInterna ? (
+            // Área do Vinícius (08/12/2026): mesma estrutura dos clientes, com busca por sinônimo e sem tour.
+            <EstruturaAplicativoV2
+              {...propsEstrutura}
+              atalhos={escolherAtalhosAreaInterna(itensAreaInterna)}
+              entradasBusca={montarEntradasBusca(itensAreaInterna, [], SINONIMOS_AREA_INTERNA)}
+              unidadeNome={acesso.organizacaoNome}
+              toursVistos={null}
+              inicioHref="/inicio"
+              compacto
+            >
+              {conteudo}
+            </EstruturaAplicativoV2>
+          ) : navegacaoV2 ? (
             // Barra inferior do celular e abas dos módulos: tirados do mesmo menu (papel e flags iguais).
             <EstruturaAplicativoV2
               {...propsEstrutura}

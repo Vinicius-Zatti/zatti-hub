@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { salvarContasAction } from "@/app/(social)/social/actions";
+import { salvarContasAction } from "@/app/(app)/social/actions";
 import { Icone, IconeRede } from "@/components/social/icones";
 import { Aviso, Cartao, classeBotao } from "@/components/social/ui";
 import { CONTA_COM_DADOS, REDES, podePublicar, ROTULO_REDE, type Conta, type ConfigSocial, type Rede } from "@/lib/social/tipos";
