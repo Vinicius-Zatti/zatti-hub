@@ -5,6 +5,7 @@ export const SELO_EMPRESA: Record<Empresa, string | null> = {
   zatti: null,
   horizzon: "Horizzon Work",
   verato: "Verato Construtora",
+  karol: "Projetos da Karol",
 };
 
 export const ROTULO_NIVEL: Record<Nivel, string> = {

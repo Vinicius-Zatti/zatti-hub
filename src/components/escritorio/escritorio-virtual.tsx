@@ -42,6 +42,7 @@ export function EscritorioVirtual({ salas, atualizadoEm }: { salas: SalaMontada[
   const clientes = salas.filter((s) => s.grupo === "clientes");
   const horizzon = salas.filter((s) => s.grupo === "horizzon");
   const verato = salas.filter((s) => s.grupo === "verato");
+  const karol = salas.filter((s) => s.grupo === "karol");
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-5 pb-10">
@@ -76,7 +77,7 @@ export function EscritorioVirtual({ salas, atualizadoEm }: { salas: SalaMontada[
           type="search"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
-          placeholder="Ex.: contrato, DRE, Instagram, onboarding, relatório"
+          placeholder="Ex.: Eliandro, financeiro, contrato, Instagram, iFood"
           className="w-full rounded-lg border border-cinza-claro bg-branco px-3 py-2 text-sm focus:border-ambar focus:outline-none"
         />
         {busca.trim().length >= 2 && (
@@ -128,6 +129,13 @@ export function EscritorioVirtual({ salas, atualizadoEm }: { salas: SalaMontada[
           Verato Construtora - empresa separada. Relatórios de obra e efetivo não se misturam com a Zatti.
         </p>
         {verato.map((s) => <SalaEscritorio key={s.id} sala={s} aoAbrir={setAberta} />)}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-cinza-medio">
+          Projetos da Karol - Revivê e Laços em Vida, empresa separada. Não usa marca, conta nem domínio da Zatti.
+        </p>
+        {karol.map((s) => <SalaEscritorio key={s.id} sala={s} aoAbrir={setAberta} />)}
       </div>
 
       <details className="rounded-lg border border-cinza-claro bg-branco p-3 text-sm text-cinza">

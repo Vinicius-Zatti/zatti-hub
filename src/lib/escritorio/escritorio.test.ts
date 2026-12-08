@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buscarPorAssunto, montarEscritorio } from "./escritorio";
 import { ESTADO } from "./estado";
 import { POSICOES, SALAS } from "./estrutura";
-import { ARQUETIPOS } from "./ocupantes";
+import { ARQUETIPOS, OCUPANTES } from "./ocupantes";
 import { RESPONSABILIDADES } from "./responsabilidades";
 
 const porId = new Map(POSICOES.map((p) => [p.id, p]));
@@ -31,7 +31,7 @@ describe("estrutura do Time de IA", () => {
     }
   });
 
-  it.each(["horizzon", "verato"] as const)("%s não responde a posição de outra empresa", (empresa) => {
+  it.each(["horizzon", "verato", "karol"] as const)("%s não responde a posição de outra empresa", (empresa) => {
     const posicoes = POSICOES.filter((x) => salaDe(x.id)?.empresa === empresa);
     expect(posicoes.length).toBeGreaterThan(0);
     for (const p of posicoes) {
@@ -60,5 +60,43 @@ describe("estrutura do Time de IA", () => {
   it("busca por assunto ignora acento e caixa", () => {
     const { salas } = montarEscritorio();
     expect(buscarPorAssunto(salas, "CONCILIACAO").map((p) => p.id)).toContain("bpo-financeiro");
+  });
+
+  // 08/12/2026, Vinícius: "por que o Eliandro não aparece no Escritório?". Posição de agente sem nome
+  // próprio (ou com nome genérico) não passa mais.
+  it("todo agente tem nome próprio, nunca genérico", () => {
+    for (const p of POSICOES.filter((x) => x.ocupanteId)) {
+      const o = OCUPANTES[p.ocupanteId!];
+      expect(o, p.id).toBeDefined();
+      expect(o.nome.trim().length, p.id).toBeGreaterThan(1);
+      expect(o.nome, p.id).not.toMatch(/^(agente|usu[aá]rio|ia)/i);
+      expect(o.descricao.trim().length, p.id).toBeGreaterThan(10);
+    }
+    const { salas } = montarEscritorio();
+    for (const p of salas.flatMap((s) => s.posicoes).filter((x) => x.ocupanteId)) {
+      expect(p.ocupante?.nome, p.id).toBeTruthy();
+    }
+  });
+
+  it.each([
+    ["eliandro", "bpo-execucao"],
+    ["financeiro", "bpo-execucao"],
+    ["helena", "design"],
+    ["ifood", "delivery"],
+    ["the house", "cs-th"],
+    ["lauro", "vrt-agente"],
+    ["bianca", "lv-projetos"],
+  ])('"quem cuida de %s" acha %s', (termo, id) => {
+    const { salas } = montarEscritorio();
+    expect(buscarPorAssunto(salas, termo).map((p) => p.id)).toContain(id);
+  });
+
+  it("agentes com comando estão nas salas certas", () => {
+    const sala = (oc: string) => salaDe(POSICOES.find((p) => p.ocupanteId === oc)!.id)?.id;
+    expect(sala("eliandro")).toBe("clientes");
+    expect(sala("bruno-trafego")).toBe("horizzon");
+    expect(sala("lauro")).toBe("verato");
+    expect(sala("bianca")).toBe("karol");
+    expect(sala("anderson")).toBe("produto");
   });
 });

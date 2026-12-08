@@ -32,12 +32,8 @@ export function Avatar({ posicao }: { posicao: PosicaoMontada }) {
 function CartaoPosicao({ posicao, aoAbrir }: { posicao: PosicaoMontada; aoAbrir: () => void }) {
   const vaga = posicao.ocupanteId === null;
   const situacao = SITUACAO[posicao.estado.situacao];
-  // Ocupante com nome próprio vence; agente genérico mostra o nome de inspiração.
-  const nome = vaga
-    ? "Posição vaga"
-    : posicao.ocupanteId !== "agente"
-      ? posicao.ocupante?.nome
-      : posicao.arquetipo?.nome ?? posicao.ocupante?.nome;
+  // Todo ocupante tem nome próprio (08/12/2026); o arquétipo aparece só no detalhe, como inspiração.
+  const nome = vaga ? "Posição vaga" : posicao.ocupante?.nome;
   return (
     <button
       type="button"

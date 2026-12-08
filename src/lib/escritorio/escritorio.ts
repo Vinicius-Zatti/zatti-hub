@@ -84,14 +84,14 @@ export function normalizar(texto: string): string {
   return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 
-/** "Quem cuida de...": procura no cargo, nos assuntos e nas responsabilidades. */
+/** "Quem cuida de...": procura no nome do ocupante, no cargo, nos assuntos e nas responsabilidades. */
 export function buscarPorAssunto(salas: SalaMontada[], termo: string): PosicaoMontada[] {
   const busca = normalizar(termo);
   if (busca.length < 2) return [];
   return salas
     .flatMap((s) => s.posicoes)
     .filter((p) =>
-      [p.cargo, ...p.responsabilidade.assuntos, ...p.responsabilidade.responsabilidades].some((t) =>
+      [p.ocupante?.nome ?? "", p.cargo, ...p.responsabilidade.assuntos, ...p.responsabilidade.responsabilidades].some((t) =>
         normalizar(t).includes(busca),
       ),
     );
