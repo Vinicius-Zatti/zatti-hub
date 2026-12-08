@@ -197,7 +197,7 @@ export function PainelDiarioAgenda({
   const irPara = (d: string) => router.push(d === hoje ? "/agenda/painel" : `/agenda/painel?data=${d}`);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-28">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-6 lg:pb-28">
       <header className="flex flex-col gap-2">
         <h1 className="font-display text-2xl font-bold text-azul-noite">Painel do dia {formatarDataBr(data)}</h1>
         <p className="text-sm text-cinza-medio">
@@ -245,8 +245,9 @@ export function PainelDiarioAgenda({
         ))
       )}
 
+      {/* No celular o Hub tem barra de navegação fixa embaixo: aqui o envio fica no fim da lista; barra fixa só no desktop. */}
       {respondiveis.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-cinza-claro bg-branco px-4 py-3">
+        <div className="rounded-lg border border-cinza-claro bg-branco px-4 py-3 lg:fixed lg:inset-x-0 lg:bottom-0 lg:z-20 lg:rounded-none lg:border-x-0 lg:border-b-0">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             <span className="text-sm text-cinza-medio">
               {respondidos} de {respondiveis.length} respondidos{pendentes.length ? `, ${pendentes.length} sem enviar` : ""}
