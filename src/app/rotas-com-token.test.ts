@@ -11,7 +11,7 @@ function rotasComToken(pasta: string): string[] {
   return readdirSync(pasta, { withFileTypes: true }).flatMap((item) => {
     const caminho = join(pasta, item.name);
     if (item.isDirectory()) return rotasComToken(caminho);
-    if (item.name !== "route.ts" || !/tokenValido\(|tokenAtor\(/.test(readFileSync(caminho, "utf8"))) return [];
+    if (item.name !== "route.ts" || !/tokenValido\(|tokenAtor\(|agenteDoToken\(/.test(readFileSync(caminho, "utf8"))) return [];
     return ["/api/" + relative(API, pasta).split(sep).join("/")];
   });
 }
@@ -23,6 +23,7 @@ describe("rotas com token próprio", () => {
     expect(rotas).toContain("/api/financeiro/sefaz/pendencias");
     expect(rotas).toContain("/api/financeiro/sefaz/progresso");
     expect(rotas).toContain("/api/equipe/acesso");
+    expect(rotas).toContain("/api/financeiro/agente");
   });
 
   it.each(rotas)("%s passa pelo middleware sem sessão", (rota) => {
