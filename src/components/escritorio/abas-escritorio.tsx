@@ -16,7 +16,7 @@ const ABAS = [
   { label: "Instagram", href: "/escritorio/instagram", prefixo: "/escritorio/instagram" },
   // Publicações virou o Social (clone do LK com a marca Zatti, 05/12/2026), em tela cheia.
   { label: "Social", href: "/social/dashboard", prefixo: "/social" },
-  { label: "Agenda", href: "/agenda/dia", prefixo: "/agenda" },
+  { label: "Agenda", href: "/agenda/painel", prefixo: "/agenda" },
   { label: "Operação", href: "/escritorio/operacao", prefixo: "/escritorio/operacao" },
   { label: "Meu Tempo", href: "/meu-tempo/hoje", prefixo: "/meu-tempo" },
 ];

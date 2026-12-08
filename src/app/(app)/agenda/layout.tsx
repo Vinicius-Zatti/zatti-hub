@@ -3,6 +3,7 @@ import { SubTabs } from "@/components/sub-tabs";
 import { requireAgenda } from "@/lib/acesso";
 
 const SUB_ITEMS = [
+  { label: "Painel do dia", href: "/agenda/painel" },
   { label: "Dia", href: "/agenda/dia" },
   { label: "Rotina da semana", href: "/agenda/semana" },
 ];

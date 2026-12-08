@@ -74,7 +74,7 @@ export default async function AppLayout({
     { label: "Início", href: "/inicio", icone: "painel", activePrefix: "/inicio", disabled: false },
     {
       label: "Agenda",
-      href: "/agenda/dia",
+      href: "/agenda/painel",
       icone: "agenda",
       activePrefix: "/agenda",
       disabled: false,
@@ -82,6 +82,7 @@ export default async function AppLayout({
         {
           label: "Agenda",
           items: [
+            { label: "Painel do dia", href: "/agenda/painel" },
             { label: "Dia", href: "/agenda/dia" },
             { label: "Rotina da semana", href: "/agenda/semana" },
           ],
