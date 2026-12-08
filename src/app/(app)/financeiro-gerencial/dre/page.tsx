@@ -1,9 +1,12 @@
 import { requireRelatorioFinanceiro, temPermissao } from "@/lib/acesso";
-import { listarCategorias, listarEstoqueMensal, listarSaidasSemReceita } from "@/lib/banco/financeiro-gerencial";
+import { listarCategorias, listarEstoqueMensal, listarLancamentos, listarSaidasSemReceita } from "@/lib/banco/financeiro-gerencial";
 import { carregarBaseFinanceira, listarParametrosProvisao, listarReversoesProvisao } from "@/lib/banco/financeiro-gerencial-v1";
 import { carregarSugestoesEstoqueContagem } from "@/lib/banco/financeiro-contagem";
 import { montarDreAnualDaUnidade } from "@/lib/financeiro-gerencial/dre-unidade";
 import { DreVisualizacao } from "@/components/financeiro-gerencial/dre-visualizacao";
+import { lancamentosParaDetalhe } from "@/lib/financeiro-gerencial/dre-detalhe";
+
+const PAPEIS_PROVISAO = new Set(["cmo_decimo_terceiro", "cmo_ferias", "cmo_multa_fgts"]);
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +20,7 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
 
   // Carga completa (não só o ano): o saldo das provisões depende do
   // histórico inteiro da unidade.
-  const [{ lancamentos: todosLancamentos }, categorias, estoques, saidasSemReceita, parametros, reversoes, sugestoesContagem] = await Promise.all([
+  const [{ lancamentos: todosLancamentos, baixas }, categorias, estoques, saidasSemReceita, parametros, reversoes, sugestoesContagem, lancamentosDoAno] = await Promise.all([
     carregarBaseFinanceira(acesso.unidadeId),
     listarCategorias(acesso.unidadeId),
     listarEstoqueMensal(acesso.unidadeId),
@@ -26,10 +29,16 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
     listarReversoesProvisao(acesso.unidadeId),
     // Fase 3 (13/10): sugestão de estoque final vinda da Contagem, só leitura.
     carregarSugestoesEstoqueContagem(acesso, ano),
+    // Detalhe das contas (08/12/2026): clicar no valor mostra os lançamentos que o formam.
+    listarLancamentos(acesso.unidadeId, { de: `${ano}-01-01`, ate: `${ano}-12-31` }),
   ]);
 
   // Mesmo cálculo do Painel M.E.G.A. (função compartilhada, sem fórmula nova).
   const { dreAnual, estoquesDoAno } = montarDreAnualDaUnidade({ ano, todosLancamentos, categorias, estoques, parametros, reversoes });
+
+  const detalheLancamentos = lancamentosParaDetalhe(lancamentosDoAno, baixas, ano);
+  // Provisões vêm do motor de Provisões, não de lançamento: não abrem detalhe.
+  const contasLancaveis = categorias.filter((c) => c.nivel === "conta" && !(c.papelDre && PAPEIS_PROVISAO.has(c.papelDre))).map((c) => c.id);
 
   const saidasSemReceitaDoAno = saidasSemReceita.filter((s) => s.competencia.startsWith(`${ano}-`));
 
@@ -41,6 +50,8 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
       sugestoesContagem={sugestoesContagem}
       saidasSemReceitaDoAno={saidasSemReceitaDoAno}
       podeGerir={podeGerir}
+      detalheLancamentos={detalheLancamentos}
+      contasLancaveis={contasLancaveis}
     />
   );
 }

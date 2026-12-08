@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Th } from "@/components/tabela";
 import {
@@ -17,7 +17,9 @@ import { BotaoColunasDre, useColunasVisiveis, type ColunaDre } from "@/component
 import { DicaCalculo } from "@/components/dica-calculo";
 import { DadosComplementaresDre } from "@/components/financeiro-gerencial/dados-complementares-dre";
 import { SaidasSemReceitaDre } from "@/components/financeiro-gerencial/saidas-sem-receita-dre";
-import { MESES_ABREVIADOS, type DreAnual } from "@/lib/financeiro-gerencial/dre-anual";
+import { MESES_ABREVIADOS, type DreAnual, type LinhaDreAnual } from "@/lib/financeiro-gerencial/dre-anual";
+import { DreDetalheConta } from "@/components/financeiro-gerencial/dre-detalhe-conta";
+import { contasDetalhaveis, lancamentosDaConta, type LancamentoDetalhe } from "@/lib/financeiro-gerencial/dre-detalhe";
 import { mesDoResumo, montarQuadrosDre, type Quadro, type ValorQuadro } from "@/lib/financeiro-gerencial/quadros-dre";
 import { EXPLICACAO_CALCULO } from "@/lib/financeiro-gerencial/explicacoes-dre";
 import { avisosDre, mesesConsiderados, mesesJaIniciados, MESES_POR_EXTENSO } from "@/lib/financeiro-gerencial/dre-avisos";
@@ -106,7 +108,13 @@ export function DreVisualizacao({
   sugestoesContagem,
   saidasSemReceitaDoAno,
   podeGerir,
+  detalheLancamentos = [],
+  contasLancaveis = [],
 }: {
+  /** Lançamentos do ano para o detalhe ao clicar numa conta (08/12/2026). */
+  detalheLancamentos?: LancamentoDetalhe[];
+  /** Ids das contas que vêm de lançamento (provisões ficam de fora). */
+  contasLancaveis?: string[];
   dreAnual: DreAnual;
   ano: number;
   estoquesDoAno: (EstoqueMensal | null)[];
@@ -118,7 +126,23 @@ export function DreVisualizacao({
   const router = useRouter();
   const navegar = (novoAno: number) => router.push(`/financeiro-gerencial/dre?ano=${novoAno}`);
   const [expandidas, setExpandidas] = useState<Set<string>>(new Set());
-  const { visiveis, alternar: alternarColuna, mostrarTodas, desmarcarTodas } = useColunasVisiveis(COLUNAS_NUMERICAS);
+  const { visiveis, alternar: alternarColunaBase, mostrarTodas: mostrarTodasBase, desmarcarTodas: desmarcarTodasBase } = useColunasVisiveis(COLUNAS_NUMERICAS);
+  // Mês escolhido à mão para os quadros; mexer nas Colunas volta a seguir as Colunas.
+  const [mesQuadrosEscolhido, setMesQuadrosEscolhido] = useState<number | null>(null);
+  const alternarColuna = (id: string) => {
+    setMesQuadrosEscolhido(null);
+    alternarColunaBase(id);
+  };
+  const mostrarTodas = () => {
+    setMesQuadrosEscolhido(null);
+    mostrarTodasBase();
+  };
+  const desmarcarTodas = () => {
+    setMesQuadrosEscolhido(null);
+    desmarcarTodasBase();
+  };
+  const [detalhe, setDetalhe] = useState<{ linha: LinhaDreAnual; meses: number[] } | null>(null);
+  const detalhaveis = useMemo(() => contasDetalhaveis(dreAnual.linhas, new Set(contasLancaveis)), [dreAnual.linhas, contasLancaveis]);
 
   function alternar(id: string) {
     setExpandidas((atual) => {
@@ -134,10 +158,11 @@ export function DreVisualizacao({
   const mesesMarcados = MESES_ABREVIADOS.map((_, indice) => indice).filter((indice) => visiveis.has(`mes_${indice}`));
   const nomeCompleto = mesesMarcados.length <= 1;
 
-  // Quadros do topo (25/09): sempre o resumo de UM mês de competência (o mês
-  // corrente; em outro ano, o último mês com receita), independente das
-  // Colunas, com comparativo contra o mês anterior e a média do trimestre.
-  const mesResumo = mesDoResumo(ano, dreAnual.linhas);
+  // Quadros do topo: o resumo de UM mês de competência, com comparativo contra o
+  // mês anterior e a média do trimestre. Qual mês (Vinícius, 08/12/2026): o escolhido no
+  // seletor dos quadros; senão, com um mês só marcado nas Colunas, esse mês; senão o padrão
+  // de 25/09 (mês corrente; em outro ano, o último mês com receita).
+  const mesResumo = mesQuadrosEscolhido ?? (mesesMarcados.length === 1 ? mesesMarcados[0] : mesDoResumo(ano, dreAnual.linhas));
   const quadros = montarQuadrosDre(dreAnual.linhas, mesResumo);
   const nomeMesResumo = `${MESES_POR_EXTENSO[mesResumo]} de ${ano}`;
   // Inventário e Venda de Produtos só são cobrados de mês que já começou
@@ -198,6 +223,25 @@ export function DreVisualizacao({
       {avisos.map((aviso) => (
         <AvisoPendenciaDre key={aviso.id} titulo={aviso.titulo} texto={aviso.texto} />
       ))}
+
+      <div className="flex flex-wrap items-center gap-2 text-sm text-cinza">
+        <label htmlFor="mes-quadros" className="font-semibold text-azul-noite">
+          Mês dos quadros
+        </label>
+        <select
+          id="mes-quadros"
+          value={mesResumo}
+          onChange={(e) => setMesQuadrosEscolhido(Number(e.target.value))}
+          className="rounded-md border border-cinza-claro px-3 py-1.5 text-sm text-cinza"
+        >
+          {MESES_POR_EXTENSO.map((nome, indice) => (
+            <option key={nome} value={indice}>
+              {nome}
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-cinza-medio">Com um mês só marcado em Colunas, os quadros seguem esse mês.</span>
+      </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <QuadroResumo
@@ -281,6 +325,13 @@ export function DreVisualizacao({
                   avisos={avisosPorLinha}
                   dicas={EXPLICACAO_CALCULO}
                   primeiroMesPrevisto={dreAnual.primeiroMesPrevisto}
+                  detalhaveis={detalhaveis}
+                  onAbrirDetalhe={(linha, meses) => {
+                    const realizados = Array.from({ length: Math.min(dreAnual.primeiroMesPrevisto, 12) }, (_, i) => i);
+                    // Clique no nome: os meses marcados em Colunas (ou o ano até agora).
+                    const escolhidos = meses ?? (mesesMarcados.length > 0 && mesesMarcados.length < 12 ? mesesMarcados : realizados);
+                    setDetalhe({ linha, meses: escolhidos });
+                  }}
                 />
               ))}
             </tbody>
@@ -290,6 +341,24 @@ export function DreVisualizacao({
           <p className="text-xs text-cinza-medio">Meses futuros em cinza: previsão com o que já está lançado.</p>
         )}
       </div>
+
+      {detalhe && (
+        <DreDetalheConta
+          aberto
+          onFechar={() => setDetalhe(null)}
+          conta={detalhe.linha.rotulo}
+          periodo={
+            detalhe.meses.length === 1
+              ? `${MESES_POR_EXTENSO[detalhe.meses[0]]} de ${ano}`
+              : `${MESES_ABREVIADOS[detalhe.meses[0]]} a ${MESES_ABREVIADOS[detalhe.meses[detalhe.meses.length - 1]]} de ${ano}`
+          }
+          valorNaDre={detalhe.meses.reduce<number | null>((soma, i) => {
+            const v = detalhe.linha.valoresPorMes[i];
+            return v === null || v === undefined ? soma : Math.round(((soma ?? 0) + v) * 100) / 100;
+          }, null)}
+          lancamentos={lancamentosDaConta(detalheLancamentos, detalhe.linha.id, ano, detalhe.meses)}
+        />
+      )}
 
       <DadosComplementaresDre ano={ano} estoquesDoAno={estoquesDoAno} sugestoesContagem={sugestoesContagem} podeGerir={podeGerir} />
       <SaidasSemReceitaDre ano={ano} saidasSemReceitaDoAno={saidasSemReceitaDoAno} podeGerir={podeGerir} />

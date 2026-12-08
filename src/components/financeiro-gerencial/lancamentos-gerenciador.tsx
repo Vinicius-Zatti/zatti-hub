@@ -188,6 +188,22 @@ export function LancamentosGerenciador({
   }, [pedeNovo, parametros, pathname, router]);
   const [criandoDocumento, setCriandoDocumento] = useState(false);
   const [editando, setEditando] = useState<Lancamento | null>(null);
+  // `?editar=<id>` (detalhe da conta na DRE, 08/12/2026): abre a edição daquele lançamento
+  // e o parâmetro sai da URL, para o F5 não reabrir.
+  const pedeEditar = parametros.get("editar");
+  const [pedeEditarAnterior, setPedeEditarAnterior] = useState<string | null>(null);
+  if (pedeEditar !== pedeEditarAnterior) {
+    setPedeEditarAnterior(pedeEditar);
+    const alvo = pedeEditar ? lancamentos.find((l) => l.id === pedeEditar) : undefined;
+    if (alvo) setEditando(alvo);
+  }
+  useEffect(() => {
+    if (!pedeEditar) return;
+    const restantes = new URLSearchParams(parametros.toString());
+    restantes.delete("editar");
+    const consulta = restantes.toString();
+    router.replace(consulta ? `${pathname}?${consulta}` : pathname, { scroll: false });
+  }, [pedeEditar, parametros, pathname, router]);
   const rotuloData = rotuloDataParcela(tipo);
 
   const opcoesCategoriaFiltro = useMemo(() => listarContasComCaminho(categorias, { incluirProvisao: tipo === "despesa" }), [categorias, tipo]);
