@@ -21,6 +21,7 @@ const SITUACAO: Record<CanalCliente["situacao"], { rotulo: string; classe: strin
   ativo: { rotulo: "Ativo", classe: "bg-verde/10 text-verde" },
   desligado: { rotulo: "Desligado", classe: "bg-cinza-claro text-cinza-medio" },
   provisorio: { rotulo: "Provisório", classe: "bg-ambar/15 text-azul-noite" },
+  inativo: { rotulo: "Inativo", classe: "bg-cinza-claro text-cinza-medio" },
 };
 
 /** Quadro Canais dos clientes (Vinícius, 07/12/2026): uma linha por canal,
