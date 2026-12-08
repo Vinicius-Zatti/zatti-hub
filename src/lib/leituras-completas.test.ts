@@ -85,6 +85,22 @@ describe("nomesPorUserId (Financeiro) - ids em lotes", () => {
     expect(nomes.get("user01233")).toBe("Nome user01233");
   });
 
+  it("agente financeiro sem perfil visível aparece pelo nome do agente; o resto segue 'Usuário'", async () => {
+    banco.tabelas.perfis.push({ id: "humano", nome: "Ana" });
+    const chamadas: unknown[] = [];
+    const cliente = Object.assign(Object.create(banco.cliente as object), {
+      rpc: async (nome: string, args: unknown) => {
+        chamadas.push({ nome, args });
+        return { data: [{ user_id: "agente", nome: "Eliandro (agente)" }], error: null };
+      },
+    });
+    const nomes = await nomesPorUserId(cliente as never, ["humano", "agente", "sumido"]);
+    expect(chamadas).toEqual([{ nome: "fin_nomes_agentes", args: { p_user_ids: ["agente", "sumido"] } }]);
+    expect(nomes.get("humano")).toBe("Ana");
+    expect(nomes.get("agente")).toBe("Eliandro (agente)");
+    expect(nomes.get("sumido") ?? "Usuário").toBe("Usuário");
+  });
+
   it("erro na leitura lança erro, nunca vira 'Usuário'", async () => {
     banco.tabelas.perfis.push({ id: "a", nome: "A" });
     banco.falharNaLeitura.perfis = 1;
