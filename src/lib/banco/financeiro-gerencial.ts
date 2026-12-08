@@ -61,6 +61,17 @@ export async function nomesPorUserId(supabase: SupabaseClient, userIds: string[]
   for (const p of perfis) {
     mapa.set(p.id, p.nome?.trim() || "Usuário");
   }
+  // Agente financeiro (Eliandro) não tem perfil visível pela equipe: nome vem de fin_nomes_agentes.
+  // Se a função falhar, o autor segue "Usuário" (genérico, nunca nome errado).
+  const semNome = idsUnicos.filter((id) => !mapa.has(id) || mapa.get(id) === "Usuário");
+  if (semNome.length > 0) {
+    try {
+      const { data } = await supabase.rpc("fin_nomes_agentes", { p_user_ids: semNome });
+      for (const a of (data ?? []) as { user_id: string; nome: string }[]) mapa.set(a.user_id, a.nome);
+    } catch {
+      // Sem a função (banco sem a migração): segue "Usuário".
+    }
+  }
   return mapa;
 }
 
