@@ -6,7 +6,17 @@ import { useNavegacaoV2 } from "@/components/navegacao-v2/contexto";
 
 /** `fixoNoTopo`: o menu de abas acompanha a rolagem da página (sticky),
  * com o fundo da página por trás pra não sobrepor o conteúdo. */
-export function SubTabs({ items, fixoNoTopo = false }: { items: { label: string; href: string }[]; fixoNoTopo?: boolean }) {
+/** `mesmoNaNavegacaoV2`: abas que não saem do menu (as de cada cliente, com o id
+ * na rota) continuam na tela dentro da Navegação V2. */
+export function SubTabs({
+  items,
+  fixoNoTopo = false,
+  mesmoNaNavegacaoV2 = false,
+}: {
+  items: { label: string; href: string }[];
+  fixoNoTopo?: boolean;
+  mesmoNaNavegacaoV2?: boolean;
+}) {
   const pathname = usePathname();
   // Piloto da Navegação V2: as abas do módulo vêm do cabeçalho novo, tirado do menu.
   const navegacaoV2 = useNavegacaoV2();
@@ -23,7 +33,7 @@ export function SubTabs({ items, fixoNoTopo = false }: { items: { label: string;
     })
     .sort((a, b) => b.href.split("?")[0].length - a.href.split("?")[0].length)[0]?.href;
 
-  if (navegacaoV2) return null;
+  if (navegacaoV2 && !mesmoNaNavegacaoV2) return null;
 
   return (
     <div

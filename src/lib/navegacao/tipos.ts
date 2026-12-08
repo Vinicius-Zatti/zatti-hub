@@ -20,6 +20,9 @@ export type ItemNavegacao = {
    * seções servem só às abas do cabeçalho, à busca e às permissões (Início do
    * piloto, cuja aba Dashboard fica só no cabeçalho). */
   linkDireto?: boolean;
+  /** Título do grupo no menu lateral (área do Vinícius, 08/12/2026). O título
+   * aparece antes do primeiro item de cada grupo; sem grupo, a lista é corrida. */
+  grupo?: string;
 };
 
 /** Módulo ativo pelo prefixo mais longo: na área do Vinícius "/escritorio"

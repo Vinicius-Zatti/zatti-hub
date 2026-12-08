@@ -80,12 +80,15 @@ export function InicioAreaInterna({
   inicio,
   assinaturas,
   falhas,
+  painel,
 }: {
   hoje: string;
   nome: string | null;
   inicio: Inicio;
   assinaturas: AssinaturaResumo[];
   falhas: Falhas;
+  /** Itens do Painel do dia; null = leitura falhou. */
+  painel: { total: number; pendentes: number } | null;
 }) {
   const { agenda, comercial, clientes, conteudo } = inicio;
   const primeiroNome = nome?.trim().split(/\s+/)[0];
@@ -94,7 +97,7 @@ export function InicioAreaInterna({
     <div className="flex flex-col gap-6">
       <header>
         <p className="text-sm font-medium text-cinza-medio">{formatarDataBr(hoje)}</p>
-        <h1 className="mt-2 font-display text-3xl font-bold text-azul-noite sm:text-4xl">
+        <h1 data-titulo-proprio="" className="mt-2 font-display text-3xl font-bold text-azul-noite sm:text-4xl">
           {saudacao()}
           {primeiroNome ? `, ${primeiroNome}` : ""}
         </h1>
@@ -102,6 +105,8 @@ export function InicioAreaInterna({
           Sua área de trabalho na Zatti HUB: o dia, o comercial, os clientes e o conteúdo numa tela só.
         </p>
       </header>
+
+      <PortaDeEntrada painel={painel} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Cartao titulo="Agenda de hoje" link="/agenda/dia" rotuloLink="Abrir o dia">
@@ -326,5 +331,58 @@ export function InicioAreaInterna({
         </Cartao>
       </div>
     </div>
+  );
+}
+
+/** Telas do dia a dia de Vinícius, na ordem do menu (08/12/2026). */
+const ATALHOS_INICIO = [
+  { rotulo: "Operação", href: "/escritorio/operacao" },
+  { rotulo: "Clientes", href: "/escritorio/clientes" },
+  { rotulo: "Canais", href: "/escritorio/canais" },
+  { rotulo: "Comercial", href: "/escritorio/comercial" },
+  { rotulo: "Conteúdo", href: "/escritorio/conteudo" },
+  { rotulo: "Escritório", href: "/escritorio" },
+  { rotulo: "Meu Tempo", href: "/meu-tempo/hoje" },
+];
+
+/** Topo do Início: o Painel do dia (onde a Agenda deixa o que precisa dele) e os atalhos. */
+function PortaDeEntrada({ painel }: { painel: { total: number; pendentes: number } | null }) {
+  const resumo =
+    painel === null
+      ? "Não consegui ler o painel agora; abra para ver."
+      : painel.total === 0
+        ? "A Agenda ainda não montou o painel de hoje."
+        : painel.pendentes === 0
+          ? `Tudo respondido (${painel.total} ${painel.total === 1 ? "item" : "itens"}).`
+          : `${painel.pendentes} de ${painel.total} ${painel.total === 1 ? "item espera" : "itens esperam"} a sua resposta.`;
+  return (
+    <section aria-label="Atalhos do dia" className="flex flex-col gap-3 lg:flex-row lg:items-stretch">
+      <Link
+        href="/agenda/painel"
+        className="group flex min-w-0 flex-1 items-center gap-4 rounded-xl bg-azul-noite p-5 text-branco shadow-sm transition-colors hover:bg-azul-petroleo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar"
+      >
+        <span className="flex h-12 min-w-12 shrink-0 items-center justify-center rounded-full bg-ambar px-3 text-xl font-bold text-azul-noite">
+          {painel?.pendentes ?? "?"}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-xl font-bold">Painel do dia</span>
+          <span className="block text-sm text-white/75">{resumo}</span>
+        </span>
+        <span aria-hidden="true" className="text-2xl text-ambar transition-transform group-hover:translate-x-1">
+          &rarr;
+        </span>
+      </Link>
+      <nav aria-label="Telas mais usadas" className="flex flex-wrap content-center gap-2 lg:max-w-md">
+        {ATALHOS_INICIO.map((atalho) => (
+          <Link
+            key={atalho.href}
+            href={atalho.href}
+            className="rounded-lg border border-cinza-claro bg-branco px-3 py-2 text-sm font-semibold text-azul-noite transition-colors hover:border-ambar focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar"
+          >
+            {atalho.rotulo}
+          </Link>
+        ))}
+      </nav>
+    </section>
   );
 }

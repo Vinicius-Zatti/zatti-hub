@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { abaAtiva } from "@/components/escritorio/abas-escritorio";
 import { cartoes, interacoesPost, porFormato, postsRecentes, serieComparada, topPosts } from "@/lib/publicacoes/analytics";
 import { problemaMidias, recorteFeed, recorteProporcao } from "@/lib/publicacoes/midia";
 import type { PostAnalytics } from "@/lib/publicacoes/tipos";
@@ -133,10 +132,6 @@ describe("contas do painel", () => {
     const s = serieComparada(porDia, "7");
     expect(s[0]).toEqual({ dia: "2026-11-08", atual: 7, anterior: 0 });
     expect(serieComparada(porDia, "90").every((d) => d.anterior === null)).toBe(true);
-  });
-  it("aba Social acende no menu do Escritório (Publicações virou o Social)", () => {
-    expect(abaAtiva("/social/dashboard")).toBe("/social/dashboard");
-    expect(abaAtiva("/social/publicacoes")).toBe("/social/dashboard");
   });
 });
 

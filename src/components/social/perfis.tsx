@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { salvarPerfisAction } from "@/app/(social)/social/actions";
+import { salvarPerfisAction } from "@/app/(app)/social/actions";
 import { Icone } from "@/components/social/icones";
 import { Aviso, Cartao, classeBotao } from "@/components/social/ui";
 import type { ConfigSocial, Perfil } from "@/lib/social/tipos";

@@ -197,7 +197,7 @@ export function BuscaGlobal({ entradas, aoFechar }: { entradas: EntradaBusca[]; 
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
           <p className="px-2 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-cinza-medio">
-            {semTermo ? "Atalhos" : `${resultados.length} ${resultados.length === 1 ? "resultado" : "resultados"}`}
+            {semTermo ? (resultados.some((r) => r.tipo === "acao") ? "Atalhos" : "Telas") : `${resultados.length} ${resultados.length === 1 ? "resultado" : "resultados"}`}
           </p>
           {resultados.length === 0 ? (
             <p className="px-2 py-4 text-sm text-cinza-medio">
