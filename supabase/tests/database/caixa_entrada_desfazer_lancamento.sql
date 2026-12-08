@@ -66,8 +66,12 @@ select results_eq($$ select situacao, lancamento_id, documento_id from fin_caixa
   $$ values ('anexado'::text, '00000000-0000-0000-0000-0000000cda03'::uuid, null::uuid),
             ('anexado'::text, '00000000-0000-0000-0000-0000000cda03'::uuid, null::uuid) $$,
   'com destino: comprovantes anexados ao lançamento que fica');
+reset role;
 select is((select count(*)::int from logs_auditoria where acao = 'desfazer_caixa_entrada_da_nota'
-  and entidade_id = '00000000-0000-0000-0000-0000000cdd01'), 1, 'log com a foto');
+  and entidade_id = '00000000-0000-0000-0000-0000000cdd01'
+  and dados_antigos->'entradas' is not null), 1, 'log com a foto');
+set local role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-0000000cd001');
 select is(public.fin_caixa_entrada_desfazer_lancamento('uni-cd', '00000000-0000-0000-0000-0000000cdd01', 'Conta lançada em dobro'),
   0, 'rodar de novo não muda nada');
 
