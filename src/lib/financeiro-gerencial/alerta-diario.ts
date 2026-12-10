@@ -4,7 +4,8 @@ import { formatarDataBr } from "./datas";
 // "oi Vinicius hoje temos essas contas vencendo 1) ... e por ai vai". Função pura: o Hub monta o
 // texto, o Vini só envia. Sem emoji, sem travessão.
 
-export type ContaDoDia = { contraparte: string | null; descricao: string; numero: string | null; saldoCentavos: number };
+/** saldoCentavos null = valor a confirmar (fatura sem valor ou conta fixa com valor simbólico). */
+export type ContaDoDia = { contraparte: string | null; descricao: string; numero: string | null; saldoCentavos: number | null; observacao?: string | null };
 export type ResumoAlerta = {
   nomeDestinatario: string;
   unidadeNome: string;
@@ -42,10 +43,13 @@ export function montarAlertaDiario(r: ResumoAlerta): string | null {
     r.vencendoHoje.forEach((c, i) => {
       const quem = c.contraparte?.trim() || c.descricao;
       const detalhe = [c.numero ? `NF ${c.numero}` : null, c.contraparte ? c.descricao : null].filter(Boolean).join(" - ");
-      linhas.push(`${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${reais(c.saldoCentavos)}`);
+      const valor = c.saldoCentavos === null ? "valor a confirmar" : reais(c.saldoCentavos);
+      linhas.push(`${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${valor}${c.observacao ? ` (${c.observacao})` : ""}`);
     });
-    const total = r.vencendoHoje.reduce((a, c) => a + c.saldoCentavos, 0);
-    linhas.push(`Total de hoje: ${reais(total)}.`);
+    const total = r.vencendoHoje.reduce((a, c) => a + (c.saldoCentavos ?? 0), 0);
+    const aConfirmar = r.vencendoHoje.filter((c) => c.saldoCentavos === null).length;
+    const extra = aConfirmar === 0 ? "" : ` (fora ${aConfirmar === 1 ? "1 conta" : `${aConfirmar} contas`} com valor a confirmar)`;
+    linhas.push(`Total de hoje: ${reais(total)}${extra}.`);
   } else {
     linhas.push(`Oi ${primeiroNome(r.nomeDestinatario)}, hoje (${dia}) não vence nenhuma conta na ${r.unidadeNome}.`);
   }
