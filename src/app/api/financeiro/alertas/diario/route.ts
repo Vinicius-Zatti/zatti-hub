@@ -4,6 +4,13 @@ import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
 import { tokenValido } from "@/lib/integracao/token";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { montarAlertaDiario, type ContaDoDia } from "@/lib/financeiro-gerencial/alerta-diario";
+import {
+  faturasDoDia,
+  VALOR_SIMBOLICO_CENTAVOS,
+  type CartaoAlerta,
+  type FaturaLidaPendente,
+  type FaturaRegistrada,
+} from "@/lib/financeiro-gerencial/alerta-fatura-cartao";
 
 // Alerta diário de contas a pagar (Financeiro V2, 11/10/2026). O Vini chama às 8h, manda cada
 // `mensagem` para o `telefone` e confirma em /api/financeiro/alertas/enviados. Só leitura; quem já
@@ -18,7 +25,8 @@ type Parcela = {
   valor: number | string;
   data_prevista: string;
   vencimento_documento: number | null;
-  fin_lancamentos: { tipo: string; descricao: string; documento_id: string | null; fin_contrapartes: { nome: string } | null; fin_documentos: { numero: string | null; descricao: string } | null };
+  fatura_id: string | null;
+  fin_lancamentos: { tipo: string; descricao: string; recorrencia_id: string | null; documento_id: string | null; fin_contrapartes: { nome: string } | null; fin_documentos: { numero: string | null; descricao: string } | null };
 };
 
 export async function GET(request: NextRequest) {
@@ -45,7 +53,7 @@ export async function GET(request: NextRequest) {
     admin
       .from("fin_parcelas")
       .select(
-        "id, unidade_id, valor, data_prevista, vencimento_documento, fin_lancamentos!inner(tipo, descricao, documento_id, fin_contrapartes(nome), fin_documentos(numero, descricao))",
+        "id, unidade_id, valor, data_prevista, vencimento_documento, fatura_id, fin_lancamentos!inner(tipo, descricao, recorrencia_id, documento_id, fin_contrapartes(nome), fin_documentos(numero, descricao))",
       )
       .in("unidade_id", unidades)
       .eq("fin_lancamentos.tipo", "despesa")
@@ -74,6 +82,7 @@ export async function GET(request: NextRequest) {
   for (const p of (parados as { unidade_id: string }[]) ?? []) paradosPorUnidade.set(p.unidade_id, (paradosPorUnidade.get(p.unidade_id) ?? 0) + 1);
   const mesFechado = new Set(((fechados as { unidade_id: string }[]) ?? []).map((f) => f.unidade_id));
   const temFinanceiro = new Set(parcelas.map((p) => p.unidade_id));
+  const cartoes = await cartoesDoDia(admin, unidades, hoje, parcelas, baixado);
 
   const envios = pendentes.flatMap((d) => {
     const daUnidade = parcelas.filter((p) => p.unidade_id === d.unidade_id);
@@ -87,21 +96,24 @@ export async function GET(request: NextRequest) {
       const saldo = Math.round(Number(p.valor) * 100) - (baixado.get(p.id) ?? 0);
       if (saldo <= 0) continue;
       const l = p.fin_lancamentos;
-      const chave = l.documento_id ? `${l.documento_id}:${p.vencimento_documento}` : p.id;
+      // Compra no cartão entra pela linha da fatura (faturasDoDia); vencida, conta uma vez por fatura.
+      const chave = p.fatura_id ? `fatura:${p.fatura_id}` : l.documento_id ? `${l.documento_id}:${p.vencimento_documento}` : p.id;
+      const simbolico = !!l.recorrencia_id && Math.round(Number(p.valor) * 100) < VALOR_SIMBOLICO_CENTAVOS;
+      if (p.data_prevista === hoje && p.fatura_id) continue;
       if (p.data_prevista === hoje) {
         const atual = hojeAgrupado.get(chave);
-        if (atual) atual.saldoCentavos += saldo;
+        if (atual) atual.saldoCentavos = simbolico || atual.saldoCentavos === null ? null : atual.saldoCentavos + saldo;
         else
           hojeAgrupado.set(chave, {
             contraparte: l.fin_contrapartes?.nome ?? null,
             descricao: l.fin_documentos?.descricao ?? l.descricao,
             numero: l.fin_documentos?.numero ?? null,
-            saldoCentavos: saldo,
+            saldoCentavos: simbolico ? null : saldo,
           });
       } else {
         if (!vencidasVistas.has(chave)) vencidasQtd++;
         vencidasVistas.add(chave);
-        vencidasTotal += saldo;
+        if (!simbolico) vencidasTotal += saldo;
         if (!maisAntiga || p.data_prevista < maisAntiga) maisAntiga = p.data_prevista;
       }
     }
@@ -110,7 +122,7 @@ export async function GET(request: NextRequest) {
       nomeDestinatario: d.nome,
       unidadeNome: nomeUnidade.get(d.unidade_id) ?? d.unidade_id,
       data: hoje,
-      vencendoHoje: Array.from(hojeAgrupado.values()),
+      vencendoHoje: [...Array.from(hojeAgrupado.values()), ...(cartoes.get(d.unidade_id) ?? [])],
       vencidas: { quantidade: vencidasQtd, totalCentavos: vencidasTotal, maisAntiga },
       movimentosParados: paradosPorUnidade.get(d.unidade_id) ?? 0,
       mesAnteriorAberto: diaDoMes >= 10 && temFinanceiro.has(d.unidade_id) && !mesFechado.has(d.unidade_id) ? mesAnterior(hoje).slice(5, 7) + "/" + mesAnterior(hoje).slice(0, 4) : null,
@@ -125,4 +137,70 @@ function mesAnterior(hoje: string): string {
   const ano = m === 1 ? a - 1 : a;
   const mes = m === 1 ? 12 : m - 1;
   return `${ano}-${String(mes).padStart(2, "0")}-01`;
+}
+
+type Admin = ReturnType<typeof createAdminClient>;
+
+/** Faturas de cartão que vencem hoje, por unidade, mesmo sem fatura conciliada (Vinícius, 10/12/2026). */
+async function cartoesDoDia(admin: Admin, unidades: string[], hoje: string, parcelas: Parcela[], baixado: Map<string, number>) {
+  const porUnidade = new Map<string, ContaDoDia[]>();
+  const { data: contas } = await admin
+    .from("fin_contas_financeiras")
+    .select("id, unidade_id, nome, dia_vencimento")
+    .in("unidade_id", unidades)
+    .eq("tipo", "cartao_credito")
+    .eq("ativo", true);
+  const lista = (contas as { id: string; unidade_id: string; nome: string; dia_vencimento: number | null }[]) ?? [];
+  if (lista.length === 0) return porUnidade;
+  const mes = hoje.slice(0, 7);
+  const [{ data: fat }, { data: pdfs }] = await Promise.all([
+    admin
+      .from("fin_faturas_cartao")
+      .select("id, conta_cartao_id, vencimento")
+      .in("conta_cartao_id", lista.map((c) => c.id))
+      .gte("vencimento", `${mes}-01`)
+      .lte("vencimento", `${mes}-31`),
+    admin
+      .from("fin_caixa_entrada")
+      .select("unidade_id, fatura:extracao->fatura, vencimentos:extracao->vencimentos")
+      .in("unidade_id", unidades)
+      .eq("situacao", "lido")
+      .eq("extracao->>tipoDocumento", "fatura_cartao"),
+  ]);
+  const faturas = (fat as { id: string; conta_cartao_id: string; vencimento: string }[]) ?? [];
+  const { data: pags } = faturas.length
+    ? await admin.from("fin_fatura_pagamentos").select("fatura_id, valor").in("fatura_id", faturas.map((f) => f.id))
+    : { data: [] };
+  const pago = new Map<string, number>();
+  for (const g of (pags as { fatura_id: string; valor: number | string }[]) ?? []) pago.set(g.fatura_id, (pago.get(g.fatura_id) ?? 0) + Math.round(Number(g.valor) * 100));
+  const aberto = new Map<string, number>();
+  for (const p of parcelas) {
+    if (!p.fatura_id) continue;
+    const saldo = Math.round(Number(p.valor) * 100) - (baixado.get(p.id) ?? 0);
+    if (saldo > 0) aberto.set(p.fatura_id, (aberto.get(p.fatura_id) ?? 0) + saldo);
+  }
+  const registradas: FaturaRegistrada[] = faturas.map((f) => ({
+    id: f.id,
+    cartaoId: f.conta_cartao_id,
+    vencimento: f.vencimento,
+    saldoAbertoCentavos: aberto.get(f.id) ?? 0,
+    pagoCentavos: pago.get(f.id) ?? 0,
+  }));
+  type Pdf = { unidade_id: string; fatura: { vencimento?: string | null; finalCartao?: string | null } | null; vencimentos: { data?: string; valorCentavos?: number }[] | null };
+  for (const u of unidades) {
+    const cartoes: CartaoAlerta[] = lista
+      .filter((c) => c.unidade_id === u && c.dia_vencimento)
+      .map((c) => ({ id: c.id, nome: c.nome, diaVencimento: c.dia_vencimento as number }));
+    if (cartoes.length === 0) continue;
+    const lidos: FaturaLidaPendente[] = ((pdfs as Pdf[]) ?? [])
+      .filter((p) => p.unidade_id === u)
+      .map((p) => {
+        const venc = Array.isArray(p.vencimentos) ? p.vencimentos : [];
+        const total = venc.reduce((a, v) => a + (Number(v.valorCentavos) || 0), 0);
+        return { vencimento: p.fatura?.vencimento ?? venc[0]?.data ?? null, finalCartao: p.fatura?.finalCartao ?? null, totalCentavos: total > 0 ? total : null };
+      });
+    const linhas = faturasDoDia(hoje, cartoes, registradas, lidos);
+    if (linhas.length) porUnidade.set(u, linhas);
+  }
+  return porUnidade;
 }
