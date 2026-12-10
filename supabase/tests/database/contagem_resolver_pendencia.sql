@@ -13,6 +13,7 @@ insert into organizacoes (id, nome, tipo_cliente, ativo)
 values ('org-pendencia', 'Organização da pendência', 'saas', true);
 insert into unidades (id, organizacao_id, nome, fonte_dados_estoque, ativo)
 values ('uni-pendencia', 'org-pendencia', 'Unidade da pendência', 'banco', true);
+update unidades set contagem_por_setor_habilitada = true where id = 'uni-pendencia';
 insert into vinculos (user_id, organizacao_id, unidade_id, role, status)
 values
   ('00000000-0000-0000-0000-0000000d1001', 'org-pendencia', null, 'gestao', 'ativo'),
