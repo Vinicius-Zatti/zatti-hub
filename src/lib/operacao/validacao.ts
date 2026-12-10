@@ -130,6 +130,8 @@ function lerDetalhe(tipo: TipoItem, bruto: unknown): DetalheItem {
         })),
       mensagem: str(d.mensagem),
       canalNome: strOuNull(d.canalNome),
+      situacao: strOuNull(d.situacao, 40),
+      podeEnviar: d.podeEnviar === true,
     };
   }
   if (tipo === "pauta") return { tipo, reuniaoEm: paraDiaIso(d.reuniaoEm), mensagem: str(d.mensagem), canalNome: strOuNull(d.canalNome) };

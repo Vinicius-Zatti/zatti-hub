@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { acaoOperacaoAction } from "@/app/(app)/escritorio/operacao/actions";
 import { Campo, Selo, Vazio, classeBotao, classeBotaoLeve, classeCampo, useAcao } from "@/components/clientes/ui";
@@ -20,6 +21,8 @@ function rotuloAcao(acao: AcaoItem, item: ItemOperacao): string {
     if (item.tipo === "pauta") return "Aprovar e enviar a pauta ao cliente";
     return "Aprovar e enviar ao cliente";
   }
+  // Ata (10/12/2026): Aprovar, Aprovar e enviar ou Ajustar (na página da ata); nunca "só salva".
+  if (acao === "aprovar_sem_enviar" && item.tipo === "ata") return "Aprovar";
   return {
     aprovar_sem_enviar: "Só aprovar, sem enviar ao cliente",
     recusar: "Recusar (nada é enviado)",
@@ -251,6 +254,9 @@ function Detalhe({ item }: { item: ItemOperacao }) {
     return (
       <>
         {d.reuniaoEm && <p className="text-xs text-cinza-medio">Reunião de {diaBr(d.reuniaoEm)}</p>}
+        <Link href={`/escritorio/atas/${item.codigo}`} className="text-sm font-semibold text-azul-petroleo hover:text-azul-noite">
+          Abrir a página da ata (Aprovar, enviar ou Ajustar)
+        </Link>
         <Bloco titulo="Resumo">
           <TextoCorrido texto={d.resumo} />
         </Bloco>

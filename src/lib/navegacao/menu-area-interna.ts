@@ -39,6 +39,7 @@ export function montarMenuAreaInterna(): ItemNavegacao[] {
       ],
     },
     { grupo: GRUPO_DIA_A_DIA, label: "Operação", href: "/escritorio/operacao", icone: "tarefas", activePrefix: "/escritorio/operacao", disabled: false },
+    { grupo: GRUPO_DIA_A_DIA, label: "Atas", href: "/escritorio/atas", icone: "tarefas", activePrefix: "/escritorio/atas", disabled: false },
     {
       grupo: GRUPO_DIA_A_DIA,
       label: "Meu Tempo",
@@ -152,6 +153,7 @@ export const SINONIMOS_AREA_INTERNA: Readonly<Record<string, string[]>> = {
   "/agenda/dia": ["calendario", "reunioes do dia", "compromissos"],
   "/agenda/semana": ["rotina", "semana", "grade"],
   "/escritorio/operacao": ["whatsapp", "vini", "fila", "demandas", "alertas", "tarefas"],
+  "/escritorio/atas": ["ata", "reuniao", "aprovar ata", "combinados"],
   "/meu-tempo/hoje": ["horas", "cronometro", "tempo", "foco"],
   "/escritorio/clientes": ["cliente", "carteira", "jornada", "mega", "reunioes", "documentos"],
   "/escritorio/canais": ["grupos", "whatsapp", "guarda arquivos", "le as mensagens", "conversas", "contatos"],
