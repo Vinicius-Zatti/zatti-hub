@@ -27,10 +27,10 @@ values
 insert into setores (id, unidade_id, nome, ordem, ativo)
 values ('00000000-0000-0000-0000-0000000d2001', 'uni-pendencia', 'Cozinha', 0, true);
 
-insert into contagens (id, unidade_id, data, mes, modalidade)
+insert into contagens (id, unidade_id, data, mes, modalidade, snapshot_criado_em)
 values
-  ('00000000-0000-0000-0000-0000000d3001', 'uni-pendencia', '2026-12-01', 'dezembro', 'legada'),
-  ('00000000-0000-0000-0000-0000000d3002', 'uni-pendencia', '2026-12-08', 'dezembro', 'setor');
+  ('00000000-0000-0000-0000-0000000d3001', 'uni-pendencia', '2026-12-01', 'dezembro', 'legada', null),
+  ('00000000-0000-0000-0000-0000000d3002', 'uni-pendencia', '2026-12-08', 'dezembro', 'setor', now());
 
 insert into contagem_escopo (contagem_id, setor_id, sku, nome, grupo, unidade_base)
 values ('00000000-0000-0000-0000-0000000d3002', '00000000-0000-0000-0000-0000000d2001', 'PROOVO001', 'ovo', 'PRO', 'UN');
