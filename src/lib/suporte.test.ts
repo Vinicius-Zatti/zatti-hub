@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ErroPublico } from "./erros";
 import {
+  WHATSAPP_SUPORTE,
   WHATSAPP_VINICIUS,
   formatarDataHoraSuporte,
   identificadorDoErro,
@@ -19,7 +20,7 @@ describe("mensagem de suporte do cartão de erro", () => {
       montarMensagemSuporte({ unidade: "The House - Matriz", tela: "/estoque/cmv", momento: MOMENTO, identificador: "1234567890" }),
     ).toBe(
       [
-        "Oi Vinícius, deu erro no Zatti Hub.",
+        "Olá, suporte do Zatti Hub. Deu erro no app.",
         "Unidade: The House - Matriz",
         "Tela: /estoque/cmv",
         "Data e hora: 28/09/2026 23:07",
@@ -39,7 +40,7 @@ describe("mensagem de suporte do cartão de erro", () => {
       momento: MOMENTO,
       identificador: "abc",
     });
-    expect(link.startsWith(`https://wa.me/${WHATSAPP_VINICIUS}?text=`)).toBe(true);
+    expect(link.startsWith(`https://wa.me/${WHATSAPP_SUPORTE}?text=`)).toBe(true);
     const texto = link.split("?text=")[1];
     // Nada de &, #, espaço ou quebra de linha cru que corte o parâmetro.
     expect(texto).not.toMatch(/[&#\s]/);
@@ -122,11 +123,26 @@ describe("texto de erro do navegador para o log", () => {
 describe("item Falar com o suporte (WhatsApp) do Menu", () => {
   it("mensagem curta só com a unidade, no número único do suporte", () => {
     expect(montarMensagemDuvidaSuporte("The House - Matriz")).toBe(
-      "Oi Vinícius, preciso de ajuda no Zatti Hub.\nUnidade: The House - Matriz",
+      "Olá, suporte do Zatti Hub. Preciso de ajuda no app.\nUnidade: The House - Matriz",
     );
-    expect(montarMensagemDuvidaSuporte(null)).toBe("Oi Vinícius, preciso de ajuda no Zatti Hub.\nUnidade: não identificada");
+    expect(montarMensagemDuvidaSuporte(null)).toBe("Olá, suporte do Zatti Hub. Preciso de ajuda no app.\nUnidade: não identificada");
     const link = montarLinkDuvidaWhatsApp("X-Tudo");
-    expect(link.startsWith(`https://wa.me/${WHATSAPP_VINICIUS}?text=`)).toBe(true);
+    expect(link.startsWith(`https://wa.me/${WHATSAPP_SUPORTE}?text=`)).toBe(true);
     expect(decodeURIComponent(link.split("?text=")[1])).toBe(montarMensagemDuvidaSuporte("X-Tudo"));
+  });
+});
+
+describe("número do suporte (regra de 29/11/2026, troca em 10/12/2026)", () => {
+  it("suporte vai ao número da Zatti, nunca ao pessoal de Vinícius", () => {
+    expect(WHATSAPP_SUPORTE).toBe("5511956794769");
+    expect(WHATSAPP_SUPORTE).not.toBe(WHATSAPP_VINICIUS);
+    const link = montarLinkSuporteWhatsApp({ unidade: "Dom Quixote", tela: "/x", momento: MOMENTO, identificador: "1" });
+    expect(link).not.toContain(WHATSAPP_VINICIUS);
+    expect(montarLinkDuvidaWhatsApp("Dom Quixote")).not.toContain(WHATSAPP_VINICIUS);
+  });
+
+  it("a primeira linha identifica o suporte, para o Vini reconhecer no número da Zatti", () => {
+    expect(montarMensagemSuporte({ unidade: null, tela: "/", momento: MOMENTO, identificador: null }).split("\n")[0]).toMatch(/^Olá, suporte do Zatti Hub\./);
+    expect(montarMensagemDuvidaSuporte(null).split("\n")[0]).toMatch(/^Olá, suporte do Zatti Hub\./);
   });
 });
