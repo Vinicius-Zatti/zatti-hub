@@ -11,7 +11,7 @@
 -- A correção não muda quem lê o quê: a mesma função decide, só que sobre a lista de unidades
 -- (11 hoje), uma vez por consulta. "unidade_id in (select ...)" vira um subplano com hash.
 
-create or replace function public.unidades_conciliacao_do_usuario()
+create or replace function public.usuario_unidades_conciliacao()
 returns setof text
 language sql
 stable
@@ -22,29 +22,29 @@ as $$
   select u.id from public.unidades u where public.usuario_pode_usar_conciliacao(u.id, null);
 $$;
 
-revoke all on function public.unidades_conciliacao_do_usuario() from public, anon;
-grant execute on function public.unidades_conciliacao_do_usuario() to authenticated;
+revoke all on function public.usuario_unidades_conciliacao() from public, anon;
+grant execute on function public.usuario_unidades_conciliacao() to authenticated;
 
 drop policy if exists "fin_importacoes_select" on public.fin_importacoes;
 create policy "fin_importacoes_select" on public.fin_importacoes
-  for select to authenticated using (unidade_id in (select public.unidades_conciliacao_do_usuario()));
+  for select to authenticated using (unidade_id in (select public.usuario_unidades_conciliacao()));
 
 drop policy if exists "fin_importacao_linhas_select" on public.fin_importacao_linhas;
 create policy "fin_importacao_linhas_select" on public.fin_importacao_linhas
-  for select to authenticated using (unidade_id in (select public.unidades_conciliacao_do_usuario()));
+  for select to authenticated using (unidade_id in (select public.usuario_unidades_conciliacao()));
 
 drop policy if exists "fin_movimentos_importados_select" on public.fin_movimentos_importados;
 create policy "fin_movimentos_importados_select" on public.fin_movimentos_importados
-  for select to authenticated using (unidade_id in (select public.unidades_conciliacao_do_usuario()));
+  for select to authenticated using (unidade_id in (select public.usuario_unidades_conciliacao()));
 
 drop policy if exists "fin_classificacoes_select" on public.fin_classificacoes;
 create policy "fin_classificacoes_select" on public.fin_classificacoes
-  for select to authenticated using (unidade_id in (select public.unidades_conciliacao_do_usuario()));
+  for select to authenticated using (unidade_id in (select public.usuario_unidades_conciliacao()));
 
 drop policy if exists "fin_conciliacao_decisoes_select" on public.fin_conciliacao_decisoes;
 create policy "fin_conciliacao_decisoes_select" on public.fin_conciliacao_decisoes
-  for select to authenticated using (unidade_id in (select public.unidades_conciliacao_do_usuario()));
+  for select to authenticated using (unidade_id in (select public.usuario_unidades_conciliacao()));
 
 drop policy if exists "fin_conciliacao_decisao_vinculos_select" on public.fin_conciliacao_decisao_vinculos;
 create policy "fin_conciliacao_decisao_vinculos_select" on public.fin_conciliacao_decisao_vinculos
-  for select to authenticated using (unidade_id in (select public.unidades_conciliacao_do_usuario()));
+  for select to authenticated using (unidade_id in (select public.usuario_unidades_conciliacao()));

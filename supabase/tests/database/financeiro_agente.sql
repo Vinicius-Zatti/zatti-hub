@@ -52,7 +52,7 @@ select pg_temp.como('00000000-0000-0000-0000-0000000ae001');
 select ok(public.usuario_pode_usar_financeiro_gerencial('uni-ag', null), 'agente usa o Financeiro da unidade liberada');
 select ok(not public.usuario_pode_usar_financeiro_gerencial('uni-ag', array['gestao']), 'agente nunca vale como Gestão');
 select ok(public.usuario_pode_usar_conciliacao('uni-ag', null), 'agente usa a Conciliação da unidade liberada');
-select is(array(select public.unidades_conciliacao_do_usuario()), array['uni-ag'], 'lista da Conciliação (RLS por unidade, 10/12) traz só a unidade liberada');
+select is(array(select public.usuario_unidades_conciliacao()), array['uni-ag'], 'lista da Conciliação (RLS por unidade, 10/12) traz só a unidade liberada');
 select is((select count(*)::int from fin_lancamentos), 1, 'agente vê só os lançamentos da unidade liberada');
 select lives_ok($$insert into fin_contas_financeiras (id, unidade_id, nome, tipo)
   values ('00000000-0000-0000-0000-0000000aac01', 'uni-ag', 'Banco AG', 'banco')$$, 'agente cria conta financeira na unidade liberada');
@@ -92,7 +92,7 @@ update unidades set conciliacao_habilitada = false where id = 'uni-ag';
 set local role authenticated;
 select pg_temp.como('00000000-0000-0000-0000-0000000ae001');
 select ok(not public.usuario_pode_usar_conciliacao('uni-ag', null), 'Conciliação desligada na unidade corta o agente');
-select is((select count(*)::int from public.unidades_conciliacao_do_usuario()), 0, 'Conciliação desligada some da lista usada pelo RLS');
+select is((select count(*)::int from public.usuario_unidades_conciliacao()), 0, 'Conciliação desligada some da lista usada pelo RLS');
 select ok(public.usuario_pode_usar_financeiro_gerencial('uni-ag', null), 'Financeiro segue com a Conciliação desligada');
 
 reset role;
