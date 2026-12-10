@@ -28,7 +28,19 @@ export type TarefaAta = { responsavel: string; lado: LadoTarefa; tarefa: string;
 
 export type DetalheItem =
   | { tipo: "demanda"; autor: string; canalNome: string | null; area: string | null; mensagens: MensagemDemanda[]; resposta: RespostaDemanda | null }
-  | { tipo: "ata"; reuniaoEm: string | null; resumo: string; decisoes: string[]; tarefas: TarefaAta[]; mensagem: string; canalNome: string | null }
+  | {
+      tipo: "ata";
+      reuniaoEm: string | null;
+      resumo: string;
+      decisoes: string[];
+      tarefas: TarefaAta[];
+      mensagem: string;
+      canalNome: string | null;
+      /** Situação no Vini (aberta, aprovada, enviada...); null em Vini antigo. */
+      situacao: string | null;
+      /** Canal seguro e mensagem pronta: dá para Aprovar e enviar. */
+      podeEnviar: boolean;
+    }
   | { tipo: "pauta"; reuniaoEm: string | null; mensagem: string; canalNome: string | null }
   | { tipo: "acao" | "alerta"; texto: string };
 
