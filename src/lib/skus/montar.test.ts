@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehProduzidoNaCasa, letrasPre, montarSkuSugerido } from "./montar";
+import { ehProduzidoNaCasa, letrasDoNome, letrasPre, montarSkuSugerido, skuParaGrupo } from "./montar";
 
 const vazio = new Set<string>();
 
@@ -88,5 +88,45 @@ describe("letras do PRE saem do nome, não da IA", () => {
         montarSkuSugerido({ nome: "chimichurri da casa", grupoIa: "MER", letrasIa, referenciaIa: "007", skusExistentes: vazio }).sku,
       ).toBe("PRECHIMIC");
     }
+  });
+});
+
+describe("letras do produto saídas do nome", () => {
+  it("uma, duas e três palavras, sem as de ligação", () => {
+    expect(letrasDoNome("ovo")).toBe("OVO");
+    expect(letrasDoNome("Peito Bovino")).toBe("PBO");
+    expect(letrasDoNome("peito de frango")).toBe("PFR");
+    expect(letrasDoNome("Coca Cola Zero")).toBe("CCZ");
+    expect(letrasDoNome("pá")).toBe("PAX");
+  });
+});
+
+describe("SKU refeito ao trocar o grupo", () => {
+  it("troca o prefixo e mantém as letras da sugestão", () => {
+    expect(skuParaGrupo({ nome: "abobrinha", grupo: "HOR", skuAtual: "PROABO001", skusExistentes: vazio })).toEqual({
+      sku: "HORABO001",
+      avisoColisao: null,
+    });
+  });
+  it("na colisão vai para a próxima referência livre do grupo", () => {
+    const existentes = new Set(["HOROVO001", "HOROVO002"]);
+    expect(skuParaGrupo({ nome: "ovo", grupo: "HOR", skuAtual: "PROOVO001", skusExistentes: existentes }).sku).toBe(
+      "HOROVO003",
+    );
+  });
+  it("sem SKU atual as letras saem do nome", () => {
+    expect(skuParaGrupo({ nome: "ovo", grupo: "PRO", skuAtual: "", skusExistentes: vazio }).sku).toBe("PROOVO001");
+  });
+  it("PRE usa a forma própria e avisa na colisão", () => {
+    expect(skuParaGrupo({ nome: "pesto da casa", grupo: "PRE", skuAtual: "MERPES001", skusExistentes: vazio }).sku).toBe(
+      "PREPESCAS",
+    );
+    const r = skuParaGrupo({ nome: "pesto da casa", grupo: "PRE", skuAtual: "", skusExistentes: new Set(["PREPESCAS"]) });
+    expect(r.avisoColisao).toContain("PREPESCAS");
+  });
+  it("saindo do PRE as letras vêm do nome", () => {
+    expect(skuParaGrupo({ nome: "molho", grupo: "MER", skuAtual: "PREMOLCAS", skusExistentes: vazio }).sku).toBe(
+      "MERMOL001",
+    );
   });
 });

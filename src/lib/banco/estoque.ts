@@ -217,6 +217,31 @@ export async function inserirProdutoBanco(produto: Produto, unidadeId: string): 
   if (error) throw new Error(`Não foi possível criar o produto: ${error.message}`);
 }
 
+/** Resolve as linhas avulsas (PENDENTE-) de um nome em todas as contagens da
+ * unidade, numa transação (20261210170000_contagem_resolver_pendencia.sql):
+ * renomear, juntar num produto cadastrado ou excluir. Devolve quantas linhas
+ * mudaram. Recusa com explicação (unidade de medida diferente, sem permissão)
+ * vira mensagem para a pessoa. */
+export async function resolverPendenciaContagemBanco(
+  unidadeId: string,
+  entrada:
+    | { acao: "renomear"; nome: string; nomeNovo: string }
+    | { acao: "juntar"; nome: string; skuDestino: string }
+    | { acao: "excluir"; nome: string },
+): Promise<number> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("resolver_pendencia_contagem", {
+    p_unidade_id: unidadeId,
+    p_nome: entrada.nome,
+    p_acao: entrada.acao,
+    p_sku_destino: entrada.acao === "juntar" ? entrada.skuDestino : null,
+    p_nome_novo: entrada.acao === "renomear" ? entrada.nomeNovo : null,
+  });
+  if (error?.code === "P0001" || error?.code === "42501") throw new ErroPublico(error.message);
+  if (error) throw new Error(`Não foi possível resolver a pendência da contagem: ${error.message}`);
+  return Number(data ?? 0);
+}
+
 /** Exclui o produto e, na mesma transação, remove a conversão de unidade
  * (se houver) e qualquer componente de Ficha Técnica que aponte pra esse
  * SKU - o cliente pediu que excluir remova também da(s) F.T., em vez de

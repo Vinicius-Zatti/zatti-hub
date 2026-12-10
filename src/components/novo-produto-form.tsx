@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   criarProdutoAction,
   criarProdutoPelaFichaAction,
+  skuParaGrupoAction,
   sugerirSkuAction,
   sugerirSkuPelaFichaAction,
 } from "@/app/(app)/estoque/produtos/actions";
 import { CampoNumero } from "@/components/campo-numero";
+import { DicaCalculo } from "@/components/dica-calculo";
 import { GRUPO_OPCOES } from "@/lib/grupos";
 import { grupoEntraEmFicha } from "@/lib/cadastro-rapido";
 import type { Produto } from "@/lib/types";
@@ -74,6 +76,28 @@ export function NovoProdutoForm({
     });
   }
 
+  /** Trocou o grupo: o sistema refaz o SKU pelo grupo novo (próximo número
+   * livre do cadastro). Sem nome ainda não há letras para montar. */
+  const pedidoSkuRef = useRef(0);
+  function trocarGrupo(novo: string) {
+    setGrupo(novo);
+    setMotivo(null);
+    if (!nome.trim()) return;
+    // Só a resposta da última troca vale (trocas seguidas não se atropelam).
+    const pedido = ++pedidoSkuRef.current;
+    skuParaGrupoAction(nome, novo, sku)
+      .catch(() => ({ erro: ERRO_CONEXAO }))
+      .then((r) => {
+        if (pedido !== pedidoSkuRef.current) return;
+        if ("erro" in r) {
+          setErroSugestao(r.erro);
+          return;
+        }
+        setSku(r.sku);
+        setErroSugestao(r.aviso);
+      });
+  }
+
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErro(null);
@@ -134,7 +158,7 @@ export function NovoProdutoForm({
             name="grupo"
             required
             value={grupo}
-            onChange={(e) => setGrupo(e.target.value)}
+            onChange={(e) => trocarGrupo(e.target.value)}
             className="mt-1 w-full rounded-md border border-cinza-claro px-3 py-2 text-sm"
           >
             <option value="" disabled>
@@ -152,7 +176,13 @@ export function NovoProdutoForm({
         </div>
 
         <div>
-          <label className="text-xs font-semibold text-cinza-medio">SKU</label>
+          <label className="flex items-center gap-1 text-xs font-semibold text-cinza-medio">
+            SKU (automático)
+            <DicaCalculo
+              rotulo="Como o SKU é gerado"
+              texto="O código sai sozinho pela metodologia M.E.G.A.: 3 letras do grupo + 3 letras do produto + número (Pré-preparo: PRE + 6 letras, sem número). Trocou o grupo, o sistema refaz o código e usa o próximo número livre do grupo."
+            />
+          </label>
           <input
             name="sku"
             required

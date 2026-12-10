@@ -8,8 +8,10 @@ import {
   salvarProdutosEditados,
 } from "@/lib/sheets/produtos";
 import { sugerirSku } from "@/lib/skus/sugerir";
+import { skuParaGrupo } from "@/lib/skus/montar";
 import { listInventario } from "@/lib/sheets/inventario";
 import { salvarDesignacoesBanco } from "@/lib/banco/setores";
+import { resolverPendenciaContagemBanco } from "@/lib/banco/estoque";
 import { setoresDaPendencia } from "@/lib/contagem/pendencia";
 import { contagemPorSetorVale } from "@/lib/contagem/ativacao";
 import { sincronizarFichasRevenda } from "@/lib/banco/fichas-tecnicas";
@@ -130,6 +132,32 @@ async function sugerirSkuPara(
   }
 }
 
+/** Troca de grupo no "Novo produto" (10/12/2026): o SKU é refeito pelo
+ * grupo novo com o próximo número livre do cadastro - quem cadastra não mexe
+ * no código. Mesma regra da pendência da contagem (`skuParaGrupo`). */
+export async function skuParaGrupoAction(
+  nome: string,
+  grupo: string,
+  skuAtual: string,
+): Promise<{ sku: string; aviso: string | null } | { erro: string }> {
+  const acesso = await getAcessoAtual();
+  try {
+    if (!temPermissao(acesso, "cadastros", "editar") && !podeCadastrarProdutoPelaFicha(acesso)) {
+      throw new ErroPublico("Sem permissão para cadastrar produto.");
+    }
+    const produtos = await listProdutos(acesso.spreadsheetId);
+    const r = skuParaGrupo({
+      nome: String(nome ?? ""),
+      grupo: String(grupo ?? ""),
+      skuAtual: String(skuAtual ?? ""),
+      skusExistentes: new Set(produtos.map((p) => p.sku)),
+    });
+    return { sku: r.sku, aviso: r.avisoColisao };
+  } catch (err) {
+    return { erro: mensagemErroPublica(err, "Não foi possível refazer o SKU.") };
+  }
+}
+
 export async function criarProdutoAction(
   formData: FormData,
 ): Promise<{ ok: true; produto: Produto } | { ok: false; mensagem: string }> {
@@ -235,11 +263,15 @@ async function criarProdutoDoFormulario(
  * "Contagem por setor" desligada a designação ainda é tentada (fica guardada
  * para quando ligar), mas a falha não vira aviso: a unidade conta sem setor
  * (28/10/2026). */
-async function designarSetoresDaPendencia(acesso: AcessoAtual, produto: Produto): Promise<string | undefined> {
+async function designarSetoresDaPendencia(
+  acesso: AcessoAtual,
+  produto: Produto,
+  nomeNaContagem: string,
+): Promise<string | undefined> {
   if (acesso.fonteDadosEstoque !== "banco") return undefined;
   try {
     const inventario = await listInventario(acesso.spreadsheetId);
-    const setorIds = setoresDaPendencia(inventario, produto.nome);
+    const setorIds = setoresDaPendencia(inventario, nomeNaContagem);
     if (setorIds.length === 0) return undefined;
     await salvarDesignacoesBanco(acesso.unidadeId, [{ sku: produto.sku, setorIds }]);
     await registrarAuditoria({
@@ -257,16 +289,29 @@ async function designarSetoresDaPendencia(acesso: AcessoAtual, produto: Produto)
   }
 }
 
+function mesmoNome(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+const MENSAGEM_PENDENCIA_PLANILHA =
+  "Esta unidade ainda guarda a contagem na planilha: corrija o item direto na aba Inventário.";
+
 /** Transforma uma pendência da contagem (item avulso) em produto. Só cria:
- * SKU já cadastrado é recusado, nunca sobrescrito. */
+ * SKU já cadastrado é recusado, nunca sobrescrito. `nomeNaContagem` é o nome
+ * como foi contado: se a pessoa corrigiu o nome ("ovvo" para "ovo", 10/12/2026),
+ * as linhas da contagem ganham o nome novo para a pendência sair. */
 export async function criarProdutoPendenciaAction(
-  produto: Produto
+  produto: Produto,
+  nomeNaContagem: string = produto.nome,
 ): Promise<{ ok: true; aviso?: string } | { erro: string }> {
   const acesso = await requireGestao();
   try {
     exigirEdicao(acesso, "cadastros");
     await exigirLimiteRequisicao("salvar_produtos");
     const entrada = validarEntrada(produtoSchema, produto);
+    const nomeContado = validarEntrada(nomeProdutoSchema, nomeNaContagem);
+    const renomear = !mesmoNome(nomeContado, entrada.nome);
+    if (renomear && acesso.fonteDadosEstoque !== "banco") throw new ErroPublico(MENSAGEM_PENDENCIA_PLANILHA);
     await inserirProduto(entrada, acesso.spreadsheetId);
     await registrarAuditoria({
       acesso,
@@ -275,12 +320,64 @@ export async function criarProdutoPendenciaAction(
       entidadeId: entrada.sku,
       dadosNovos: entrada,
     });
-    const aviso = await designarSetoresDaPendencia(acesso, entrada);
+    const avisos = [await designarSetoresDaPendencia(acesso, entrada, nomeContado)];
+    if (renomear) avisos.push(await renomearPendencia(acesso, nomeContado, entrada.nome));
     revalidarTudo();
     await sincronizarRevendaMelhorEsforco(acesso, [entrada]);
+    const aviso = avisos.filter(Boolean).join(" ");
     return aviso ? { ok: true, aviso } : { ok: true };
   } catch (err) {
     return { erro: mensagemErroPublica(err, "Nao foi possivel salvar o produto.") };
+  }
+}
+
+/** O produto já foi gravado: falha aqui volta como aviso (a pendência com o
+ * nome antigo continua na tela e pode ser juntada ao produto novo). */
+async function renomearPendencia(acesso: AcessoAtual, nome: string, nomeNovo: string): Promise<string | undefined> {
+  try {
+    const linhas = await resolverPendenciaContagemBanco(acesso.unidadeId, { acao: "renomear", nome, nomeNovo });
+    await registrarAuditoria({
+      acesso,
+      acao: "renomear_pendencia_contagem",
+      entidade: "contagem",
+      entidadeId: nome,
+      dadosNovos: { nomeNovo, linhas },
+    });
+    return undefined;
+  } catch (err) {
+    console.error("[produtos] renomear pendência:", err);
+    return `Produto criado, mas a contagem ainda mostra "${nome}". Use "Recusar" nela e escolha "${nomeNovo}".`;
+  }
+}
+
+/** Recusa uma pendência da contagem (10/12/2026): "é o mesmo que o produto X"
+ * manda o que foi contado para X, em todas as contagens; "excluir" apaga o
+ * item lançado por engano. Só com a contagem no banco. */
+export async function recusarPendenciaAction(
+  entrada: { acao: "juntar"; nome: string; skuDestino: string } | { acao: "excluir"; nome: string },
+): Promise<{ ok: true; linhas: number } | { erro: string }> {
+  const acesso = await requireGestao();
+  try {
+    exigirEdicao(acesso, "cadastros");
+    await exigirLimiteRequisicao("salvar_produtos");
+    if (acesso.fonteDadosEstoque !== "banco") throw new ErroPublico(MENSAGEM_PENDENCIA_PLANILHA);
+    const nome = validarEntrada(nomeProdutoSchema, entrada.nome);
+    const pedido =
+      entrada.acao === "juntar"
+        ? { acao: "juntar" as const, nome, skuDestino: validarEntrada(skuSchema, entrada.skuDestino).toUpperCase().trim() }
+        : { acao: "excluir" as const, nome };
+    const linhas = await resolverPendenciaContagemBanco(acesso.unidadeId, pedido);
+    await registrarAuditoria({
+      acesso,
+      acao: entrada.acao === "juntar" ? "juntar_pendencia_contagem" : "excluir_pendencia_contagem",
+      entidade: "contagem",
+      entidadeId: nome,
+      dadosNovos: { ...pedido, linhas },
+    });
+    revalidarTudo();
+    return { ok: true, linhas };
+  } catch (err) {
+    return { erro: mensagemErroPublica(err, "Não foi possível recusar o item.") };
   }
 }
 
