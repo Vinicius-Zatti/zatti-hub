@@ -2,12 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Fornecedor, ItemPendente, Produto } from "@/lib/types";
-import {
-  criarProdutoPendenciaAction,
-  salvarProdutoAction,
-  salvarProdutosAction,
-  sugerirSkuAction,
-} from "@/app/(app)/estoque/produtos/actions";
+import { salvarProdutoAction, salvarProdutosAction } from "@/app/(app)/estoque/produtos/actions";
 import { GRUPO_OPCOES } from "@/lib/grupos";
 import { UNIDADES, UNIDADES_EMBALAGEM, decimaisQuantidade } from "@/lib/unidades";
 import { arredondarPreco } from "@/lib/sheets/numero";
@@ -24,18 +19,17 @@ import { CampoNumero } from "@/components/campo-numero";
 import { NovoFornecedorModal } from "@/components/novo-fornecedor-modal";
 import { ExcluirProdutoBotao } from "@/components/excluir-produto-botao";
 import { useGuardaEdicao } from "@/components/guarda-edicao";
-import { criarFilaSerial, incorporarNovosPorSku } from "@/lib/fila-serial";
+import { incorporarNovosPorSku } from "@/lib/fila-serial";
 import { normalizarBusca } from "@/lib/busca";
 import { useRouter } from "next/navigation";
 import { EscolhaFichaExistente } from "@/components/escolha-ficha-existente";
+import { PendenciaContagem } from "@/components/pendencia-contagem";
 import type { ParPrePreparo } from "@/lib/banco/pre-preparo-uniao";
 import { aplicarUniaoNaLinha } from "@/lib/pre-preparo";
 
 // Mensagem quando a chamada nem chega a responder (rede, servidor fora do ar).
 const ERRO_CONEXAO = "Não foi possível falar com o servidor. Confira a conexão e tente de novo.";
 
-// Uma sugestão de IA por vez na tela inteira, mesmo com vários cliques seguidos.
-const filaSugestoes = criarFilaSerial();
 
 const VAZIO_CLASSE = "border-ambar bg-ambar/10";
 const NORMAL_CLASSE = "border-cinza-claro bg-branco";
@@ -112,12 +106,13 @@ export function EdicaoGrid({
             Pendências da Contagem ({pendentes.length})
           </h2>
           <p className="mb-3 text-xs text-cinza-medio">
-            Itens adicionados na Contagem sem cadastro. Completa os dados e salva pra virarem
-            produto de verdade.
+            Itens adicionados na Contagem sem cadastro. Corrija o nome se precisar, escolha o grupo e
+            salve para virarem produto. Se for um produto que já existe ou foi lançado por engano, use
+            Recusar.
           </p>
           <div className="flex flex-col gap-3">
             {pendentes.map((p) => (
-              <LinhaPendencia key={p.nome} pendente={p} />
+              <PendenciaContagem key={p.nome} pendente={p} produtos={produtos} />
             ))}
           </div>
         </div>
@@ -686,171 +681,6 @@ function ThOrdenavel({
         {children}
       </ThOrdenavelInline>
     </th>
-  );
-}
-
-function LinhaPendencia({ pendente }: { pendente: ItemPendente }) {
-  const [grupo, setGrupo] = useState("");
-  const [sku, setSku] = useState("");
-  const [motivo, setMotivo] = useState<string | null>(null);
-  const [preco, setPreco] = useState("");
-  const [estNecessario, setEstNecessario] = useState("");
-  const [estMinimo, setEstMinimo] = useState("");
-  const [posicao, setPosicao] = useState("");
-  const [erro, setErro] = useState<string | null>(null);
-  const [salvo, setSalvo] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  function sugerir() {
-    setErro(null);
-    setPending(true);
-    filaSugestoes(() => sugerirSkuAction(pendente.nome))
-      .catch(() => ({ erro: ERRO_CONEXAO }))
-      .then((r) => {
-        setPending(false);
-        if ("erro" in r) {
-          setErro(r.erro);
-          return;
-        }
-        setSku(r.sku);
-        setGrupo(r.grupo);
-        setMotivo(r.motivo);
-      });
-  }
-
-  function salvar() {
-    if (!grupo || !sku.trim()) {
-      setErro("Escolhe o grupo e o SKU antes de salvar.");
-      return;
-    }
-    setErro(null);
-    setPending(true);
-    criarProdutoPendenciaAction({
-      sku: sku.toUpperCase().trim(),
-      posicao: posicao ? Number(posicao) : null,
-      grupo,
-      nome: pendente.nome,
-      unidadeBase: pendente.unidadeBase,
-      precoUnitario: preco ? Number(preco.replace(",", ".")) : null,
-      estoqueNecessarioSemana: estNecessario ? Number(estNecessario.replace(",", ".")) : null,
-      estoqueMinimo: estMinimo ? Number(estMinimo.replace(",", ".")) : null,
-      nomeCompra: pendente.nome,
-      unidadeEmbalagemFornecedor: "",
-      qtdUnidadeBasePorEmbalagem: null,
-      precoFornecedor: null,
-      fornecedor1: "",
-      fornecedor2: "",
-      fornecedor3: "",
-      fornecedor4: "",
-      observacoes: "",
-      ativo: true,
-      revenda: false,
-    })
-      .catch(() => ({ erro: ERRO_CONEXAO }))
-      .then((r) => {
-        setPending(false);
-        if ("erro" in r) {
-          setErro(r.erro);
-          return;
-        }
-        setAviso(r.aviso ?? null);
-        setSalvo(true);
-      });
-  }
-
-  if (salvo) {
-    return (
-      <div className="rounded-lg border border-verde/40 bg-verde/5 px-4 py-3 text-sm text-verde">
-        {pendente.nome} cadastrado como {sku}.
-        {aviso && <div className="mt-1 text-ambar">{aviso}</div>}
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-lg border border-ambar/60 bg-ambar/5 p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="text-sm font-semibold text-cinza">{pendente.nome}</div>
-          <div className="text-xs text-cinza-medio">
-            {pendente.unidadeBase} · última contagem {pendente.ultimaContagem}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={sugerir}
-          disabled={pending}
-          className="rounded-md border border-ambar px-3 py-1.5 text-xs font-semibold text-ambar hover:bg-ambar/10 disabled:opacity-40"
-        >
-          {pending ? "Pensando..." : "Sugerir grupo + SKU"}
-        </button>
-      </div>
-      {motivo && <p className="mt-2 text-xs text-cinza-medio">{motivo}</p>}
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
-        <div>
-          <label className="text-[10px] font-semibold text-cinza-medio">Grupo</label>
-          <CodigoSelect value={grupo} opcoes={GRUPO_OPCOES} onChange={setGrupo} className="mt-0.5" />
-        </div>
-        <div>
-          <label className="text-[10px] font-semibold text-cinza-medio">SKU</label>
-          <input
-            value={sku}
-            onChange={(e) => setSku(e.target.value.toUpperCase())}
-            className="mt-0.5 w-full rounded border border-cinza-claro px-1.5 py-1.5 font-mono text-sm"
-          />
-        </div>
-        <div>
-          <label className="text-[10px] font-semibold text-cinza-medio">Preço</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={preco}
-            onChange={(e) => setPreco(e.target.value)}
-            className="mt-0.5 w-full rounded border border-cinza-claro px-1.5 py-1.5 text-sm"
-          />
-        </div>
-        <div>
-          <label className="text-[10px] font-semibold text-cinza-medio">Estoque p/ semana</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={estNecessario}
-            onChange={(e) => setEstNecessario(e.target.value)}
-            className="mt-0.5 w-full rounded border border-cinza-claro px-1.5 py-1.5 text-sm"
-          />
-        </div>
-        <div>
-          <label className="text-[10px] font-semibold text-cinza-medio">Estoque mínimo</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={estMinimo}
-            onChange={(e) => setEstMinimo(e.target.value)}
-            className="mt-0.5 w-full rounded border border-cinza-claro px-1.5 py-1.5 text-sm"
-          />
-        </div>
-        <div>
-          <label className="text-[10px] font-semibold text-cinza-medio">Posição</label>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={posicao}
-            onChange={(e) => setPosicao(e.target.value)}
-            className="mt-0.5 w-full rounded border border-cinza-claro px-1.5 py-1.5 text-sm"
-          />
-        </div>
-      </div>
-      {erro && <p className="mt-2 text-xs text-vermelho">{erro}</p>}
-      <button
-        type="button"
-        onClick={salvar}
-        disabled={pending}
-        className="mt-3 rounded-md bg-azul-noite px-4 py-2 text-xs font-bold text-branco hover:bg-azul-petroleo disabled:opacity-50"
-      >
-        {pending ? "Salvando..." : "Salvar como produto"}
-      </button>
-    </div>
   );
 }
 
