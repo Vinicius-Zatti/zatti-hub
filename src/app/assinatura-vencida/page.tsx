@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getAcessoAtual } from "@/lib/acesso";
 import { getAssinaturaAtual } from "@/lib/assinatura/app";
 import { CARENCIA_DIAS, ROTULO_ASSINAR } from "@/lib/assinatura/regras";
-import { WHATSAPP_VINICIUS } from "@/lib/suporte";
+import { WHATSAPP_SUPORTE } from "@/lib/suporte";
 import { signOutAction } from "@/lib/supabase/actions";
 
 // Vigência anual (15/10/2026): depois de vencer e passar a carência, o app trava aqui. Nenhum dado
@@ -46,7 +46,7 @@ export default async function AssinaturaVencidaPage() {
         </p>
       )}
       <a
-        href={`https://wa.me/${WHATSAPP_VINICIUS}`}
+        href={`https://wa.me/${WHATSAPP_SUPORTE}`}
         target="_blank"
         rel="noopener noreferrer"
         className="text-sm text-azul-petroleo underline"

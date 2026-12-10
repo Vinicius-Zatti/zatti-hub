@@ -3,7 +3,14 @@
 
 import { ErroPublico } from "@/lib/erros";
 
-/** Número único do suporte (Vinícius) - todo link de WhatsApp do app sai daqui. */
+/** Número do suporte do Zatti Hub: o número da Zatti (chip do Zatti Hub, 11 95679-4769), nunca o
+ * pessoal de Vinícius. Regra do cérebro central (politicas.md, "Cliente do app", 29/11/2026); troca em
+ * 10/12/2026 depois do cartão de erro da Dom Quixote ter ido para o privado dele. Todo link de suporte
+ * do app sai daqui. */
+export const WHATSAPP_SUPORTE = "5511956794769";
+
+/** WhatsApp pessoal de Vinícius. Só para recado do cliente de consultoria ao consultor (aviso de
+ * inventário enviado), nunca para suporte do app. */
 export const WHATSAPP_VINICIUS = "5511963898411";
 
 const LIMITE_CAMPO = 120;
@@ -88,7 +95,7 @@ export type DadosSuporte = {
 export function montarMensagemSuporte(dados: DadosSuporte): string {
   const tela = limpar(dados.tela.split(/[?#]/)[0]) || "/";
   return [
-    "Oi Vinícius, deu erro no Zatti Hub.",
+    "Olá, suporte do Zatti Hub. Deu erro no app.",
     `Unidade: ${limpar(dados.unidade) || "não identificada"}`,
     `Tela: ${tela}`,
     `Data e hora: ${formatarDataHoraSuporte(dados.momento)}`,
@@ -97,7 +104,7 @@ export function montarMensagemSuporte(dados: DadosSuporte): string {
 }
 
 function linkWhatsAppSuporte(texto: string): string {
-  return `https://wa.me/${WHATSAPP_VINICIUS}?text=${encodeURIComponent(texto)}`;
+  return `https://wa.me/${WHATSAPP_SUPORTE}?text=${encodeURIComponent(texto)}`;
 }
 
 export function montarLinkSuporteWhatsApp(dados: DadosSuporte): string {
@@ -107,7 +114,7 @@ export function montarLinkSuporteWhatsApp(dados: DadosSuporte): string {
 /** Item "Falar com o suporte (WhatsApp)" do Menu (26/10/2026): mensagem curta
  * só com a unidade da sessão, para o usuário completar com a dúvida. */
 export function montarMensagemDuvidaSuporte(unidade: string | null): string {
-  return ["Oi Vinícius, preciso de ajuda no Zatti Hub.", `Unidade: ${limpar(unidade) || "não identificada"}`].join("\n");
+  return ["Olá, suporte do Zatti Hub. Preciso de ajuda no app.", `Unidade: ${limpar(unidade) || "não identificada"}`].join("\n");
 }
 
 export function montarLinkDuvidaWhatsApp(unidade: string | null): string {
