@@ -28,6 +28,8 @@ export function DecisaoAta({
   const [ajuste, setAjuste] = useState("");
   const [feito, setFeito] = useState<string | null>(null);
   const editado = texto.trim() !== mensagem.trim();
+  // A tela mostra a mensagem sem contato; texto mudado com a máscara não pode sair (o Vini também recusa).
+  const mascarado = editado && /\[(telefone|e-mail|grupo)\]/.test(texto);
   const destino = canalNome ?? "o cliente";
 
   if (feito) {
@@ -81,9 +83,12 @@ export function DecisaoAta({
           <Campo rotulo="Mensagem ao cliente" dica={`Vai para: ${destino}. Pode mudar o texto antes de enviar.`}>
             <textarea className={`${classeCampo} min-h-40`} value={texto} maxLength={2500} onChange={(e) => setTexto(e.target.value)} />
           </Campo>
+          {mascarado && (
+            <p className="text-sm text-vermelho">O texto tem [telefone], [e-mail] ou [grupo], que é a máscara da tela. Escreva o contato de verdade ou volte ao texto original.</p>
+          )}
           <p className="text-sm font-semibold text-azul-noite">Confirma? A mensagem sai agora para {destino}, uma vez só.</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={classeBotao} disabled={pendente || !texto.trim()} onClick={enviar}>
+            <button type="button" className={classeBotao} disabled={pendente || !texto.trim() || mascarado} onClick={enviar}>
               {pendente ? "Enviando..." : "Sim, aprovar e enviar"}
             </button>
             <button type="button" className={classeBotaoLeve} disabled={pendente} onClick={() => setModo("nada")}>

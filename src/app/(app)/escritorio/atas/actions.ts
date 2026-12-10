@@ -72,7 +72,9 @@ export async function ajustarAtaAction(input: unknown): Promise<ResultadoAta> {
     const itens = await listarItensDoPainel(acesso.userId, hojeIsoBrasil());
     const item = itens.find((i) => i.chave === e.codigo && i.respondivel && i.opcoes.includes(OPCAO_AJUSTAR));
     if (!item) {
-      throw new ErroPublico("Esta ata ainda não está no painel de hoje. Ela entra sozinha em alguns minutos; tente de novo daqui a pouco.");
+      throw new ErroPublico(
+        "Esta ata ainda não está no painel de hoje. Ela entra em até 10 minutos com o computador ligado; se não aparecer, peça o ajuste na Agenda ou no grupo.",
+      );
     }
     await responderItemDoPainel({ id: item.id, marcado: false, escolha: OPCAO_AJUSTAR, comentario: e.comentario });
     revalidatePath("/agenda/painel");
