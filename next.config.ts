@@ -58,7 +58,7 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()", // câmera só do próprio app (Checklist Garante)
+            value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()", // câmera (Checklist Garante) e microfone (ditado do Painel do dia, 11/12) só do próprio app
           },
           {
             key: "Strict-Transport-Security",
