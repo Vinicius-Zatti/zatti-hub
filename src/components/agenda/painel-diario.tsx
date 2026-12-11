@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { responderItemPainelAction } from "@/app/(app)/agenda/painel/actions";
 import { SECOES_PAINEL, type ItemPainel } from "@/lib/agenda/painel";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
+import { BotaoDitado } from "./botao-ditado";
 
 /** Painel diário da Agenda: a sessão de Agenda preenche, Vinícius responde.
  * Cada item tem marcar, escolha (opções definidas pela Agenda), comentário e
@@ -61,6 +62,7 @@ function CartaoItem({
   aoEnviar: () => void;
 }) {
   const pendente = mudou(item, rascunho);
+  const [ouvindo, setOuvindo] = useState(false);
   const fundo = !item.respondivel
     ? "border-cinza-claro bg-branco"
     : ehNegativa(rascunho.escolha)
@@ -109,20 +111,26 @@ function CartaoItem({
               })}
             </div>
           )}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+          <div className="flex flex-wrap items-start gap-2">
             <textarea
               rows={1}
               maxLength={4000}
-              placeholder="Comentário (opcional)"
+              placeholder="Comentário (opcional): digite ou toque em Falar"
               value={rascunho.comentario}
               onChange={(e) => aoMudar({ ...rascunho, comentario: e.target.value })}
-              className="min-h-[40px] flex-1 rounded-lg border border-cinza-claro bg-branco px-3 py-2 text-sm text-azul-noite"
+              className="max-h-48 min-h-[40px] basis-full rounded-lg border border-cinza-claro bg-branco px-3 py-2 text-sm text-azul-noite [field-sizing:content] sm:min-w-0 sm:flex-1 sm:basis-0"
+            />
+            <BotaoDitado
+              valor={rascunho.comentario}
+              aoMudar={(comentario) => aoMudar({ ...rascunho, comentario: comentario.slice(0, 4000) })}
+              aoMudarOuvindo={setOuvindo}
+              desabilitado={enviando}
             />
             <button
               type="button"
-              disabled={!pendente || enviando}
+              disabled={!pendente || enviando || ouvindo}
               onClick={aoEnviar}
-              className="rounded-lg bg-azul-petroleo px-4 py-2 text-sm font-semibold text-branco disabled:opacity-40"
+              className="flex-1 rounded-lg bg-azul-petroleo px-4 py-2 text-sm font-semibold text-branco disabled:opacity-40 sm:flex-none"
             >
               {enviando ? "Enviando..." : "Enviar"}
             </button>
