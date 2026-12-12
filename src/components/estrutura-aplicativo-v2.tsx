@@ -10,6 +10,7 @@ import { BuscaGlobal, BuscaGlobalProvider } from "@/components/navegacao-v2/busc
 import { CabecalhoModuloV2 } from "@/components/navegacao-v2/cabecalho-modulo";
 import { NavegacaoV2Provider } from "@/components/navegacao-v2/contexto";
 import { AlternadorTema } from "@/components/navegacao-v2/alternador-tema";
+import { ItemVisualizarCelular } from "@/components/visualizacao-aparelho";
 import { TourModuloProvider } from "@/components/navegacao-v2/tour-modulo";
 import { ItemMenuSuporteWhatsApp, ItemMenuVideosExplicativos } from "@/components/itens-menu-ajuda";
 import { VideosAjudaProvider } from "@/components/videos-ajuda";
@@ -537,6 +538,7 @@ export function EstruturaAplicativoV2({
                   </label>
                 ) : null}
                 <AlternadorTema usuario={usuarioEmail || usuarioNome || ""} />
+                <ItemVisualizarCelular aoAbrir={() => { setContaEm(null); fecharGaveta(); }} classeRotulo="" classeAlinhamento="" />
                 <ItemMenuVideosExplicativos aoAbrir={() => { setContaEm(null); fecharGaveta(); }} classeRotulo="" classeAlinhamento="" />
                 <ItemMenuSuporteWhatsApp aoAbrir={() => { setContaEm(null); fecharGaveta(); }} classeRotulo="" classeAlinhamento="" />
                 <form action={signOutAction} onSubmit={limparTodosRascunhos}>
@@ -603,6 +605,8 @@ export function EstruturaAplicativoV2({
 
             {/* Ajuda sempre à mão: a central de vídeos (o cartão de boas-vindas do
                 primeiro acesso aparece uma vez só) e o suporte pelo WhatsApp. */}
+            {/* Só no computador: o app numa moldura com a largura de um celular. */}
+            <ItemVisualizarCelular aoAbrir={fecharGaveta} classeRotulo={someRecolhido} classeAlinhamento={alinhamentoItem} compactavel />
             <ItemMenuVideosExplicativos aoAbrir={fecharGaveta} classeRotulo={someRecolhido} classeAlinhamento={alinhamentoItem} compactavel />
             <ItemMenuSuporteWhatsApp aoAbrir={fecharGaveta} classeRotulo={someRecolhido} classeAlinhamento={alinhamentoItem} compactavel />
 

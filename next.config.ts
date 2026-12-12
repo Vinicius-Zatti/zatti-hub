@@ -26,11 +26,14 @@ const contentSecurityPolicy = [
   `connect-src 'self' https://${hostSupabase} wss://${hostSupabase} https://challenges.cloudflare.com${extraLocal}${extraVini}`,
   // Prévia do vídeo escolhido na tela Publicações (arquivo local, blob:).
   `media-src 'self' blob:${extraVini}`,
-  "frame-src https://challenges.cloudflare.com",
+  // 'self': a moldura do "Visualizar como celular" abre o próprio app (11/12/2026).
+  "frame-src 'self' https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  // Só o próprio app pode se abrir num quadro: a moldura do "Visualizar como
+  // celular" (11/12/2026). Site de fora continua barrado (clickjacking).
+  "frame-ancestors 'self'",
   // No teste local o Supabase é http; em produção, sempre https.
   ...(supabaseLocal ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
@@ -52,7 +55,7 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: contentSecurityPolicy },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
