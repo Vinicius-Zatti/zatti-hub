@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { SCRIPT_TEMA_INICIAL } from "@/lib/tema";
 import { SCRIPT_CAPTURA_INSTALACAO } from "@/lib/instalar-app/regras";
+import { VisualizacaoAparelho } from "@/components/visualizacao-aparelho";
 
 // Fontes auto-hospedadas (não `next/font/google`) de propósito: build
 // deixa de depender de rede pra buscar fonte - uma falha passageira nesse
@@ -67,6 +68,9 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-off-white text-cinza">
         {children}
+        {/* Computador (11/12/2026): moldura do "Visualizar como celular" e a janela
+            do app instalado aberta no tamanho de PC (`components/visualizacao-aparelho.tsx`). */}
+        <VisualizacaoAparelho />
       </body>
     </html>
   );

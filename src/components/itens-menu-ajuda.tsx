@@ -26,7 +26,7 @@ type PropsItem = {
 export const CLASSE_ITEM_COMPACTAVEL = "tela-baixa:mb-0 tela-baixa:flex-1 tela-baixa:justify-center tela-baixa:px-0";
 export const CLASSE_ROTULO_COMPACTAVEL = "tela-baixa:sr-only";
 
-const CLASSE_ITEM =
+export const CLASSE_ITEM =
   "mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar lg:min-h-10";
 
 export function ItemMenuVideosExplicativos({ aoAbrir, classeRotulo, classeAlinhamento, compactavel }: PropsItem) {
