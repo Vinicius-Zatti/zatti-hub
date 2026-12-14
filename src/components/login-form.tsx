@@ -10,7 +10,7 @@ import {
   turnstileHabilitado,
 } from "@/components/captcha-turnstile";
 
-export function LoginForm() {
+export function LoginForm({ voltar = null }: { voltar?: string | null }) {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [estado, setEstado] = useState<"idle" | "entrando" | "erro">("idle");
@@ -53,7 +53,8 @@ export function LoginForm() {
 
     // Recarga completa (não router.push) pra garantir que o servidor já
     // enxerga o cookie de sessão novo na primeira renderização.
-    window.location.replace(new URL("/", window.location.origin).toString());
+    // voltar já vem conferido (destinoSeguro): só caminho interno, ex.: o link do alerta diário.
+    window.location.replace(new URL(voltar ?? "/", window.location.origin).toString());
   }
 
   if (primeiroAcesso) return <PrimeiroAcessoForm emailInicial={email.trim()} provisoriaInicial={senha} />;

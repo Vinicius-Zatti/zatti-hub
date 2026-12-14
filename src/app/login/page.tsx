@@ -1,7 +1,8 @@
 import Image from "next/image";
 import { LoginForm } from "@/components/login-form";
+import { destinoSeguro } from "@/lib/destino-seguro";
 
-type Parametros = { erro?: string | string[]; senha_redefinida?: string | string[] };
+type Parametros = { erro?: string | string[]; senha_redefinida?: string | string[]; voltar?: string | string[] };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Parametros> }) {
   const params = await searchParams;
@@ -9,6 +10,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // do /redefinir-senha depois de trocar a senha: avisa em vez de cair mudo.
   const linkInvalido = params.erro === "link_invalido";
   const senhaRedefinida = params.senha_redefinida === "1";
+  const voltar = destinoSeguro(typeof params.voltar === "string" ? params.voltar : null);
 
   return (
     <div className="flex min-h-full flex-col items-center justify-center bg-azul-noite px-4">
@@ -36,7 +38,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </p>
         )}
         <div className="mt-5">
-          <LoginForm />
+          <LoginForm voltar={voltar} />
         </div>
       </div>
     </div>

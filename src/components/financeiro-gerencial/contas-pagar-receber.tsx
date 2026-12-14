@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import { registrarBaixaAction } from "@/app/(app)/financeiro-gerencial/lancamentos/actions";
 import {
+  arquivosDaContaAction,
   baixarVencimentoDocumentoAction,
   corrigirPagamentoAction,
   criarContraparteAction,
@@ -107,6 +108,8 @@ export function ContasPagarReceber({
   contas,
   hoje,
   podeTrocarContraparte = false,
+  vencimentoInicial = null,
+  avisoUnidade = null,
 }: {
   aPagar: Titulo[];
   aReceber: Titulo[];
@@ -115,13 +118,18 @@ export function ContasPagarReceber({
   hoje: string;
   /** Gestão/master troca o fornecedor/cliente de conta já lançada (23/11/2026). */
   podeTrocarContraparte?: boolean;
+  /** Dia vindo do link do alerta diário (?vencimento=AAAA-MM-DD, 14/12/2026): já abre filtrado nele. */
+  vencimentoInicial?: string | null;
+  /** O link era de outra unidade, que esta sessão não enxerga. */
+  avisoUnidade?: string | null;
 }) {
   const [tipo, setTipo] = useState<TipoLancamento>("despesa");
   // Sem cartão escolhido = todas as contas (03/12/2026); o cartão é filtro, clicar de novo tira.
   const [aba, setAba] = useState<AbaTitulo | null>(null);
   const [busca, setBusca] = useState("");
-  const [vencimentoDe, setVencimentoDe] = useState("");
-  const [vencimentoAte, setVencimentoAte] = useState("");
+  const [vencimentoDe, setVencimentoDe] = useState(vencimentoInicial ?? "");
+  const [vencimentoAte, setVencimentoAte] = useState(vencimentoInicial ?? "");
+  const [vendoArquivos, setVendoArquivos] = useState<GrupoTitulo | null>(null);
   const [contraparteId, setContraparteId] = useState("");
   const [categoriaId, setCategoriaId] = useState("");
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
@@ -245,6 +253,22 @@ export function ContasPagarReceber({
           </button>
         </div>
       </div>
+
+      {avisoUnidade && (
+        <p role="alert" className="rounded-lg border border-vermelho bg-branco p-3 text-sm text-vermelho">
+          {avisoUnidade}
+        </p>
+      )}
+      {vencimentoInicial && vencimentoDe === vencimentoInicial && vencimentoAte === vencimentoInicial && (
+        <p role="status" className="rounded-lg border border-azul-petroleo/40 bg-branco p-3 text-sm text-cinza">
+          Mostrando as contas que vencem em <strong className="text-azul-noite">{formatarDataBr(vencimentoInicial)}</strong>. Toque em
+          &quot;Nota e boleto&quot; para abrir os arquivos de cada conta. Para ver todas,{" "}
+          <button type="button" onClick={limparFiltros} className="font-semibold text-azul-petroleo hover:underline">
+            limpe os filtros
+          </button>
+          .
+        </p>
+      )}
 
       <div className="inline-flex self-start rounded-lg border border-cinza-claro bg-branco p-1" role="group" aria-label="A pagar ou a receber">
         {(["despesa", "receita"] as const).map((t) => (
@@ -410,7 +434,7 @@ export function ContasPagarReceber({
               <Th align="center" larguraFixa="120px">
                 Situação
               </Th>
-              <Th align="center" larguraFixa="88px">
+              <Th align="center" larguraFixa="120px">
                 Ação
               </Th>
             </tr>
@@ -501,15 +525,25 @@ export function ContasPagarReceber({
                       </span>
                     </td>
                     <td className="px-3 py-2 text-center">
-                      {g.saldo > 0 && (
+                      <div className="flex flex-col items-center gap-1">
+                        {g.saldo > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setBaixandoGrupo(g)}
+                            className="rounded-md border border-azul-noite px-2 py-1 text-xs font-semibold text-azul-noite hover:bg-azul-noite hover:text-branco"
+                          >
+                            {verbo}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setBaixandoGrupo(g)}
-                          className="rounded-md border border-azul-noite px-2 py-1 text-xs font-semibold text-azul-noite hover:bg-azul-noite hover:text-branco"
+                          onClick={() => setVendoArquivos(g)}
+                          title="Ver a nota, o boleto e as fotos desta conta"
+                          className="whitespace-nowrap text-xs font-semibold text-azul-petroleo hover:underline"
                         >
-                          {verbo}
+                          Nota e boleto
                         </button>
-                      )}
+                      </div>
                     </td>
                   </tr>
                   {varios && aberto &&
@@ -663,6 +697,10 @@ export function ContasPagarReceber({
         )}
       </ModalFlutuante>
 
+      <ModalFlutuante aberto={vendoArquivos !== null} onFechar={() => setVendoArquivos(null)}>
+        {vendoArquivos && <ArquivosDaConta grupo={vendoArquivos} />}
+      </ModalFlutuante>
+
       <ModalFlutuante aberto={trocandoContraparte !== null} onFechar={() => setTrocandoContraparte(null)}>
         {trocandoContraparte && (
           <TrocarContraparte
@@ -680,6 +718,40 @@ export function ContasPagarReceber({
         contas={contas}
         valoresIniciais={{ tipo }}
       />
+    </div>
+  );
+}
+
+/** Nota, boleto e fotos de uma conta, para qualquer perfil (14/12/2026). Só abre; editar segue em "Editar conta". */
+function ArquivosDaConta({ grupo }: { grupo: GrupoTitulo }) {
+  const [arquivos, setArquivos] = useState<DocumentoParaEdicao["arquivos"] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const documentoId = grupo.documentoId;
+  const lancamentoIds = useMemo(() => [...new Set(grupo.titulos.map((t) => t.lancamentoId))], [grupo]);
+  useEffect(() => {
+    let ativo = true;
+    arquivosDaContaAction({ documentoId, lancamentoIds }).then((r) => {
+      if (!ativo) return;
+      if (r.ok) setArquivos(r.arquivos);
+      else setErro(r.mensagem);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [documentoId, lancamentoIds]);
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <h2 className="font-display text-lg font-bold text-azul-noite">Nota e boleto</h2>
+        <p className="text-xs text-cinza-medio">
+          {grupo.contraparteNome ? `${grupo.contraparteNome} - ` : ""}
+          {grupo.descricao}
+          {grupo.documentoNumero ? ` - nº ${grupo.documentoNumero}` : ""} - vencimento {formatarDataBr(grupo.dataPrevista)} - saldo R$ {formatarMoeda(grupo.saldo)}
+        </p>
+      </div>
+      {erro && <p className="text-sm text-vermelho">{erro}</p>}
+      {!erro && arquivos === null && <p className="text-sm text-cinza-medio">Buscando os arquivos...</p>}
+      {arquivos && <ArquivosDaNota arquivos={arquivos} />}
     </div>
   );
 }

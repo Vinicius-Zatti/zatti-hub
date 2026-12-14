@@ -3,13 +3,25 @@ import { listarCategorias, listarContasFinanceiras } from "@/lib/banco/financeir
 import { listarTitulos } from "@/lib/banco/financeiro-documentos";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { ContasPagarReceber } from "@/components/financeiro-gerencial/contas-pagar-receber";
+import { dataIsoValida } from "@/lib/destino-seguro";
 
 export const dynamic = "force-dynamic";
 
 // Financeiro V2 (11/10/2026): lançar e dar baixa é liberado pro Operacional também,
 // por isso só `requireFinanceiroGerencial` (sem exigir Gestão).
-export default async function ContasPagarReceberPage() {
+// Link do alerta diário (14/12/2026): ?vencimento=AAAA-MM-DD abre filtrado no dia; ?unidade= confere
+// se a sessão caiu na unidade do link (a troca de organização é feita em /abrir/contas).
+type Parametros = { vencimento?: string | string[]; unidade?: string | string[] };
+
+export default async function ContasPagarReceberPage({ searchParams }: { searchParams: Promise<Parametros> }) {
   const acesso = await requireFinanceiroGerencial();
+  const params = await searchParams;
+  const vencimento = dataIsoValida(typeof params.vencimento === "string" ? params.vencimento : null);
+  const unidadeLink = typeof params.unidade === "string" ? params.unidade : null;
+  const avisoUnidade =
+    unidadeLink && unidadeLink !== acesso.unidadeId
+      ? "Este link é de outra unidade, que o seu acesso não mostra. Abaixo estão as contas da unidade em que você está."
+      : null;
   const [aPagar, aReceber, categorias, contas] = await Promise.all([
     listarTitulos(acesso.unidadeId, "despesa"),
     listarTitulos(acesso.unidadeId, "receita"),
@@ -25,6 +37,8 @@ export default async function ContasPagarReceberPage() {
       contas={contas}
       hoje={hojeIsoBrasil()}
       podeTrocarContraparte={acesso.role !== "operacional"}
+      vencimentoInicial={vencimento}
+      avisoUnidade={avisoUnidade}
     />
   );
 }

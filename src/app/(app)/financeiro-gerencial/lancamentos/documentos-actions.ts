@@ -8,6 +8,7 @@ import { competenciasFechadas } from "@/lib/banco/financeiro-gerencial-v1";
 import { obterLancamento } from "@/lib/banco/financeiro-gerencial";
 import type { Lancamento } from "@/lib/financeiro-gerencial/tipos";
 import {
+  arquivosDaConta,
   arquivosDoLancamento,
   baixarVencimentoDocumento,
   criarContraparte,
@@ -219,6 +220,22 @@ export async function arquivosDoLancamentoAction(
   const acesso = await requireFinanceiroGerencial();
   try {
     return { ok: true, arquivos: await arquivosDoLancamento(acesso.unidadeId, z.string().uuid().parse(lancamentoId)) };
+  } catch (err) {
+    return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível listar os arquivos.") };
+  }
+}
+
+/** Nota, boleto e fotos de uma conta da lista de contas a pagar, para qualquer perfil do Financeiro
+ * (link do alerta diário, 14/12/2026). Só leitura; a unidade é a da sessão. */
+export async function arquivosDaContaAction(
+  entrada: unknown,
+): Promise<{ ok: true; arquivos: DocumentoParaEdicao["arquivos"] } | { ok: false; mensagem: string }> {
+  const acesso = await requireFinanceiroGerencial();
+  try {
+    const { documentoId, lancamentoIds } = z
+      .object({ documentoId: z.string().uuid().nullable(), lancamentoIds: z.array(z.string().uuid()).max(50) })
+      .parse(entrada);
+    return { ok: true, arquivos: await arquivosDaConta(acesso.unidadeId, documentoId, lancamentoIds) };
   } catch (err) {
     return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível listar os arquivos.") };
   }

@@ -73,7 +73,11 @@ export async function middleware(request: NextRequest) {
 
   if (!logado && !rotaPublica) {
     const url = request.nextUrl.clone();
+    // Volta para onde a pessoa ia depois de entrar (link do alerta diário, 14/12/2026).
+    const voltar = request.nextUrl.pathname === "/" ? null : request.nextUrl.pathname + request.nextUrl.search;
     url.pathname = "/login";
+    url.search = "";
+    if (voltar) url.searchParams.set("voltar", voltar);
     return NextResponse.redirect(url);
   }
 

@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { ehSegunda, montarAlertaDiario, type ResumoAlerta } from "./alerta-diario";
+import { linkContasDoDia, montarAlertaDiario, type ResumoAlerta } from "./alerta-diario";
 
+const LINK = "https://zatti-hub.vercel.app/abrir/contas?u=u1&d=2026-10-13";
 const base: ResumoAlerta = {
   nomeDestinatario: "Vinícius Zanetti",
   unidadeNome: "Zatti Burger",
   data: "2026-10-13",
   vencendoHoje: [],
-  vencidas: { quantidade: 0, totalCentavos: 0, maisAntiga: null },
-  movimentosParados: 0,
-  mesAnteriorAberto: null,
+  link: LINK,
 };
 
 describe("alerta diário de contas a pagar", () => {
-  it("lista as contas do dia numeradas, com total", () => {
+  it("lista as contas do dia numeradas, com total e o link", () => {
     const texto = montarAlertaDiario({
       ...base,
       vencendoHoje: [
@@ -24,29 +23,19 @@ describe("alerta diário de contas a pagar", () => {
     expect(texto).toContain("1) Bemdita Carnes - NF 123 - Carnes da semana - R$");
     expect(texto).toContain("2) Aluguel - R$");
     expect(texto).toMatch(/Total de hoje: R\$\s5\.500,00\./);
+    expect(texto).toContain("Quer ver essas contas no Zatti Hub, com a nota e o boleto? Clique aqui:");
+    expect(texto?.split("\n").at(-1)).toBe(LINK);
     expect(texto).not.toMatch(/—/);
   });
-  it("sem nada no dia não manda, a não ser vencidas numa segunda", () => {
+  it("sem conta no dia não manda nada, nem na segunda", () => {
     expect(montarAlertaDiario(base)).toBeNull();
-    const vencidas = { quantidade: 2, totalCentavos: 9000, maisAntiga: "2026-10-01" };
-    expect(montarAlertaDiario({ ...base, vencidas })).toBeNull();
-    const segunda = montarAlertaDiario({ ...base, data: "2026-10-12", vencidas });
-    expect(segunda).toContain("não vence nenhuma conta");
-    expect(segunda).toContain("2 contas vencidas");
-    expect(segunda).toContain("01/10/2026");
+    expect(montarAlertaDiario({ ...base, data: "2026-10-12" })).toBeNull();
   });
-  it("avisa conciliação parada e mês aberto", () => {
-    const texto = montarAlertaDiario({
-      ...base,
-      vencendoHoje: [{ contraparte: "Coca", descricao: "Bebidas", numero: null, saldoCentavos: 100 }],
-      movimentosParados: 5,
-      mesAnteriorAberto: "09/2026",
-    });
-    expect(texto).toContain("5 movimentos do extrato");
-    expect(texto).toContain("O mês 09/2026 ainda não foi fechado.");
+  it("não cobra vencidas, conciliação, mês aberto nem baixa (Vinícius, 14/12/2026)", () => {
+    const texto = montarAlertaDiario({ ...base, vencendoHoje: [{ contraparte: "Coca", descricao: "Bebidas", numero: null, saldoCentavos: 100 }] }) ?? "";
+    expect(texto).not.toMatch(/vencida|sem pagamento|concilia|fechado|baixa|Já pagou/i);
   });
-  it("reconhece segunda-feira", () => {
-    expect(ehSegunda("2026-10-12")).toBe(true);
-    expect(ehSegunda("2026-10-13")).toBe(false);
+  it("monta o link da unidade e do dia", () => {
+    expect(linkContasDoDia("https://zatti-hub.vercel.app/", "a b", "2026-12-15")).toBe("https://zatti-hub.vercel.app/abrir/contas?u=a%20b&d=2026-12-15");
   });
 });
