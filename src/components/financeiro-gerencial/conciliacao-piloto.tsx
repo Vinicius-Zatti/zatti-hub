@@ -253,7 +253,7 @@ export function ConciliacaoPiloto(props: {
                         0
                       )}
                     </td>
-                    <td className="px-3 py-2 text-xs">
+                    <td className="min-w-[220px] px-3 py-2 text-xs">
                       {i.fonteExtracao === "ia" ? "IA (documento inteiro)" : i.fonteExtracao === "deterministica" ? "Leitura local" : "-"}
                       {i.conferenciaAritmetica && (
                         <div className="text-cinza-medio">
