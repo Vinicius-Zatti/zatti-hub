@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireConciliacao } from "@/lib/conciliacao/acesso";
 import { importarDocumento, reprocessarImportacao, type ResultadoImportacao } from "@/lib/conciliacao/processar";
-import { confirmarConta, descartarImportacao, listarCandidatos, obterImportacao } from "@/lib/banco/conciliacao";
+import { confirmarConta, descartarImportacao, linkDoArquivoImportado, listarCandidatos, obterImportacao } from "@/lib/banco/conciliacao";
+import { importacaoDoArquivo } from "@/lib/conciliacao/importacao-tela";
 import { listarContasFinanceiras } from "@/lib/banco/financeiro-gerencial";
 import { pontuarCandidato, type CandidatoParcela, type Pontuacao } from "@/lib/conciliacao/candidatos";
 import { TAMANHO_MAXIMO_BYTES } from "@/lib/conciliacao/arquivo";
@@ -77,8 +78,23 @@ export type RespostaSimples = { ok: true; mensagem: string } | { ok: false; mens
 
 const entradaDescarte = z.object({
   importacaoId: z.string().uuid(),
-  motivo: z.enum(["conta_errada", "arquivo_errado", "outro"]),
+  motivo: z.enum(["arquivo_repetido", "conta_errada", "arquivo_errado", "outro"]),
 });
+
+/** Link do arquivo enviado (clique no nome, na lista de importações). Arquivo
+ * repetido não é guardado de novo: abre o original, que tem o mesmo conteúdo. */
+export async function linkArquivoImportacaoAction(importacaoId: string): Promise<{ ok: true; url: string } | { ok: false; mensagem: string }> {
+  const ctx = await requireConciliacao();
+  try {
+    const imp = await obterImportacao(ctx.acesso.unidadeId, z.string().uuid().parse(importacaoId));
+    if (!imp) throw new ErroPublico("Importação não encontrada nesta unidade.");
+    const alvo = importacaoDoArquivo(imp);
+    if (!alvo) throw new ErroPublico("O arquivo desta importação não ficou guardado (envio não concluído).");
+    return { ok: true, url: await linkDoArquivoImportado(ctx.acesso.unidadeId, alvo) };
+  } catch (erro) {
+    return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível abrir o arquivo.") };
+  }
+}
 
 /** Tira do Hub os movimentos que a importação criou e a marca como
  * descartada. O original fica guardado; o mesmo arquivo pode ir de novo.
@@ -90,7 +106,16 @@ export async function descartarImportacaoAction(input: unknown): Promise<Respost
     const e = entradaDescarte.parse(input);
     const imp = await obterImportacao(ctx.acesso.unidadeId, e.importacaoId);
     if (!imp) throw new ErroPublico("Importação não encontrada nesta unidade.");
-    const r = await descartarImportacao(ctx.acesso.userId, { importacao: imp.id, motivo: e.motivo });
+    let r: Awaited<ReturnType<typeof descartarImportacao>>;
+    try {
+      r = await descartarImportacao(ctx.acesso.userId, { importacao: imp.id, motivo: e.motivo });
+    } catch (erroRpc) {
+      // "arquivo_repetido" nasceu em 14/12/2026 (migração 20261214110000). Banco
+      // ainda sem a migração recusa o código: descarta como "outro" em vez de
+      // travar a pessoa. Erro de regra (ErroPublico) não entra aqui.
+      if (e.motivo !== "arquivo_repetido" || erroRpc instanceof ErroPublico) throw erroRpc;
+      r = await descartarImportacao(ctx.acesso.userId, { importacao: imp.id, motivo: "outro" });
+    }
     revalidatePath("/financeiro-gerencial/conciliacao");
     const n = r.movimentos_removidos;
     return { ok: true, mensagem: n > 0 ? `Importação descartada. ${n} movimentos saíram da fila.` : "Importação descartada." };

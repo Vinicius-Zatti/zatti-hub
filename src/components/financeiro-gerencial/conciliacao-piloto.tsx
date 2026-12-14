@@ -7,6 +7,7 @@ import {
   confirmarContaAction,
   descartarImportacaoAction,
   importarDocumentoAction,
+  linkArquivoImportacaoAction,
   reprocessarImportacaoAction,
   type RespostaImportacao,
 } from "@/app/(app)/financeiro-gerencial/conciliacao/actions";
@@ -36,6 +37,18 @@ import { ConciliarMovimento } from "@/components/financeiro-gerencial/conciliaca
 import { FilaLote } from "@/components/financeiro-gerencial/conciliacao/fila-lote";
 import { Conciliados } from "@/components/financeiro-gerencial/conciliacao/conciliados";
 import type { Aviso, ContextoDecisao } from "@/components/financeiro-gerencial/conciliacao/comum";
+import { abrirEmNovaAba } from "@/components/financeiro-gerencial/nota-lancada";
+import {
+  CONTA_NAO_CONFERIDA,
+  CONTA_NAO_CONFERIDA_PADRAO,
+  EXPLICACAO_COLUNA,
+  importacaoDoArquivo,
+  motivoDescarteSugerido,
+  OPCOES_DESCARTE,
+  periodoDaImportacao,
+  TEXTO_VER_MOVIMENTOS,
+  type FaixaDatas,
+} from "@/lib/conciliacao/importacao-tela";
 
 // Preflight de interface (AGENTS.md): tabela com Th + TabelaRolavel,
 // criar/editar em ModalFlutuante, conta financeira no SeletorComBusca, data
@@ -52,12 +65,22 @@ function dataHoraBr(iso: string): string {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
 }
 
-const EXPLICACAO_TOTAIS =
-  "Lidas = todas as linhas do arquivo. Novos = movimentos que ainda não existiam. Possível duplicidade = parece com um movimento de outro arquivo da mesma conta (nada é descartado; fica em revisão). Mesmo identificador = o banco informou o mesmo código de transação já importado. Saldos = linhas de saldo, usadas só para conferir. Erros = linhas que não puderam ser lidas.";
+/** Cabeçalho de coluna com o (i) da explicação (regra do Hub: (i) em todo número calculado). */
+function ThDica({ rotulo, texto, align }: { rotulo: string; texto: string; align?: "right" }) {
+  return (
+    <Th align={align}>
+      <span className="inline-flex items-center gap-1">
+        {rotulo} <DicaCalculo texto={texto} rotulo={rotulo} />
+      </span>
+    </Th>
+  );
+}
 
 export function ConciliacaoPiloto(props: {
   contas: Conta[];
   importacoes: ImportacaoResumo[];
+  /** Primeira e última data dos movimentos, por importação sem período declarado. */
+  faixasMovimentos: Record<string, FaixaDatas>;
   totalImportacoes: number;
   paginaImportacoes: number;
   importacoesPorPagina: number;
@@ -92,7 +115,15 @@ export function ConciliacaoPiloto(props: {
   }
   const [descartarDe, setDescartarDe] = useState<ImportacaoResumo | null>(null);
   const [alertaDe, setAlertaDe] = useState<ImportacaoResumo | null>(null);
+  const [naoConferidaDe, setNaoConferidaDe] = useState<ImportacaoResumo | null>(null);
+  const [erroArquivo, setErroArquivo] = useState<string | null>(null);
   const nomeConta = new Map(props.contas.map((c) => [c.id, c.nome]));
+  const importacaoFiltrada = props.filtros.importacaoId ? props.importacoes.find((i) => i.id === props.filtros.importacaoId) ?? null : null;
+
+  function abrirArquivo(i: ImportacaoResumo) {
+    setErroArquivo(null);
+    abrirEmNovaAba(() => linkArquivoImportacaoAction(i.id), (m) => setErroArquivo(`${i.nomeOriginal}: ${m}`));
+  }
 
   function href(parcial: Partial<{ pagina: number; estado: string; direcao: string; importacao: string | null; pimp: number }>) {
     const p = new URLSearchParams();
@@ -138,39 +169,67 @@ export function ConciliacaoPiloto(props: {
       </p>
 
       <section className="flex flex-col gap-2">
-        <h2 className="flex items-center gap-2 font-semibold text-azul-noite">
-          Importações <DicaCalculo texto={EXPLICACAO_TOTAIS} rotulo="Totais da importação" />
-        </h2>
+        <h2 className="font-semibold text-azul-noite">Importações</h2>
+        <p className="text-xs text-cinza-medio">
+          Cada linha é um arquivo enviado. Clique no nome para abrir o arquivo. O (i) de cada coluna explica o número.
+        </p>
+        {erroArquivo && (
+          <p role="status" className="rounded-md border border-vermelho bg-vermelho/5 p-2 text-sm text-vermelho">
+            {erroArquivo}
+          </p>
+        )}
         {props.importacoes.length === 0 ? (
           <p className="rounded-lg border border-cinza-claro bg-branco p-4 text-sm text-cinza-medio">Nenhum documento importado ainda.</p>
         ) : (
           <TabelaRolavel className="max-h-[50vh] rounded-lg border border-cinza-claro bg-branco" ariaLabel="Tabela de importações">
-            <table className="w-full min-w-[1100px] text-sm">
+            <table className="w-full min-w-[1240px] text-sm">
               <thead>
                 <tr className="bg-azul-petroleo text-branco">
+                  <Th fixo soTelaLarga>Arquivo</Th>
                   <Th larguraFixa="120px">Enviado em</Th>
-                  <Th fixo>Arquivo</Th>
                   <Th>Conta financeira</Th>
+                  <ThDica rotulo="Período" texto={EXPLICACAO_COLUNA.periodo} />
                   <Th>Situação</Th>
-                  <Th align="right">Lidas</Th>
-                  <Th align="right">Novos</Th>
-                  <Th align="right">Possível duplicidade</Th>
-                  <Th align="right">Mesmo identificador</Th>
-                  <Th align="right">Saldos</Th>
-                  <Th align="right">Erros</Th>
+                  <ThDica rotulo="Lidas" texto={EXPLICACAO_COLUNA.lidas} align="right" />
+                  <ThDica rotulo="Novos" texto={EXPLICACAO_COLUNA.novos} align="right" />
+                  <ThDica rotulo="Possível duplicidade" texto={EXPLICACAO_COLUNA.duplicidade} align="right" />
+                  <ThDica rotulo="Mesmo identificador" texto={EXPLICACAO_COLUNA.identificador} align="right" />
+                  <ThDica rotulo="Saldos" texto={EXPLICACAO_COLUNA.saldos} align="right" />
+                  <ThDica rotulo="Erros" texto={EXPLICACAO_COLUNA.erros} align="right" />
                   <Th>Leitura</Th>
                   <Th> </Th>
                 </tr>
               </thead>
               <tbody>
-                {props.importacoes.map((i) => (
+                {props.importacoes.map((i) => {
+                  const periodo = periodoDaImportacao(i, props.faixasMovimentos[i.id]);
+                  const temArquivo = importacaoDoArquivo(i) !== null;
+                  return (
                   <tr key={i.id} className={`border-t border-cinza-claro align-top ${i.situacao === "descartada" ? "text-cinza-medio" : ""}`}>
+                    <td className="z-10 max-w-[240px] min-w-[240px] bg-branco px-3 py-2 md:sticky md:left-0 md:border-r md:border-cinza-claro">
+                      {temArquivo ? (
+                        <button
+                          type="button"
+                          onClick={() => abrirArquivo(i)}
+                          title={`Abrir ${i.nomeOriginal} em outra aba`}
+                          className="block max-w-full truncate text-left font-semibold text-azul-petroleo underline"
+                        >
+                          {i.nomeOriginal}
+                        </button>
+                      ) : (
+                        <span className="block truncate" title={i.nomeOriginal}>{i.nomeOriginal}</span>
+                      )}
+                      {i.duplicadaDeId && <span className="block text-xs text-cinza-medio">Mesmo arquivo de um envio anterior: abre o original</span>}
+                      {!temArquivo && <span className="block text-xs text-cinza-medio">Arquivo não ficou guardado</span>}
+                    </td>
                     <td className="px-3 py-2 whitespace-nowrap">{dataHoraBr(i.criadoEm)}</td>
-                    <td className="max-w-[220px] truncate px-3 py-2" title={i.nomeOriginal}>{i.nomeOriginal}</td>
                     <td className="px-3 py-2">
                       {nomeConta.get(i.contaFinanceiraId) ?? "-"}
-                      {i.situacao !== "descartada" && <SeloConta importacao={i} onAbrirAlerta={() => setAlertaDe(i)} />}
+                      {i.situacao !== "descartada" && (
+                        <SeloConta importacao={i} onAbrirAlerta={() => setAlertaDe(i)} onAbrirNaoConferida={() => setNaoConferidaDe(i)} />
+                      )}
                     </td>
+                    <td className="px-3 py-2 whitespace-nowrap">{periodo ?? <span className="text-cinza-medio">-</span>}</td>
                     <td className="px-3 py-2">
                       <span className="font-semibold">{TEXTO_SITUACAO[i.situacao] ?? i.situacao}</span>
                       {i.situacao === "descartada" ? (
@@ -206,7 +265,12 @@ export function ConciliacaoPiloto(props: {
                     <td className="px-3 py-2 whitespace-nowrap text-xs">
                       <div className="flex flex-col items-start gap-1">
                         {(i.situacao === "concluida" || i.situacao === "parcial") && (
-                          <Link href={href({ importacao: i.id })} className="font-semibold text-azul-petroleo underline">Ver movimentos</Link>
+                          <span className="inline-flex items-center gap-1">
+                            <Link href={`${href({ importacao: i.id })}#fila-revisao`} className="font-semibold text-azul-petroleo underline">
+                              Ver na fila só este arquivo
+                            </Link>
+                            <DicaCalculo texto={TEXTO_VER_MOVIMENTOS} rotulo="Ver na fila só este arquivo" />
+                          </span>
                         )}
                         {i.situacao === "processando" && <BotaoReprocessar importacaoId={i.id} />}
                         {i.situacao !== "descartada" && i.situacao !== "processando" && (
@@ -217,7 +281,8 @@ export function ConciliacaoPiloto(props: {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </TabelaRolavel>
@@ -225,7 +290,15 @@ export function ConciliacaoPiloto(props: {
         <Paginacao atual={props.paginaImportacoes} total={totalPaginasImp} link={(n) => href({ pimp: n, pagina: props.pagina })} />
       </section>
 
-      <section className="flex flex-col gap-2">
+      <section id="fila-revisao" className="flex scroll-mt-4 flex-col gap-2">
+        {props.filtros.importacaoId && (
+          <div role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-azul-petroleo bg-azul-petroleo/5 p-2 text-sm text-azul-noite">
+            <span>
+              Mostrando só os movimentos do arquivo <strong>{importacaoFiltrada?.nomeOriginal ?? "escolhido"}</strong> que ainda esperam conciliação.
+            </span>
+            <Link href={href({ importacao: null })} className="text-xs font-semibold underline">Ver a fila inteira</Link>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-semibold text-azul-noite">Fila de revisão ({props.totalFila})</h2>
@@ -266,7 +339,7 @@ export function ConciliacaoPiloto(props: {
             ].map(([valor, rotulo]) => (
               <Filtro key={valor} ativo={props.filtros.direcao === valor} href={href({ direcao: valor })}>{rotulo}</Filtro>
             ))}
-            {props.filtros.importacaoId && <Filtro ativo href={href({ importacao: null })}>Só esta importação ✕</Filtro>}
+            {props.filtros.importacaoId && <Filtro ativo href={href({ importacao: null })}>Só este arquivo ✕</Filtro>}
           </div>
         </div>
         {aviso && (
@@ -278,7 +351,11 @@ export function ConciliacaoPiloto(props: {
         {visao === "conciliados" ? (
           <Conciliados decisoes={props.decisoes} podeGestao={props.podeGestao} aoConcluir={(texto) => setAviso({ tipo: "ok", texto })} />
         ) : props.fila.length === 0 ? (
-          <p className="rounded-lg border border-cinza-claro bg-branco p-4 text-sm text-cinza-medio">Nada na fila com estes filtros.</p>
+          <p className="rounded-lg border border-cinza-claro bg-branco p-4 text-sm text-cinza-medio">
+            {props.filtros.importacaoId
+              ? "Nenhum movimento deste arquivo esperando conciliação: os que vieram dele já foram conciliados ou ignorados (veja a aba Conciliados)."
+              : "Nada na fila com estes filtros."}
+          </p>
         ) : visao === "lote" ? (
           <FilaLote fila={props.fila} contexto={contexto} aoConcluir={(texto) => setAviso({ tipo: "ok", texto })} />
         ) : (
@@ -378,6 +455,15 @@ export function ConciliacaoPiloto(props: {
           />
         )}
       </ModalFlutuante>
+      <ModalFlutuante aberto={naoConferidaDe !== null} onFechar={() => setNaoConferidaDe(null)}>
+        {naoConferidaDe && (
+          <ContaNaoConferida
+            importacao={naoConferidaDe}
+            nomeConta={nomeConta.get(naoConferidaDe.contaFinanceiraId) ?? ""}
+            onFechar={() => setNaoConferidaDe(null)}
+          />
+        )}
+      </ModalFlutuante>
       <ModalFlutuante aberto={errosDe !== null} onFechar={() => setErrosDe(null)}>
         {errosDe && <ErrosImportacao importacao={errosDe} onFechar={() => setErrosDe(null)} />}
       </ModalFlutuante>
@@ -444,7 +530,11 @@ function BotaoReprocessar({ importacaoId }: { importacaoId: string }) {
   );
 }
 
-function SeloConta({ importacao: i, onAbrirAlerta }: { importacao: ImportacaoResumo; onAbrirAlerta: () => void }) {
+function SeloConta({ importacao: i, onAbrirAlerta, onAbrirNaoConferida }: {
+  importacao: ImportacaoResumo;
+  onAbrirAlerta: () => void;
+  onAbrirNaoConferida: () => void;
+}) {
   if (i.contaConferencia === "divergente" && !i.contaConfirmadaEm) {
     return (
       <button type="button" onClick={onAbrirAlerta} className="mt-0.5 block text-left text-xs font-bold text-vermelho underline">
@@ -457,9 +547,46 @@ function SeloConta({ importacao: i, onAbrirAlerta }: { importacao: ImportacaoRes
     return <div className="text-xs text-verde">Conta conferida ({descreverContaDetectada(i.contaDetectada)})</div>;
   }
   if (i.contaConferencia === "nao_verificavel") {
-    return <div className="text-xs text-cinza-medio">{TEXTO_CONTA_NAO_VERIFICAVEL[i.contaConferenciaMotivo ?? ""] ?? "Conta não conferida"}</div>;
+    return (
+      <button
+        type="button"
+        onClick={onAbrirNaoConferida}
+        title={TEXTO_CONTA_NAO_VERIFICAVEL[i.contaConferenciaMotivo ?? ""] ?? "Conta não conferida"}
+        className="mt-0.5 block text-left text-xs text-cinza-medio underline decoration-dotted"
+      >
+        Conta não conferida: por quê?
+      </button>
+    );
   }
   return null;
+}
+
+function ContaNaoConferida({ importacao: i, nomeConta, onFechar }: { importacao: ImportacaoResumo; nomeConta: string; onFechar: () => void }) {
+  const t = CONTA_NAO_CONFERIDA[i.contaConferenciaMotivo ?? ""] ?? CONTA_NAO_CONFERIDA_PADRAO;
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="font-display text-lg font-bold text-azul-noite">Conta não conferida</h2>
+      <p className="text-sm text-cinza-medio">
+        {i.nomeOriginal} · enviado na conta {nomeConta}
+      </p>
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">Por que</span>
+        <p className="text-sm">{t.porque}</p>
+      </div>
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">O que fazer</span>
+        <p className="text-sm">{t.comoResolver}</p>
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        {i.contaConferenciaMotivo === "conta_sem_numero_cadastrado" && (
+          <Link href="/financeiro-gerencial/contas" className="rounded-md bg-ambar px-3 py-1.5 text-sm font-bold text-azul-noite">
+            Abrir Contas financeiras
+          </Link>
+        )}
+        <button type="button" onClick={onFechar} className="rounded-md px-3 py-1.5 text-sm text-cinza-medio">Fechar</button>
+      </div>
+    </div>
+  );
 }
 
 function AlertaConta({ importacaoId, texto, onDescartar, onFechar }: {
@@ -505,7 +632,8 @@ function AlertaConta({ importacaoId, texto, onDescartar, onFechar }: {
 }
 
 function Descartar({ importacao, nomeConta, onFechar }: { importacao: ImportacaoResumo; nomeConta: string; onFechar: () => void }) {
-  const [motivo, setMotivo] = useState(importacao.contaConferencia === "divergente" ? "conta_errada" : "");
+  const sugerido = motivoDescarteSugerido(importacao);
+  const [motivo, setMotivo] = useState<string>(sugerido);
   const [pendente, iniciar] = useTransition();
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [feito, setFeito] = useState(false);
@@ -523,11 +651,18 @@ function Descartar({ importacao, nomeConta, onFechar }: { importacao: Importacao
         <span className="font-semibold">Motivo</span>
         <select value={motivo} onChange={(e) => setMotivo(e.target.value)} disabled={feito} className="rounded-md border border-cinza-claro bg-branco px-3 py-2">
           <option value="" disabled>Escolha o motivo</option>
-          <option value="conta_errada">Enviei na conta errada</option>
-          <option value="arquivo_errado">Enviei o arquivo errado</option>
-          <option value="outro">Outro motivo</option>
+          {OPCOES_DESCARTE.map((o) => (
+            <option key={o.valor} value={o.valor}>{o.rotulo}</option>
+          ))}
         </select>
       </label>
+      {sugerido === "arquivo_repetido" && (
+        <p className="text-xs text-azul-noite">
+          O Hub já marcou &quot;Arquivo repetido&quot;: {importacao.duplicadaDeId
+            ? "este é o mesmo arquivo de um envio anterior."
+            : "nada deste arquivo é novo, os movimentos já tinham vindo em outro arquivo desta conta."}
+        </p>
+      )}
       {mensagem && <p role="status" className={`text-sm ${feito ? "text-verde" : "text-vermelho"}`}>{mensagem}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onFechar} className="rounded-md px-3 py-1.5 text-sm text-cinza-medio">{feito ? "Fechar" : "Cancelar"}</button>

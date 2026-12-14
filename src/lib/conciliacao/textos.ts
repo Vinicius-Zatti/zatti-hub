@@ -73,6 +73,7 @@ export const TEXTO_SITUACAO: Record<string, string> = {
 };
 
 export const TEXTO_DESCARTE: Record<string, string> = {
+  arquivo_repetido: "Arquivo repetido",
   conta_errada: "Enviado na conta errada",
   arquivo_errado: "Arquivo errado",
   outro: "Outro motivo",
