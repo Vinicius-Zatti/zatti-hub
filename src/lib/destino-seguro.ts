@@ -10,6 +10,9 @@ export function destinoSeguro(valor: string | null | undefined): string | null {
   return valor;
 }
 
+// Id de unidade é texto (ex.: "betones-bbq"), não UUID: só letras, números, hífen e sublinhado.
+export const ID_UNIDADE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
+
 const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Data YYYY-MM-DD válida no calendário, ou null. */
