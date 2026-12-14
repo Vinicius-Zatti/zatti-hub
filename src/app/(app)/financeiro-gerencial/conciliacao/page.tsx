@@ -2,6 +2,7 @@ import { requireConciliacao } from "@/lib/conciliacao/acesso";
 import { listarContasFinanceiras } from "@/lib/banco/financeiro-gerencial";
 import {
   carregarCategoriasMotor,
+  faixaDeDatasPorImportacao,
   IMPORTACOES_POR_PAGINA,
   ITENS_FILA_POR_PAGINA,
   listarFila,
@@ -39,12 +40,23 @@ export default async function ConciliacaoPage({ searchParams }: { searchParams: 
   const desde = inicioJanelaConciliados(new Date());
   // A tela só precisa do plano de contas; as regras do motor (todas as ativas
   // da unidade e da organização) só são lidas por quem classifica.
-  const [contas, importacoes, fila, categorias, decisoes] = await Promise.all([
+  const importacoesP = listarImportacoes(acesso.unidadeId, paginaImportacoes);
+  // Período pelas datas dos movimentos só onde o documento não declarou o seu
+  // (comprovante, alguns PDFs): até 20 importações da página, só a coluna data.
+  // Encadeado nas importações, em paralelo com o resto (não soma uma ida ao banco).
+  const faixasP = importacoesP.then((r) =>
+    faixaDeDatasPorImportacao(
+      acesso.unidadeId,
+      r.itens.filter((i) => !i.periodoInicio || !i.periodoFim).map((i) => i.id),
+    ),
+  );
+  const [contas, importacoes, fila, categorias, decisoes, faixas] = await Promise.all([
     listarContasFinanceiras(acesso.unidadeId),
-    listarImportacoes(acesso.unidadeId, paginaImportacoes),
+    importacoesP,
     listarFila(acesso.unidadeId, filtros, pagina),
     carregarCategoriasMotor(acesso.unidadeId),
     listarDecisoesAtivas(acesso.unidadeId, desde),
+    faixasP,
   ]);
   // Só contas (nível folha) não arquivadas; entrada concilia com receita, saída com despesa.
   const plano = (direcao: "entrada" | "saida") =>
@@ -59,6 +71,7 @@ export default async function ConciliacaoPage({ searchParams }: { searchParams: 
       // a fatura é paga pela tela Cartões.
       contas={contas.filter((c) => c.tipo !== "cartao_credito").map((c) => ({ id: c.id, nome: c.nome, ativo: c.ativo }))}
       importacoes={importacoes.itens}
+      faixasMovimentos={faixas}
       totalImportacoes={importacoes.total}
       paginaImportacoes={paginaImportacoes}
       importacoesPorPagina={IMPORTACOES_POR_PAGINA}

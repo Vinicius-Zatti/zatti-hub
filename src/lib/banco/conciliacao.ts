@@ -140,7 +140,7 @@ export function confirmarConta(usuarioId: string, importacao: string): Promise<{
   return rpcAssinada("fin_conciliacao_confirmar_conta", "confirmar_conta", usuarioId, { importacao });
 }
 
-export type MotivoDescarte = "conta_errada" | "arquivo_errado" | "outro";
+export type MotivoDescarte = "arquivo_repetido" | "conta_errada" | "arquivo_errado" | "outro";
 
 export function descartarImportacao(
   usuarioId: string,
@@ -211,6 +211,52 @@ export async function baixarArquivo(caminho: string): Promise<Uint8Array> {
   const { data, error } = await supabase.storage.from(BUCKET_CONCILIACAO).download(caminho);
   if (error || !data) throw new ErroPublico("O arquivo original não está disponível para nova leitura.");
   return new Uint8Array(await data.arrayBuffer());
+}
+
+/** Link temporário (5 min) para ver o arquivo enviado. A leitura do caminho e a
+ * assinatura vão pela sessão (RLS da tabela e do bucket): só a própria unidade. */
+export async function linkDoArquivoImportado(unidadeId: string, importacaoId: string): Promise<string> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("fin_importacoes")
+    .select("caminho_arquivo, arquivo_guardado")
+    .eq("unidade_id", unidadeId)
+    .eq("id", importacaoId)
+    .maybeSingle();
+  const linha = data as { caminho_arquivo: string | null; arquivo_guardado: boolean } | null;
+  if (!linha?.caminho_arquivo || !linha.arquivo_guardado) throw new ErroPublico("O arquivo desta importação não ficou guardado.");
+  const { data: assinado, error } = await supabase.storage.from(BUCKET_CONCILIACAO).createSignedUrl(linha.caminho_arquivo, 300);
+  if (error || !assinado) throw new ErroPublico("Não foi possível abrir o arquivo agora.");
+  return assinado.signedUrl;
+}
+
+/** Primeira e última data dos movimentos de cada importação (para o Período
+ * quando o documento não declara o seu). Só datas: leitura leve. */
+export async function faixaDeDatasPorImportacao(
+  unidadeId: string,
+  importacoes: string[],
+): Promise<Record<string, { inicio: string; fim: string }>> {
+  if (importacoes.length === 0) return {};
+  const supabase = await createClient();
+  const linhas = await buscarTudoEmLotes<{ importacao_origem_id: string; data: string }>(importacoes, (lote, a, b) =>
+    supabase
+      .from("fin_movimentos_importados")
+      .select("importacao_origem_id, data")
+      .eq("unidade_id", unidadeId)
+      .in("importacao_origem_id", lote)
+      .order("id")
+      .range(a, b),
+  );
+  const faixas: Record<string, { inicio: string; fim: string }> = {};
+  for (const l of linhas) {
+    const f = faixas[l.importacao_origem_id];
+    if (!f) faixas[l.importacao_origem_id] = { inicio: l.data, fim: l.data };
+    else {
+      if (l.data < f.inicio) f.inicio = l.data;
+      if (l.data > f.fim) f.fim = l.data;
+    }
+  }
+  return faixas;
 }
 
 // ── Contexto do motor ──────────────────────────────────────────────────────
