@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
 import { tokenValido } from "@/lib/integracao/token";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
-import { montarAlertaDiario, type ContaDoDia } from "@/lib/financeiro-gerencial/alerta-diario";
+import { linkContasDoDia, montarAlertaDiario, type ContaDoDia } from "@/lib/financeiro-gerencial/alerta-diario";
 import {
   faturasDoDia,
   VALOR_SIMBOLICO_CENTAVOS,
@@ -15,6 +15,8 @@ import {
 // Alerta diário de contas a pagar (Financeiro V2, 11/10/2026). O Vini chama às 8h, manda cada
 // `mensagem` para o `telefone` e confirma em /api/financeiro/alertas/enviados. Só leitura; quem já
 // recebeu hoje não volta na lista. Saldo aberto líquido (sem canceladas nem quitadas), dia de São Paulo.
+// Desde 14/12/2026 (Vinícius): só as contas do dia, o total e o link para elas no Hub; vencidas,
+// conciliação parada e mês aberto não entram mais (o cliente dá baixa no ritmo dele).
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -69,74 +71,40 @@ export async function GET(request: NextRequest) {
   const baixado = new Map<string, number>();
   for (const b of baixas) baixado.set(b.parcela_id, (baixado.get(b.parcela_id) ?? 0) + (b.tipo === "estorno" ? -1 : 1) * Math.round(Number(b.valor) * 100));
 
-  const [{ data: parados }, { data: fechados }] = await Promise.all([
-    admin
-      .from("fin_movimentos_importados")
-      .select("unidade_id")
-      .in("unidade_id", unidades)
-      .in("estado", ["pendente", "revisar"])
-      .lt("criado_em", new Date(Date.now() - 3 * 86_400_000).toISOString()),
-    admin.from("fin_fechamentos").select("unidade_id").in("unidade_id", unidades).eq("fechado", true).eq("competencia", mesAnterior(hoje)),
-  ]);
-  const paradosPorUnidade = new Map<string, number>();
-  for (const p of (parados as { unidade_id: string }[]) ?? []) paradosPorUnidade.set(p.unidade_id, (paradosPorUnidade.get(p.unidade_id) ?? 0) + 1);
-  const mesFechado = new Set(((fechados as { unidade_id: string }[]) ?? []).map((f) => f.unidade_id));
-  const temFinanceiro = new Set(parcelas.map((p) => p.unidade_id));
   const cartoes = await cartoesDoDia(admin, unidades, hoje, parcelas, baixado);
 
   const envios = pendentes.flatMap((d) => {
     const daUnidade = parcelas.filter((p) => p.unidade_id === d.unidade_id);
     // Documento rateado vira uma conta só por vencimento.
     const hojeAgrupado = new Map<string, ContaDoDia>();
-    let vencidasQtd = 0;
-    let vencidasTotal = 0;
-    let maisAntiga: string | null = null;
-    const vencidasVistas = new Set<string>();
     for (const p of daUnidade) {
       const saldo = Math.round(Number(p.valor) * 100) - (baixado.get(p.id) ?? 0);
       if (saldo <= 0) continue;
       const l = p.fin_lancamentos;
-      // Compra no cartão entra pela linha da fatura (faturasDoDia); vencida, conta uma vez por fatura.
+      // Compra no cartão entra pela linha da fatura (faturasDoDia).
       const chave = p.fatura_id ? `fatura:${p.fatura_id}` : l.documento_id ? `${l.documento_id}:${p.vencimento_documento}` : p.id;
       const simbolico = !!l.recorrencia_id && Math.round(Number(p.valor) * 100) < VALOR_SIMBOLICO_CENTAVOS;
-      if (p.data_prevista === hoje && p.fatura_id) continue;
-      if (p.data_prevista === hoje) {
-        const atual = hojeAgrupado.get(chave);
-        if (atual) atual.saldoCentavos = simbolico || atual.saldoCentavos === null ? null : atual.saldoCentavos + saldo;
-        else
-          hojeAgrupado.set(chave, {
-            contraparte: l.fin_contrapartes?.nome ?? null,
-            descricao: l.fin_documentos?.descricao ?? l.descricao,
-            numero: l.fin_documentos?.numero ?? null,
-            saldoCentavos: simbolico ? null : saldo,
-          });
-      } else {
-        if (!vencidasVistas.has(chave)) vencidasQtd++;
-        vencidasVistas.add(chave);
-        if (!simbolico) vencidasTotal += saldo;
-        if (!maisAntiga || p.data_prevista < maisAntiga) maisAntiga = p.data_prevista;
-      }
+      if (p.data_prevista !== hoje || p.fatura_id) continue;
+      const atual = hojeAgrupado.get(chave);
+      if (atual) atual.saldoCentavos = simbolico || atual.saldoCentavos === null ? null : atual.saldoCentavos + saldo;
+      else
+        hojeAgrupado.set(chave, {
+          contraparte: l.fin_contrapartes?.nome ?? null,
+          descricao: l.fin_documentos?.descricao ?? l.descricao,
+          numero: l.fin_documentos?.numero ?? null,
+          saldoCentavos: simbolico ? null : saldo,
+        });
     }
-    const diaDoMes = Number(hoje.slice(8, 10));
     const mensagem = montarAlertaDiario({
       nomeDestinatario: d.nome,
       unidadeNome: nomeUnidade.get(d.unidade_id) ?? d.unidade_id,
       data: hoje,
       vencendoHoje: [...Array.from(hojeAgrupado.values()), ...(cartoes.get(d.unidade_id) ?? [])],
-      vencidas: { quantidade: vencidasQtd, totalCentavos: vencidasTotal, maisAntiga },
-      movimentosParados: paradosPorUnidade.get(d.unidade_id) ?? 0,
-      mesAnteriorAberto: diaDoMes >= 10 && temFinanceiro.has(d.unidade_id) && !mesFechado.has(d.unidade_id) ? mesAnterior(hoje).slice(5, 7) + "/" + mesAnterior(hoje).slice(0, 4) : null,
+      link: linkContasDoDia(request.nextUrl.origin, d.unidade_id, hoje),
     });
     return mensagem ? [{ unidadeId: d.unidade_id, telefone: d.telefone, mensagem }] : [];
   });
   return NextResponse.json({ data: hoje, envios }, { headers: { "Cache-Control": "no-store" } });
-}
-
-function mesAnterior(hoje: string): string {
-  const [a, m] = hoje.split("-").map(Number);
-  const ano = m === 1 ? a - 1 : a;
-  const mes = m === 1 ? 12 : m - 1;
-  return `${ano}-${String(mes).padStart(2, "0")}-01`;
 }
 
 type Admin = ReturnType<typeof createAdminClient>;

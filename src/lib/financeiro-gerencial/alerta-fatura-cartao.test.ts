@@ -44,9 +44,7 @@ describe("fatura do cartão no lembrete diário", () => {
         ...faturasDoDia(hoje, [deia], [], [pdfDeia]),
         { contraparte: null, descricao: "CPFL", numero: null, saldoCentavos: null },
       ],
-      vencidas: { quantidade: 0, totalCentavos: 0, maisAntiga: null },
-      movimentosParados: 0,
-      mesAnteriorAberto: null,
+      link: "https://zatti-hub.vercel.app/abrir/contas?u=betones&d=2026-12-10",
     });
     expect(texto).toMatch(/1\) Fatura Cartão BB Deia \(Venc\. 10\) - R\$\s1\.522,40 \(fatura ainda não conciliada\)/);
     expect(texto).toContain("2) CPFL - valor a confirmar");

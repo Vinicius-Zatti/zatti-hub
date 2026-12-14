@@ -307,6 +307,28 @@ export async function arquivosDoLancamento(unidadeId: string, lancamentoId: stri
   return ((data ?? []) as { id: string; nome_arquivo: string; mime: string }[]).map((a) => ({ entradaId: a.id, nome: a.nome_arquivo, mime: a.mime }));
 }
 
+const UUID_ARQUIVO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Arquivos de uma conta (nota, boleto, foto) para ver na lista de contas a pagar, por qualquer
+ * perfil do Financeiro (link do alerta diário, 14/12/2026): os da nota e os anexados aos lançamentos. */
+export async function arquivosDaConta(unidadeId: string, documentoId: string | null, lancamentoIds: string[]): Promise<DocumentoParaEdicao["arquivos"]> {
+  const lancs = [...new Set(lancamentoIds)].filter((id) => UUID_ARQUIVO.test(id)).slice(0, 50);
+  const filtros = [
+    ...(documentoId && UUID_ARQUIVO.test(documentoId) ? [`documento_id.eq.${documentoId}`] : []),
+    ...(lancs.length ? [`lancamento_id.in.(${lancs.join(",")})`] : []),
+  ];
+  if (filtros.length === 0) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("fin_caixa_entrada")
+    .select("id, nome_arquivo, mime, recebido_em")
+    .eq("unidade_id", unidadeId)
+    .or(filtros.join(","))
+    .order("recebido_em");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { id: string; nome_arquivo: string; mime: string }[]).map((a) => ({ entradaId: a.id, nome: a.nome_arquivo, mime: a.mime }));
+}
+
 /** Regrava a nota inteira (24/11/2026). Mesmo rateio de `criarDocumento`; só Gestão/master. */
 export async function editarDocumento(documentoId: string, entrada: Omit<DocumentoEntrada, "origem">): Promise<string> {
   const supabase = await createClient();
