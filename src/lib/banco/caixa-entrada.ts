@@ -7,6 +7,7 @@ import { erroDeNegocio } from "@/lib/banco/financeiro-gerencial";
 import { montarPayloadDocumento, type DocumentoEntrada } from "@/lib/banco/financeiro-documentos";
 import { BUCKET_CAIXA_ENTRADA } from "@/lib/caixa-entrada/processar";
 import type { ExtracaoDocumento, Sugestao } from "@/lib/caixa-entrada/extracao";
+import type { EntradaComVencimentos } from "@/lib/financeiro-gerencial/notas-vencendo";
 
 // Caixa de Entrada (Financeiro V2): leituras pela sessão (RLS) e ações pelas RPCs.
 
@@ -71,6 +72,24 @@ export async function listarEntradas(unidadeId: string, filtro: "pendentes" | "t
 }
 
 /** Link temporário (5 min) para ver o original. Confere antes, pela sessão, que a entrada é da unidade. */
+/** Notas da Sefaz ainda não lançadas, com a leitura (duplicatas), para o aviso de vencimento em
+ * Contas a pagar e receber (14/12/2026). Só o necessário: canal sefaz e situação pendente. */
+export async function listarNotasSefazPendentes(unidadeId: string): Promise<EntradaComVencimentos[]> {
+  const supabase = await createClient();
+  const linhas = await buscarTudo<{ id: string; canal: string; situacao: string; extracao: EntradaComVencimentos["extracao"] }>((de, ate) =>
+    supabase
+      .from("fin_caixa_entrada")
+      .select("id, canal, situacao, extracao")
+      .eq("unidade_id", unidadeId)
+      .eq("canal", "sefaz")
+      .in("situacao", ["recebido", "lendo", "lido", "falhou"])
+      .order("recebido_em", { ascending: false })
+      .order("id")
+      .range(de, ate),
+  );
+  return linhas;
+}
+
 export async function linkDoOriginal(unidadeId: string, entradaId: string): Promise<string> {
   const supabase = await createClient();
   const { data } = await supabase

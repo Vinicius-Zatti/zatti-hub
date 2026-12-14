@@ -3,6 +3,8 @@ import { listarCategorias, listarContasFinanceiras } from "@/lib/banco/financeir
 import { listarTitulos } from "@/lib/banco/financeiro-documentos";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { ContasPagarReceber } from "@/components/financeiro-gerencial/contas-pagar-receber";
+import { listarNotasSefazPendentes } from "@/lib/banco/caixa-entrada";
+import { notasSefazVencendo } from "@/lib/financeiro-gerencial/notas-vencendo";
 import { dataIsoValida } from "@/lib/destino-seguro";
 
 export const dynamic = "force-dynamic";
@@ -22,11 +24,14 @@ export default async function ContasPagarReceberPage({ searchParams }: { searchP
     unidadeLink && unidadeLink !== acesso.unidadeId
       ? "Este link é de outra unidade, que o seu acesso não mostra. Abaixo estão as contas da unidade em que você está."
       : null;
-  const [aPagar, aReceber, categorias, contas] = await Promise.all([
+  const hoje = hojeIsoBrasil();
+  const [aPagar, aReceber, categorias, contas, notasSefaz] = await Promise.all([
     listarTitulos(acesso.unidadeId, "despesa"),
     listarTitulos(acesso.unidadeId, "receita"),
     listarCategorias(acesso.unidadeId),
     listarContasFinanceiras(acesso.unidadeId, true),
+    // Aviso de nota da Sefaz vencendo sem lançamento: falha na leitura não derruba a tela.
+    listarNotasSefazPendentes(acesso.unidadeId).catch(() => []),
   ]);
 
   return (
@@ -35,7 +40,8 @@ export default async function ContasPagarReceberPage({ searchParams }: { searchP
       aReceber={aReceber}
       categorias={categorias}
       contas={contas}
-      hoje={hojeIsoBrasil()}
+      hoje={hoje}
+      notasVencendo={notasSefazVencendo(notasSefaz, hoje)}
       podeTrocarContraparte={acesso.role !== "operacional"}
       vencimentoInicial={vencimento}
       avisoUnidade={avisoUnidade}
