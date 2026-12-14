@@ -27,6 +27,13 @@ describe("alerta diário de contas a pagar", () => {
     expect(texto?.split("\n").at(-1)).toBe(LINK);
     expect(texto).not.toMatch(/—/);
   });
+  it("não repete a descrição que já traz o número da nota", () => {
+    const texto = montarAlertaDiario({
+      ...base,
+      vencendoHoje: [{ contraparte: "DINIZ LTDA", descricao: "Nota fiscal nº 3333694 - DINIZ LTDA", numero: "3333694", saldoCentavos: 39319 }],
+    });
+    expect(texto).toMatch(/1\) DINIZ LTDA - NF 3333694 - R\$\s393,19\n/);
+  });
   it("sem conta no dia não manda nada, nem na segunda", () => {
     expect(montarAlertaDiario(base)).toBeNull();
     expect(montarAlertaDiario({ ...base, data: "2026-10-12" })).toBeNull();

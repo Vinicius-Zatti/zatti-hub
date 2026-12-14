@@ -41,7 +41,9 @@ export function montarAlertaDiario(r: ResumoAlerta): string | null {
   linhas.push(`Oi ${primeiroNome(r.nomeDestinatario)}, hoje (${dia}) temos estas contas vencendo na ${r.unidadeNome}:`);
   r.vencendoHoje.forEach((c, i) => {
     const quem = c.contraparte?.trim() || c.descricao;
-    const detalhe = [c.numero ? `NF ${c.numero}` : null, c.contraparte ? c.descricao : null].filter(Boolean).join(" - ");
+    // Descrição que só repete a nota ("Nota fiscal nº 123 - Fornecedor") sai da linha (14/12/2026).
+    const repete = !!c.numero && c.descricao.includes(c.numero);
+    const detalhe = [c.numero ? `NF ${c.numero}` : null, c.contraparte && !repete ? c.descricao : null].filter(Boolean).join(" - ");
     const valor = c.saldoCentavos === null ? "valor a confirmar" : reais(c.saldoCentavos);
     linhas.push(`${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${valor}${c.observacao ? ` (${c.observacao})` : ""}`);
   });
