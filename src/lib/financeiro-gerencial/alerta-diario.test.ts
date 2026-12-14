@@ -45,4 +45,41 @@ describe("alerta diário de contas a pagar", () => {
   it("monta o link da unidade e do dia", () => {
     expect(linkContasDoDia("https://zatti-hub.vercel.app/", "a b", "2026-12-15")).toBe("https://zatti-hub.vercel.app/abrir/contas?u=a%20b&d=2026-12-15");
   });
+  it("link de recebimentos abre Contas a receber no dia", () => {
+    expect(linkContasDoDia("https://zatti-hub.vercel.app", "betones-bbq", "2026-12-15", "receber")).toBe(
+      "https://zatti-hub.vercel.app/abrir/contas?u=betones-bbq&d=2026-12-15&tipo=receber",
+    );
+  });
+  it("traz os recebimentos do dia depois das contas a pagar (Vinícius, 14/12/2026)", () => {
+    const LINK_R = `${LINK}&tipo=receber`;
+    const texto =
+      montarAlertaDiario({
+        ...base,
+        vencendoHoje: [{ contraparte: "Coca", descricao: "Bebidas", numero: null, saldoCentavos: 10000 }],
+        recebendoHoje: [
+          { contraparte: "Barn Lodge", descricao: "Brisket desfiado", numero: "77", saldoCentavos: 414680 },
+          { contraparte: "Café Sul", descricao: "", numero: null, saldoCentavos: 5000 },
+        ],
+        linkReceber: LINK_R,
+      }) ?? "";
+    expect(texto).toContain("Total de hoje: R$");
+    expect(texto).toContain("E estes recebimentos previstos para hoje:\n1) Barn Lodge - nº 77 - Brisket desfiado - R$");
+    expect(texto).toMatch(/2\) Café Sul - R\$\s50,00/);
+    expect(texto).toMatch(/Total a receber hoje: R\$\s4\.196,80\./);
+    expect(texto).toContain("Quer ver esses recebimentos no Zatti Hub? Clique aqui:");
+    expect(texto.split("\n").at(-1)).toBe(LINK_R);
+    expect(texto).not.toMatch(/—|vencida|concilia|fechado|baixa|Já pagou/i);
+  });
+  it("só recebimento no dia: abre direto com os recebimentos", () => {
+    const texto = montarAlertaDiario({
+      ...base,
+      recebendoHoje: [{ contraparte: "Barn Lodge", descricao: "Brisket", numero: null, saldoCentavos: 100 }],
+      linkReceber: `${LINK}&tipo=receber`,
+    });
+    expect(texto).toMatch(/^Oi Vinícius, hoje \(13\/10\) temos estes recebimentos previstos na Zatti Burger:\n1\) Barn Lodge - Brisket - R\$/);
+    expect(texto).not.toContain("contas vencendo");
+  });
+  it("sem pagar nem receber no dia não manda nada", () => {
+    expect(montarAlertaDiario({ ...base, recebendoHoje: [] })).toBeNull();
+  });
 });

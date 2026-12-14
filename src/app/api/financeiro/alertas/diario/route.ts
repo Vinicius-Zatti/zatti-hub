@@ -17,6 +17,8 @@ import {
 // recebeu hoje não volta na lista. Saldo aberto líquido (sem canceladas nem quitadas), dia de São Paulo.
 // Desde 14/12/2026 (Vinícius): só as contas do dia, o total e o link para elas no Hub; vencidas,
 // conciliação parada e mês aberto não entram mais (o cliente dá baixa no ritmo dele).
+// Recebimentos do dia (Vinícius, 14/12/2026 11h47, Betones): as contas a receber que vencem hoje
+// entram na mesma mensagem, com link para Contas a receber filtradas no dia.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -58,7 +60,7 @@ export async function GET(request: NextRequest) {
         "id, unidade_id, valor, data_prevista, vencimento_documento, fatura_id, fin_lancamentos!inner(tipo, descricao, recorrencia_id, documento_id, fin_contrapartes(nome), fin_documentos(numero, descricao))",
       )
       .in("unidade_id", unidades)
-      .eq("fin_lancamentos.tipo", "despesa")
+      .in("fin_lancamentos.tipo", ["despesa", "receita"])
       .in("status", ["aberto", "parcial"])
       .lte("data_prevista", hoje)
       .order("id")
@@ -74,7 +76,7 @@ export async function GET(request: NextRequest) {
   const cartoes = await cartoesDoDia(admin, unidades, hoje, parcelas, baixado);
 
   const envios = pendentes.flatMap((d) => {
-    const daUnidade = parcelas.filter((p) => p.unidade_id === d.unidade_id);
+    const daUnidade = parcelas.filter((p) => p.unidade_id === d.unidade_id && p.fin_lancamentos.tipo === "despesa");
     // Documento rateado vira uma conta só por vencimento.
     const hojeAgrupado = new Map<string, ContaDoDia>();
     for (const p of daUnidade) {
@@ -101,6 +103,8 @@ export async function GET(request: NextRequest) {
       data: hoje,
       vencendoHoje: [...Array.from(hojeAgrupado.values()), ...(cartoes.get(d.unidade_id) ?? [])],
       link: linkContasDoDia(request.nextUrl.origin, d.unidade_id, hoje),
+      recebendoHoje: recebimentosDoDia(parcelas, d.unidade_id, hoje, baixado),
+      linkReceber: linkContasDoDia(request.nextUrl.origin, d.unidade_id, hoje, "receber"),
     });
     return mensagem ? [{ unidadeId: d.unidade_id, telefone: d.telefone, mensagem }] : [];
   });
@@ -108,6 +112,29 @@ export async function GET(request: NextRequest) {
 }
 
 type Admin = ReturnType<typeof createAdminClient>;
+
+// Descrição automática ("Documento", "Documento - Cliente") não diz nada: vale a do lançamento.
+const GENERICA = /^documento\b/i;
+
+/** Contas a receber que vencem hoje, uma por documento e vencimento, com saldo aberto. */
+function recebimentosDoDia(parcelas: Parcela[], unidadeId: string, hoje: string, baixado: Map<string, number>): ContaDoDia[] {
+  const agrupado = new Map<string, ContaDoDia>();
+  for (const p of parcelas) {
+    if (p.unidade_id !== unidadeId || p.fin_lancamentos.tipo !== "receita" || p.data_prevista !== hoje) continue;
+    const saldo = Math.round(Number(p.valor) * 100) - (baixado.get(p.id) ?? 0);
+    if (saldo <= 0) continue;
+    const l = p.fin_lancamentos;
+    const chave = l.documento_id ? `${l.documento_id}:${p.vencimento_documento}` : p.id;
+    const atual = agrupado.get(chave);
+    if (atual) {
+      atual.saldoCentavos = (atual.saldoCentavos ?? 0) + saldo;
+      continue;
+    }
+    const descricao = [l.fin_documentos?.descricao, l.descricao].find((t) => t && !GENERICA.test(t.trim())) ?? "";
+    agrupado.set(chave, { contraparte: l.fin_contrapartes?.nome ?? null, descricao, numero: l.fin_documentos?.numero ?? null, saldoCentavos: saldo });
+  }
+  return Array.from(agrupado.values());
+}
 
 /** Faturas de cartão que vencem hoje, por unidade, mesmo sem fatura conciliada (Vinícius, 10/12/2026). */
 async function cartoesDoDia(admin: Admin, unidades: string[], hoje: string, parcelas: Parcela[], baixado: Map<string, number>) {

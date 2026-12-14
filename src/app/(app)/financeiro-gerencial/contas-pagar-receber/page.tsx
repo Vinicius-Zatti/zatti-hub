@@ -10,8 +10,9 @@ export const dynamic = "force-dynamic";
 // Financeiro V2 (11/10/2026): lançar e dar baixa é liberado pro Operacional também,
 // por isso só `requireFinanceiroGerencial` (sem exigir Gestão).
 // Link do alerta diário (14/12/2026): ?vencimento=AAAA-MM-DD abre filtrado no dia; ?unidade= confere
-// se a sessão caiu na unidade do link (a troca de organização é feita em /abrir/contas).
-type Parametros = { vencimento?: string | string[]; unidade?: string | string[] };
+// se a sessão caiu na unidade do link (a troca de organização é feita em /abrir/contas);
+// ?tipo=receber abre em A receber (recebimentos do dia).
+type Parametros = { vencimento?: string | string[]; unidade?: string | string[]; tipo?: string | string[] };
 
 export default async function ContasPagarReceberPage({ searchParams }: { searchParams: Promise<Parametros> }) {
   const acesso = await requireFinanceiroGerencial();
@@ -38,6 +39,7 @@ export default async function ContasPagarReceberPage({ searchParams }: { searchP
       hoje={hojeIsoBrasil()}
       podeTrocarContraparte={acesso.role !== "operacional"}
       vencimentoInicial={vencimento}
+      tipoInicial={params.tipo === "receber" ? "receita" : "despesa"}
       avisoUnidade={avisoUnidade}
     />
   );
