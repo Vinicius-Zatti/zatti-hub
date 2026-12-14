@@ -109,6 +109,7 @@ export function ContasPagarReceber({
   hoje,
   podeTrocarContraparte = false,
   vencimentoInicial = null,
+  tipoInicial = "despesa",
   avisoUnidade = null,
 }: {
   aPagar: Titulo[];
@@ -120,10 +121,12 @@ export function ContasPagarReceber({
   podeTrocarContraparte?: boolean;
   /** Dia vindo do link do alerta diário (?vencimento=AAAA-MM-DD, 14/12/2026): já abre filtrado nele. */
   vencimentoInicial?: string | null;
+  /** ?tipo=receber do link do alerta abre direto em A receber (14/12/2026). */
+  tipoInicial?: TipoLancamento;
   /** O link era de outra unidade, que esta sessão não enxerga. */
   avisoUnidade?: string | null;
 }) {
-  const [tipo, setTipo] = useState<TipoLancamento>("despesa");
+  const [tipo, setTipo] = useState<TipoLancamento>(tipoInicial);
   // Sem cartão escolhido = todas as contas (03/12/2026); o cartão é filtro, clicar de novo tira.
   const [aba, setAba] = useState<AbaTitulo | null>(null);
   const [busca, setBusca] = useState("");
@@ -261,8 +264,9 @@ export function ContasPagarReceber({
       )}
       {vencimentoInicial && vencimentoDe === vencimentoInicial && vencimentoAte === vencimentoInicial && (
         <p role="status" className="rounded-lg border border-azul-petroleo/40 bg-branco p-3 text-sm text-cinza">
-          Mostrando as contas que vencem em <strong className="text-azul-noite">{formatarDataBr(vencimentoInicial)}</strong>. Toque em
-          &quot;Nota e boleto&quot; para abrir os arquivos de cada conta. Para ver todas,{" "}
+          Mostrando as contas {tipo === "receita" ? "a receber" : "a pagar"} que vencem em{" "}
+          <strong className="text-azul-noite">{formatarDataBr(vencimentoInicial)}</strong>.
+          {tipo === "despesa" && <> Toque em &quot;Nota e boleto&quot; para abrir os arquivos de cada conta.</>} Para ver todas,{" "}
           <button type="button" onClick={limparFiltros} className="font-semibold text-azul-petroleo hover:underline">
             limpe os filtros
           </button>

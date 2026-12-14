@@ -6,6 +6,8 @@ import { formatarDataBr } from "./datas";
 // Enxuto (Vinícius, 14/12/2026): o Hub não é ligado ao banco e o cliente dá baixa quando quiser
 // (semana, quinzena, mês). Sai só o que vence no dia, o total e o link direto para essas contas no
 // Hub. Nada de vencidas, conciliação, mês aberto ou "já pagou? dá baixa" (o Davide já reclamou).
+// Recebimentos do dia (Vinícius, 14/12/2026 11h47, Betones): o mesmo alerta traz as contas a receber
+// que vencem no dia, com cliente, pedido ou nota, valor, total e link para Contas a receber no dia.
 
 /** saldoCentavos null = valor a confirmar (fatura sem valor ou conta fixa com valor simbólico). */
 export type ContaDoDia = { contraparte: string | null; descricao: string; numero: string | null; saldoCentavos: number | null; observacao?: string | null };
@@ -16,6 +18,10 @@ export type ResumoAlerta = {
   vencendoHoje: ContaDoDia[];
   /** Link que abre as contas do dia no Zatti Hub (/abrir/contas). */
   link: string;
+  /** Contas a receber que vencem no dia (cliente, pedido ou nota, valor). */
+  recebendoHoje?: ContaDoDia[];
+  /** Link que abre as contas a receber do dia (/abrir/contas com tipo=receber). */
+  linkReceber?: string;
 };
 
 export function reais(centavos: number): string {
@@ -26,33 +32,53 @@ function primeiroNome(nome: string): string {
   return nome.trim().split(/\s+/)[0] ?? nome;
 }
 
-/** Link do alerta: entra no Hub, troca para a unidade certa e abre as contas a pagar do dia. */
-export function linkContasDoDia(origem: string, unidadeId: string, data: string): string {
+/** Link do alerta: entra no Hub, troca para a unidade certa e abre as contas a pagar (ou a receber) do dia. */
+export function linkContasDoDia(origem: string, unidadeId: string, data: string, tipo: "pagar" | "receber" = "pagar"): string {
   const base = origem.replace(/\/+$/, "");
-  return `${base}/abrir/contas?u=${encodeURIComponent(unidadeId)}&d=${encodeURIComponent(data)}`;
+  const sufixo = tipo === "receber" ? "&tipo=receber" : "";
+  return `${base}/abrir/contas?u=${encodeURIComponent(unidadeId)}&d=${encodeURIComponent(data)}${sufixo}`;
 }
 
-/** Texto do alerta, ou null quando nada vence no dia. */
+function totalDoDia(contas: ContaDoDia[], rotulo: string): string {
+  const total = contas.reduce((a, c) => a + (c.saldoCentavos ?? 0), 0);
+  const aConfirmar = contas.filter((c) => c.saldoCentavos === null).length;
+  const extra = aConfirmar === 0 ? "" : ` (fora ${aConfirmar === 1 ? "1 conta" : `${aConfirmar} contas`} com valor a confirmar)`;
+  return `${rotulo}: ${reais(total)}${extra}.`;
+}
+
+function linhaConta(c: ContaDoDia, i: number, prefixoNumero: string): string {
+  const quem = c.contraparte?.trim() || c.descricao;
+  // Descrição que só repete a nota ("Nota fiscal nº 123 - Fornecedor") sai da linha (14/12/2026).
+  const repete = !!c.numero && c.descricao.includes(c.numero);
+  const detalhe = [c.numero ? `${prefixoNumero} ${c.numero}` : null, c.contraparte && !repete && c.descricao ? c.descricao : null].filter(Boolean).join(" - ");
+  const valor = c.saldoCentavos === null ? "valor a confirmar" : reais(c.saldoCentavos);
+  return `${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${valor}${c.observacao ? ` (${c.observacao})` : ""}`;
+}
+
+/** Texto do alerta, ou null quando nada vence no dia (nem a pagar nem a receber). */
 export function montarAlertaDiario(r: ResumoAlerta): string | null {
-  if (r.vencendoHoje.length === 0) return null;
+  const receber = r.recebendoHoje ?? [];
+  if (r.vencendoHoje.length === 0 && receber.length === 0) return null;
 
   const linhas: string[] = [];
   const dia = formatarDataBr(r.data).slice(0, 5);
-  linhas.push(`Oi ${primeiroNome(r.nomeDestinatario)}, hoje (${dia}) temos estas contas vencendo na ${r.unidadeNome}:`);
-  r.vencendoHoje.forEach((c, i) => {
-    const quem = c.contraparte?.trim() || c.descricao;
-    // Descrição que só repete a nota ("Nota fiscal nº 123 - Fornecedor") sai da linha (14/12/2026).
-    const repete = !!c.numero && c.descricao.includes(c.numero);
-    const detalhe = [c.numero ? `NF ${c.numero}` : null, c.contraparte && !repete ? c.descricao : null].filter(Boolean).join(" - ");
-    const valor = c.saldoCentavos === null ? "valor a confirmar" : reais(c.saldoCentavos);
-    linhas.push(`${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${valor}${c.observacao ? ` (${c.observacao})` : ""}`);
-  });
-  const total = r.vencendoHoje.reduce((a, c) => a + (c.saldoCentavos ?? 0), 0);
-  const aConfirmar = r.vencendoHoje.filter((c) => c.saldoCentavos === null).length;
-  const extra = aConfirmar === 0 ? "" : ` (fora ${aConfirmar === 1 ? "1 conta" : `${aConfirmar} contas`} com valor a confirmar)`;
-  linhas.push(`Total de hoje: ${reais(total)}${extra}.`);
-  linhas.push("");
-  linhas.push("Quer ver essas contas no Zatti Hub, com a nota e o boleto? Clique aqui:");
-  linhas.push(r.link);
+  const oi = `Oi ${primeiroNome(r.nomeDestinatario)}, hoje (${dia})`;
+  if (r.vencendoHoje.length) {
+    linhas.push(`${oi} temos estas contas vencendo na ${r.unidadeNome}:`);
+    r.vencendoHoje.forEach((c, i) => linhas.push(linhaConta(c, i, "NF")));
+    linhas.push(totalDoDia(r.vencendoHoje, "Total de hoje"));
+    linhas.push("");
+    linhas.push("Quer ver essas contas no Zatti Hub, com a nota e o boleto? Clique aqui:");
+    linhas.push(r.link);
+  }
+  if (receber.length) {
+    if (linhas.length) linhas.push("", "E estes recebimentos previstos para hoje:");
+    else linhas.push(`${oi} temos estes recebimentos previstos na ${r.unidadeNome}:`);
+    receber.forEach((c, i) => linhas.push(linhaConta(c, i, "nº")));
+    linhas.push(totalDoDia(receber, "Total a receber hoje"));
+    linhas.push("");
+    linhas.push("Quer ver esses recebimentos no Zatti Hub? Clique aqui:");
+    linhas.push(r.linkReceber ?? r.link);
+  }
   return linhas.join("\n");
 }
