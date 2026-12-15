@@ -9,6 +9,11 @@ export type ItemFolha = { sku: string; nome: string; unidadeBase: string };
  * trocar de linha (`leitura-folha.ts`). */
 export type SecaoFolha = { titulo: string; itens: (ItemFolha & { numero: number })[] };
 
+/** Coluna "Contar em": por extenso, como na folha que a The House já usou. */
+export function contarEm(unidadeBase: string): string {
+  return { KG: "kg", UN: "unidade", LT: "litro" }[unidadeBase.toUpperCase()] ?? unidadeBase;
+}
+
 type ItemComGrupo = ItemFolha & { grupo: string };
 
 /** Grupos dos itens sem posição, na ordem em que a tela mostra. */
@@ -34,7 +39,7 @@ export function montarSecoesFolha(entrada: {
   return [
     { titulo: "Ordem de contagem", itens: comPosicao.map(soOQueSeImprime) },
     ...gruposDosSemPosicao(semPosicao).map((g) => ({
-      titulo: `${nomeGrupo(g)} (sem posição)`,
+      titulo: nomeGrupo(g),
       itens: semPosicao.filter((p) => p.grupo === g).map(soOQueSeImprime),
     })),
     { titulo: "Itens adicionados", itens: avulsos.map(soOQueSeImprime) },

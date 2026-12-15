@@ -1,3 +1,4 @@
+import { contarEm } from "@/lib/contagem/folha-impressao";
 import { normalizarBusca } from "@/lib/busca";
 import { quantidadeDigitada } from "@/lib/contagem/confirmar-preenchidos";
 
@@ -25,20 +26,22 @@ export const LADO_MAXIMO_FOTO_FOLHA = 2400;
 export const MAXIMO_FOTOS_POR_VEZ = 20;
 
 export type ItemNumerado = { sku: string; numero: number; nome: string; unidadeBase: string };
-export type LinhaLidaIa = { numero: number; nome: string; quantidade: string; duvida: boolean };
+export type LinhaLidaIa = { numero: number; nome: string; quantidade: string; observacao: string; duvida: boolean };
 export type RespostaIaFolha = { folhaDeContagem: boolean; data: string; linhas: LinhaLidaIa[] };
 
 export type ItemLido = { sku: string; nome: string; quantidade: string };
-export type ItemDuvidoso = { nome: string; lido: string };
+/** `observacao`: o que a pessoa anotou no papel; quem decide é quem confere. */
+export type ItemDuvidoso = { nome: string; lido: string; observacao: string };
 export type LeituraFolha = { data: string; lidos: ItemLido[]; duvidosos: ItemDuvidoso[] };
 
 export const SISTEMA_FOLHA = [
   "Você transcreve folhas de contagem de estoque de restaurante, impressas e preenchidas à mão.",
-  "A tabela tem as colunas Nº, Item, Unidade e Quantidade. Só a coluna Quantidade é escrita à mão.",
-  "Para cada linha com algo escrito em Quantidade, devolva o número da linha (Nº), o nome impresso do item e a quantidade escrita.",
-  "Linha com a Quantidade em branco não entra na resposta. Zero escrito entra como 0. Traço ou risco não é zero: devolva o que está escrito e marque duvida.",
-  "Na quantidade devolva só o número, com vírgula decimal quando houver (ex.: 12 ou 3,5), sem a unidade. Não converta nem some.",
+  "A tabela tem as colunas Nº (ou #), Produto, Contar em, Quantidade e Observação. Só Quantidade e Observação são escritas à mão.",
+  "Para cada linha com algo escrito à mão em Quantidade ou Observação, devolva o número da linha, o nome impresso do produto, a quantidade e a observação.",
+  "Linha sem nada escrito à mão não entra na resposta. Só a Quantidade em branco: devolva quantidade vazia, nunca 0. Zero escrito entra como 0. Traço ou risco não é zero: devolva o que está escrito e marque duvida.",
+  "Na quantidade, copie o que está escrito, com a mesma vírgula ou ponto e todos os algarismos (ex.: 12, 3,5, 0,960, 7.300). Se houver palavra junto (bandeja, porção, pç, cx), copie também. Não converta, não some e não corrija.",
   'Marque "duvida" como true quando o número estiver rasurado, ambíguo, cortado, fora da linha ou escrito como conta (ex.: 12 + 3). Nunca adivinhe.',
+  "Confira cada algarismo e a vírgula, que pode ser pequena ou estar sobre a linha da tabela. Se dois algarismos forem possíveis (1 e 7, 0 e 6, 4 e 9), marque duvida.",
   "Siga a linha impressa com cuidado quando a foto estiver torta, para não trocar a quantidade de um item com a do vizinho.",
   "Em data, devolva a data impressa no alto da folha (DD/MM/AAAA), ou vazio se não aparecer.",
   "Se a foto não for de uma folha de contagem ou estiver ilegível, devolva folha_de_contagem false e nenhuma linha.",
@@ -58,9 +61,10 @@ export const ESQUEMA_FOLHA: Record<string, unknown> = {
           numero: { type: "integer" },
           nome: { type: "string" },
           quantidade: { type: "string" },
+          observacao: { type: "string" },
           duvida: { type: "boolean" },
         },
-        required: ["numero", "nome", "quantidade", "duvida"],
+        required: ["numero", "nome", "quantidade", "observacao", "duvida"],
         additionalProperties: false,
       },
     },
@@ -87,21 +91,30 @@ export function interpretarRespostaFolha(texto: string): RespostaIaFolha | null 
       typeof l.numero !== "number" ||
       typeof l.nome !== "string" ||
       typeof l.quantidade !== "string" ||
+      typeof l.observacao !== "string" ||
       typeof l.duvida !== "boolean"
     ) {
       return null;
     }
-    linhas.push({ numero: l.numero, nome: l.nome, quantidade: l.quantidade, duvida: l.duvida });
+    linhas.push({ numero: l.numero, nome: l.nome, quantidade: l.quantidade, observacao: l.observacao, duvida: l.duvida });
   }
   return { folhaDeContagem: r.folha_de_contagem, data: r.data.trim(), linhas };
 }
 
-/** "3,5" e "3.5" são decimais e "1.250,5" é milhar com decimal. "1.250" sozinho é
- * ambíguo (mil duzentos e cinquenta ou 1,250 kg?) e devolve null: vira dúvida. */
-export function quantidadeDoPapel(texto: string): string | null {
-  const limpo = texto.replace(/\s/g, "");
+/** "3,5" e "3.5" são decimais e "1.250,5" é milhar com decimal. Em kg e litro,
+ * "7.300" é 7,3 (a balança mostra três casas). Em unidade, "1.250" e "1,250" são
+ * ambíguos e devolvem null: viram dúvida. Aceita a própria unidade escrita junto
+ * ("5 kg"); qualquer outra palavra ("5 bandejas") também é dúvida. */
+export function quantidadeDoPapel(texto: string, unidadeBase: string): string | null {
+  const propria = { KG: /(kg|kgs|quilos?)$/i, LT: /(l|lt|lts|litros?)$/i, UN: /(un|und|unid|unidades?)$/i }[unidadeBase];
+  const semEspaco = texto.replace(/\s/g, "");
+  const limpo = propria ? semEspaco.replace(propria, "") : semEspaco;
   if (!/^\d{1,3}(\.\d{3})+,\d+$|^\d+([.,]\d{1,3})?$/.test(limpo)) return null;
-  if (/^\d{1,3}\.\d{3}$/.test(limpo)) return null;
+  const tresCasas = /^\d+[.,]\d{3}$/.test(limpo);
+  const pesoOuVolume = unidadeBase === "KG" || unidadeBase === "LT";
+  if (tresCasas && !pesoOuVolume) return null;
+  // "5300" em item de quilo é 5,300 com a vírgula esquecida: não vira 5 toneladas.
+  if (pesoOuVolume && /^\d{4,}$/.test(limpo)) return null;
   const qtd = quantidadeDigitada(limpo.includes(",") ? limpo.replace(/\./g, "") : limpo);
   return qtd === null ? null : String(qtd).replace(".", ",");
 }
@@ -124,17 +137,20 @@ export function casarLeitura(resposta: RespostaIaFolha, itens: readonly ItemNume
   const duvidosos: ItemDuvidoso[] = [];
   for (const linha of resposta.linhas) {
     const lido = linha.quantidade.trim().slice(0, 30);
-    if (!lido) continue;
+    const observacao = linha.observacao.trim().slice(0, 120);
+    if (!lido && !observacao) continue;
     const item = itemDaLinha(linha, itens);
-    const quantidade = quantidadeDoPapel(lido);
-    if (!item || linha.duvida || quantidade === null) {
-      duvidosos.push({ nome: item?.nome ?? `${linha.nome.trim().slice(0, 160)} (não está nesta lista)`, lido });
+    const quantidade = item && quantidadeDoPapel(lido, item.unidadeBase);
+    // Com observação, o número pode estar em outra embalagem: a pessoa decide.
+    if (!item || linha.duvida || observacao || quantidade === null) {
+      const nome = item?.nome ?? `${linha.nome.trim().slice(0, 160)} (não está nesta lista)`;
+      duvidosos.push({ nome, lido, observacao });
       continue;
     }
     const anterior = porSku.get(item.sku);
     if (anterior && anterior.quantidade !== quantidade) {
       repetidos.add(item.sku);
-      duvidosos.push({ nome: item.nome, lido: `${anterior.quantidade} e ${quantidade}` });
+      duvidosos.push({ nome: item.nome, lido: `${anterior.quantidade} e ${quantidade}`, observacao });
       continue;
     }
     porSku.set(item.sku, { sku: item.sku, nome: item.nome, quantidade });
@@ -159,4 +175,13 @@ export function aplicarLeitura(
     }
   }
   return { novos, diferentes };
+}
+
+/** Lista que acompanha a foto, para o nome voltar escrito igual ao da contagem. */
+export function listaParaLeitura(itens: readonly ItemNumerado[]): string {
+  return (
+    "Itens da contagem (Nº | Produto | Contar em). O Nº da folha pode ser outro: vale o nome impresso. " +
+    "Se o nome impresso na foto não estiver aqui, devolva o nome que está na foto.\n" +
+    itens.map((i) => `${i.numero} | ${i.nome} | ${contarEm(i.unidadeBase)}`).join("\n")
+  );
 }
