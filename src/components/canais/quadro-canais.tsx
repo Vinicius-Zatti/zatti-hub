@@ -13,6 +13,7 @@ import {
   DICA_LER,
   DICA_SITUACAO,
   DICA_ULTIMA,
+  rotuloCanal,
   type CanalCliente,
 } from "@/lib/canais/canais";
 import { dataHoraBr } from "@/lib/operacao/quadro";
@@ -127,6 +128,7 @@ export function QuadroCanais({ canais, ignorados, aviso }: { canais: CanalClient
               <tbody>
                 {visiveis.map((c) => {
                   const s = SITUACAO[c.situacao];
+                  const r = rotuloCanal(c);
                   return (
                     <tr key={c.id} className="border-t border-cinza-claro align-top">
                       <td className="sticky left-0 z-10 bg-branco px-3 py-2 md:static">
@@ -134,10 +136,12 @@ export function QuadroCanais({ canais, ignorados, aviso }: { canais: CanalClient
                         {c.sigla && <span className="ml-1 text-xs text-cinza-medio">{c.sigla}</span>}
                       </td>
                       <td className="max-w-[260px] px-3 py-2">
-                        <span className="block truncate" title={c.nome}>
-                          {c.pessoa || c.nome}
+                        <span className="block truncate" title={r.titulo}>
+                          {r.titulo}
                         </span>
-                        <span className="text-xs text-cinza-medio">{c.tipo === "grupo" ? "Grupo" : "Privado"}</span>
+                        <span className="block truncate text-xs text-cinza-medio" title={r.detalhe}>
+                          {r.detalhe}
+                        </span>
                       </td>
                       <td className="px-3 py-2">
                         <Interruptor
