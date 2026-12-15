@@ -8,11 +8,11 @@ import { createClient } from "@/lib/supabase/server";
 import {
   decidirMovimentos,
   desfazerDecisao,
-  listarBaixasCandidatas,
+  listarPagamentosRegistrados,
   listarTransferenciasAbertas,
   type Aprendizado,
-  type BaixaCandidata,
   type ItemDecisao,
+  type PagamentoRegistrado,
   type TransferenciaAberta,
 } from "@/lib/banco/conciliacao-decisoes";
 import { descricaoParaBusca, VERSAO_NORMALIZACAO } from "@/lib/conciliacao/normalizacao";
@@ -32,6 +32,7 @@ const itemSchema = z.discriminatedUnion("acao", [
     parcelas: z.array(z.object({ parcelaId: uuid, valorCentavos: centavos, quitarRestante: z.boolean().optional() }).strict()).min(1).max(50),
     ajuste: z.object({ categoriaId: uuid, valorCentavos: centavos }).strict().nullable(),
     aprender: z.boolean(),
+    pagamentoDistinto: z.boolean().optional(),
   }).strict(),
   z.object({ movimentoId: uuid, acao: z.literal("vincular_baixas"), baixaIds: z.array(uuid).min(1).max(50) }).strict(),
   z.object({
@@ -44,8 +45,10 @@ const itemSchema = z.discriminatedUnion("acao", [
     // Competência diferente da data do extrato (Vinícius, 02/12/2026: "eu tenho que conseguir colocar competencia se preciso for").
     dataCompetencia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     aprender: z.boolean(),
+    pagamentoDistinto: z.boolean().optional(),
   }).strict(),
-  z.object({ movimentoId: uuid, acao: z.literal("transferencia"), contaContraparteId: uuid.nullable(), transferenciaId: uuid.nullable() }).strict(),
+  z.object({ movimentoId: uuid, acao: z.literal("transferencia"), contaContraparteId: uuid.nullable(), transferenciaId: uuid.nullable(), pagamentoDistinto: z.boolean().optional() }).strict(),
+  z.object({ movimentoId: uuid, acao: z.literal("mesmo_pagamento"), movimentoIgualId: uuid }).strict(),
   z.object({ movimentoId: uuid, acao: z.literal("ignorar"), motivo: z.string().trim().min(3).max(300) }).strict(),
 ]);
 
@@ -121,6 +124,7 @@ export async function decidirMovimentosAction(input: unknown): Promise<RespostaD
           acao: "criar_documento",
           documento: { ...documento, digest },
           aprender: aprendizado(mov, categoriaUnica, item.aprender),
+          pagamentoDistinto: item.pagamentoDistinto,
         });
       } else {
         itens.push(item);
@@ -152,10 +156,20 @@ export async function desfazerDecisaoAction(input: unknown): Promise<{ ok: true 
   }
 }
 
-export async function listarBaixasCandidatasAction(movimentoId: string): Promise<{ ok: true; itens: BaixaCandidata[] } | { ok: false; mensagem: string }> {
+const dataBusca = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
+const entradaBusca = z.object({
+  movimentoId: uuid,
+  texto: z.string().trim().max(80),
+  valor: z.number().positive().max(99_999_999.99).nullable(),
+  de: dataBusca,
+  ate: dataBusca,
+}).strict();
+
+export async function listarPagamentosRegistradosAction(input: unknown): Promise<{ ok: true; itens: PagamentoRegistrado[] } | { ok: false; mensagem: string }> {
   await requireConciliacao();
   try {
-    return { ok: true, itens: await listarBaixasCandidatas(uuid.parse(movimentoId)) };
+    const { movimentoId, ...busca } = entradaBusca.parse(input);
+    return { ok: true, itens: await listarPagamentosRegistrados(movimentoId, busca) };
   } catch (erro) {
     return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível buscar pagamentos já registrados.") };
   }

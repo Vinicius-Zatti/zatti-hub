@@ -1,13 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { listarPagamentosRegistradosAction } from "@/app/(app)/financeiro-gerencial/conciliacao/decisoes-actions";
+import { useUnidadeSuporte } from "@/components/contexto-suporte";
+import { montarLinkAjudaNaTelaWhatsApp } from "@/lib/suporte";
+import type { PagamentoRegistrado } from "@/lib/banco/conciliacao-decisoes";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import type { ItemFila } from "@/lib/banco/conciliacao";
 import { AbaContasAbertas } from "./aba-contas-abertas";
 import { AbaNovaNota } from "./aba-nova-nota";
 import { AbaPagamentoRegistrado } from "./aba-pagamento-registrado";
 import { AbaTransferencia } from "./aba-transferencia";
-import { brl, MensagemErro, useEnvioDecisao, type ContextoDecisao } from "./comum";
+import { AvisoPagamentoIgual } from "./aviso-pagamento-igual";
+import { brl, MensagemErro, PagamentoDistintoContext, useEnvioDecisao, type ContextoDecisao } from "./comum";
 
 type Aba = "contas" | "nota" | "registrado" | "transferencia" | "ignorar";
 
@@ -32,8 +37,25 @@ export function ConciliarMovimento({
 }) {
   const [aba, setAba] = useState<Aba>("contas");
   const saida = movimento.direcao === "saida";
+  const unidade = useUnidadeSuporte();
+  const [igual, setIgual] = useState<PagamentoRegistrado | null>(null);
+  const [distinto, setDistinto] = useState(false);
+
+  // Já existe um conciliado com a mesma conta, data e valor? Se a busca falhar, o banco ainda recusa o lançamento repetido.
+  useEffect(() => {
+    let ativo = true;
+    listarPagamentosRegistradosAction({ movimentoId: movimento.id, texto: "", valor: null, de: null, ate: null })
+      .then((r) => ativo && r.ok && setIgual(r.itens.find((p) => p.igual) ?? null))
+      .catch(() => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, [movimento.id]);
+
+  const perguntar = igual !== null && !distinto;
 
   return (
+    <PagamentoDistintoContext.Provider value={distinto}>
     <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -43,9 +65,20 @@ export function ConciliarMovimento({
           </p>
           <p className="truncate text-sm text-cinza-medio" title={movimento.descricaoOriginal}>{movimento.descricaoOriginal}</p>
         </div>
-        <button type="button" onClick={onFechar} className="rounded-md px-2 py-1 text-sm text-cinza-medio" aria-label="Fechar">
-          Fechar
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <a
+            href={montarLinkAjudaNaTelaWhatsApp(unidade, "Conciliação, janela Conciliar")}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Abre o WhatsApp do suporte com a unidade e a tela já escritas. Esta janela continua aberta."
+            className="rounded-md px-2 py-1 text-sm font-semibold text-azul-petroleo underline"
+          >
+            Pedir ajuda
+          </a>
+          <button type="button" onClick={onFechar} className="rounded-md px-2 py-1 text-sm text-cinza-medio" aria-label="Fechar">
+            Fechar
+          </button>
+        </div>
       </div>
 
       <div role="tablist" className="flex flex-wrap gap-1 border-b border-cinza-claro pb-2 text-xs">
@@ -70,12 +103,15 @@ export function ConciliarMovimento({
         </button>
       </div>
 
-      {aba === "contas" && <AbaContasAbertas movimento={movimento} contexto={contexto} aoConcluir={aoConcluir} />}
-      {aba === "nota" && <AbaNovaNota movimento={movimento} contexto={contexto} aoConcluir={aoConcluir} />}
+      {perguntar && <AvisoPagamentoIgual movimento={movimento} igual={igual} aoDizerQueSaoDois={() => setDistinto(true)} aoConcluir={aoConcluir} />}
+
+      {aba === "contas" && !perguntar && <AbaContasAbertas movimento={movimento} contexto={contexto} aoConcluir={aoConcluir} />}
+      {aba === "nota" && !perguntar && <AbaNovaNota movimento={movimento} contexto={contexto} aoConcluir={aoConcluir} />}
       {aba === "registrado" && <AbaPagamentoRegistrado movimento={movimento} aoConcluir={aoConcluir} />}
-      {aba === "transferencia" && <AbaTransferencia movimento={movimento} contexto={contexto} aoConcluir={aoConcluir} />}
+      {aba === "transferencia" && !perguntar && <AbaTransferencia movimento={movimento} contexto={contexto} aoConcluir={aoConcluir} />}
       {aba === "ignorar" && <IgnorarMovimento movimento={movimento} aoConcluir={aoConcluir} />}
     </div>
+    </PagamentoDistintoContext.Provider>
   );
 }
 

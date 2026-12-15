@@ -120,3 +120,9 @@ export function montarMensagemDuvidaSuporte(unidade: string | null): string {
 export function montarLinkDuvidaWhatsApp(unidade: string | null): string {
   return linkWhatsAppSuporte(montarMensagemDuvidaSuporte(unidade));
 }
+
+/** Ajuda de dentro de uma janela (15/12/2026, Conciliação): diz em que tela a
+ * pessoa está. Sem valor, nome ou descrição do movimento: ela completa. */
+export function montarLinkAjudaNaTelaWhatsApp(unidade: string | null, tela: string): string {
+  return linkWhatsAppSuporte([montarMensagemDuvidaSuporte(unidade), `Tela: ${limpar(tela)}`, "Minha dúvida: "].join("\n"));
+}

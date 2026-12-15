@@ -137,9 +137,6 @@ $$;
 create function pg_temp.transferencias(p_valor numeric) returns int language sql as $$
   select count(*)::int from fin_transferencias where unidade_id = 'uni-conc-a' and valor = p_valor and cancelada_em is null
 $$;
-create table pg_temp.ctx (chave text primary key, valor jsonb);
-grant all on pg_temp.ctx to authenticated;
-
 -- Pagamento de R$ 333,00 lançado à mão em 10/12, sem extrato.
 insert into fin_lancamentos (id, unidade_id, tipo, categoria_id, descricao, data_competencia, criado_por)
 select '00000000-0000-0000-0000-0000000cd009', 'uni-conc-a', 'despesa', c.id, 'Gás da Esquina', '2026-12-10',
