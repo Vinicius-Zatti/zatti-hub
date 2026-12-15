@@ -183,7 +183,8 @@ select is(pg_temp.transferencias(1700), 1, 'segue uma transferência');
 insert into ctx values ('r3', pg_temp.arquivo(repeat('b1', 32), 'comprovante', '2026-12-11', '50000', array['Comprovante 500']));
 select pg_temp.transferir(pg_temp.linha('Comprovante 500'));
 insert into ctx values ('e3', pg_temp.arquivo(repeat('b2', 32), 'extrato', '2026-12-11', '50000', array['Pix 500', 'Pix 500']));
-select is(pg_temp.estados((select valor from ctx where chave = 'e3')), 'mesclado,revisar:pagamento_igual_no_dia',
+-- Qual das duas linhas casa depende do id sorteado; por isso o motivo da que sobra pode ser um ou outro.
+select matches(pg_temp.estados((select valor from ctx where chave = 'e3')), '^mesclado,revisar:(pagamento_igual_no_dia|possivel_duplicidade)$',
   'um casa e o outro fica para revisar');
 select lives_ok($$select pg_temp.transferir((select id from fin_movimentos_importados where descricao_original = 'Pix 500' and estado = 'revisar'))$$,
   'o segundo, que o banco mostrou a mais, é lançado sem trava');

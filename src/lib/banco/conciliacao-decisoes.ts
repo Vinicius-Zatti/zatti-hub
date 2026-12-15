@@ -229,7 +229,8 @@ export async function listarDecisoesAtivas(unidadeId: string, desde: string): Pr
   const linhas = await buscarTudo<Row>((de, ate) =>
     supabase
       .from("fin_conciliacao_decisoes")
-      .select("id, movimento_id, acao, automatica, motivo, decidido_em, fin_movimentos_importados(data, descricao_original, valor, direcao)")
+      // A decisão aponta para dois movimentos (o dela e o igual): sem o nome da ligação o banco recusa a consulta.
+      .select("id, movimento_id, acao, automatica, motivo, decidido_em, fin_movimentos_importados!fin_conciliacao_decisoes_unidade_id_movimento_id_fkey(data, descricao_original, valor, direcao)")
       .eq("unidade_id", unidadeId)
       .eq("situacao", "ativa")
       .gte("decidido_em", desde)
