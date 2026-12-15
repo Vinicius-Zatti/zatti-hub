@@ -23,11 +23,11 @@ const linha = (numero: number, nome: string, quantidade: string, duvida = false)
 const casar = (...linhas: LinhaLidaIa[]) => casarLeitura({ folhaDeContagem: true, data: "15/12/2026", linhas }, itens);
 
 describe("leitura da folha de contagem", () => {
-  it("só a The House em produção; a Adega só fora dela", () => {
-    expect(leituraFolhaLiberada("the-house-food-fun", "production")).toBe(true);
-    expect(leituraFolhaLiberada("adega-alemao", "production")).toBe(false);
-    expect(leituraFolhaLiberada("adega-alemao", "preview")).toBe(true);
-    expect(leituraFolhaLiberada("dom-quixote", "preview")).toBe(false);
+  it("só a The House; na Adega (teste), só o master", () => {
+    const liberada = (organizacaoId: string, role: string) => leituraFolhaLiberada({ organizacaoId, role });
+    expect(["operacional", "gestao", "master"].map((r) => liberada("the-house-food-fun", r))).toEqual([true, true, true]);
+    expect(["operacional", "gestao", "master"].map((r) => liberada("adega-alemao", r))).toEqual([false, false, true]);
+    expect(["operacional", "gestao", "master"].map((r) => liberada("dom-quixote", r))).toEqual([false, false, false]);
   });
 
   it("entende o número do papel e recusa o ambíguo", () => {

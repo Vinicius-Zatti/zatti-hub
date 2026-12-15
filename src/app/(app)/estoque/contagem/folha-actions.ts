@@ -26,7 +26,7 @@ export async function lerFolhaContagemAction(dados: FormData): Promise<{ leitura
   try {
     const acesso = await getAcessoAtual();
     exigirEdicao(acesso, "estoque");
-    if (!leituraFolhaLiberada(acesso.organizacaoId, process.env.VERCEL_ENV)) {
+    if (!leituraFolhaLiberada(acesso)) {
       throw new ErroPublico("A leitura da folha por foto ainda não está liberada nesta unidade.");
     }
     const foto = dados.get("foto");

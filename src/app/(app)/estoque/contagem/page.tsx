@@ -78,7 +78,7 @@ export default async function ContagemPage({
       compacta={usaNavegacaoV2(acesso)}
       rascunhosPendentes={rascunhosPendentes}
       retomar={lerRetomar(params)}
-      leituraFolha={leituraFolhaLiberada(acesso.organizacaoId, process.env.VERCEL_ENV)}
+      leituraFolha={leituraFolhaLiberada(acesso)}
     />
   );
 }

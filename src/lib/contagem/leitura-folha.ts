@@ -7,15 +7,15 @@ import { quantidadeDigitada } from "@/lib/contagem/confirmar-preenchidos";
 // A leitura só preenche campo vazio: nunca confirma, nunca envia e nunca troca o
 // que já foi digitado. O que a IA não leu com certeza a pessoa digita.
 
-/** Só a The House por enquanto (Vinícius, 15/12/2026). Fora da produção vale
- * também a Adega do Alemão, a unidade de teste. */
+/** Só a The House por enquanto (Vinícius, 15/12/2026). Na Adega do Alemão, a
+ * unidade de teste, só o master vê, para testar sem mexer em cliente. */
 const ORGANIZACOES_COM_LEITURA = ["the-house-food-fun"];
-const ORGANIZACOES_DE_TESTE = ["adega-alemao"];
+const ORGANIZACAO_DE_TESTE = "adega-alemao";
 
-export function leituraFolhaLiberada(organizacaoId: string, ambiente: string | undefined): boolean {
+export function leituraFolhaLiberada(acesso: { organizacaoId: string; role: string }): boolean {
   return (
-    ORGANIZACOES_COM_LEITURA.includes(organizacaoId) ||
-    (ambiente !== "production" && ORGANIZACOES_DE_TESTE.includes(organizacaoId))
+    ORGANIZACOES_COM_LEITURA.includes(acesso.organizacaoId) ||
+    (acesso.role === "master" && acesso.organizacaoId === ORGANIZACAO_DE_TESTE)
   );
 }
 
