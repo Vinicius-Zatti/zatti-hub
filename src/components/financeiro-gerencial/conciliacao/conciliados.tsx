@@ -47,7 +47,7 @@ export function Conciliados({ decisoes, podeGestao, aoConcluir }: { decisoes: De
                 <td className={`px-3 py-2 text-right font-semibold ${d.direcao === "saida" ? "text-vermelho" : "text-verde"}`}>
                   {d.direcao === "saida" ? "-" : "+"} {brl(d.valor)}
                 </td>
-                <td className="px-3 py-2">{textoAcaoDecisao(d.acao)}</td>
+                <td className="px-3 py-2">{textoAcaoDecisao(d.acao)}{d.automatica && <span className="text-xs text-cinza-medio"> · pelo Hub, sozinho</span>}</td>
                 <td className="max-w-[240px] truncate px-3 py-2 text-xs" title={d.motivo ?? undefined}>{d.motivo ?? "-"}</td>
                 {podeGestao && (
                   <td className="px-3 py-2 text-xs">

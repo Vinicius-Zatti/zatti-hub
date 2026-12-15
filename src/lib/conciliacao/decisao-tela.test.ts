@@ -6,6 +6,7 @@ import {
   distribuirExtrato,
   faltaNaNota,
   inicioJanelaConciliados,
+  lerValorBusca,
   novaChaveEnvio,
   resumirLote,
   textoAcaoDecisao,
@@ -90,5 +91,16 @@ describe("textos e chave", () => {
   });
   it("chave no formato aceito pela action", () => {
     expect(novaChaveEnvio()).toMatch(/^[A-Za-z0-9_-]{8,80}$/);
+  });
+});
+
+describe("valor digitado na busca de pagamento registrado", () => {
+  it("aceita os jeitos comuns de escrever e recusa o que não dá para ler", () => {
+    for (const t of ["1.700,00", "1700", "1700,0", "R$ 1.700,00", "1.700"]) expect(lerValorBusca(t)).toBe(1700);
+    expect(lerValorBusca("1700.50")).toBe(1700.5);
+    for (const t of ["", "0", "abc", "1.7,00", "12,345", "-5"]) expect(lerValorBusca(t)).toBeNull();
+  });
+  it("mesmo pagamento tem texto próprio em Conciliados", () => {
+    expect(textoAcaoDecisao("mesmo_pagamento")).toBe("Mesmo pagamento já conciliado");
   });
 });

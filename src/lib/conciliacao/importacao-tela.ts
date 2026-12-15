@@ -92,7 +92,7 @@ export const EXPLICACAO_COLUNA = {
   lidas: "Lidas = todas as linhas que o Hub leu no arquivo: movimentos, linhas de saldo e linhas com erro.",
   novos: "Novos = movimentos que ainda não existiam no Hub para esta conta. São eles que entram na fila de revisão para você conciliar.",
   duplicidade:
-    "Possível duplicidade = movimento com mesma data, valor e descrição de um que já veio de outro arquivo desta conta. Nada é apagado: ele entra na fila como Revisar para você decidir se é o mesmo.",
+    "Possível duplicidade = movimento com mesma data, valor e descrição de um que já veio de outro arquivo desta conta. Se o outro já está conciliado, o Hub casa os dois sozinho e não lança de novo (aparece em Conciliados, com Desfazer). Se não, entra na fila como Revisar para você decidir.",
   identificador:
     "Mesmo identificador = o banco mandou o código da transação, e esse código já tinha sido importado nesta conta. O Hub não cria o movimento de novo. Inclui os casos em que o código é igual mas os dados mudaram.",
   saldos: "Saldos = linhas de saldo do extrato (saldo anterior, saldo do dia). Não viram movimento; servem só para conferir se a leitura fechou.",

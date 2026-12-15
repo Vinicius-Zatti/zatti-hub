@@ -694,7 +694,7 @@ function descreverResultado(r: RespostaImportacao): string {
   if (x.tipo === "duplicada") return "Este arquivo já foi importado nesta conta. Nada novo foi criado.";
   const s = x.resultado;
   if (s.situacao === "falhou") return `A leitura falhou: ${textoMotivo(s.motivo)}. Nenhuma movimentação foi gravada.`;
-  return `${s.situacao === "parcial" ? "Importação parcial" : "Importação concluída"}: ${s.movimentos_novos ?? 0} novos, ${s.possiveis_duplicidades ?? 0} possíveis duplicidades, ${s.linhas_com_erro ?? 0} linhas com erro.`;
+  return `${s.situacao === "parcial" ? "Importação parcial" : "Importação concluída"}: ${s.movimentos_novos ?? 0} novos, ${s.possiveis_duplicidades ?? 0} possíveis duplicidades, ${s.linhas_com_erro ?? 0} linhas com erro.${s.casados ? ` ${s.casados} já estavam registradas e foram casadas sozinhas: veja em Conciliados.` : ""}`;
 }
 
 function FormularioImportacao({ contas, nomeConta, iaDocumentos, onFechar }: {

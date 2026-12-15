@@ -145,8 +145,28 @@ export const TEXTO_ACAO_DECISAO: Record<string, string> = {
   criar_documento: "Nova nota já paga",
   transferencia: "Transferência entre contas",
   ignorar: "Ignorado",
+  mesmo_pagamento: "Mesmo pagamento já conciliado",
 };
 
 export function textoAcaoDecisao(acao: string): string {
   return TEXTO_ACAO_DECISAO[acao] ?? acao.replace(/_/g, " ");
+}
+
+/** Por que um pagamento aparece na busca mas não pode ser escolhido. */
+export const TEXTO_BLOQUEIO_PAGAMENTO: Record<string, string> = {
+  valor_maior: "Valor maior que o do extrato: não é este pagamento inteiro.",
+  valor_diferente: "Valor diferente do extrato: não é o mesmo pagamento.",
+  mesmo_arquivo: "Veio deste mesmo arquivo: o banco mostrou dois pagamentos.",
+  ja_usado: "Outra linha deste arquivo já foi ligada a este pagamento.",
+};
+
+/** "1.700,00", "1700,5", "R$ 1700" ou "1700.50" em reais; `null` quando vazio ou ilegível. */
+export function lerValorBusca(texto: string): number | null {
+  const limpo = texto.replace(/[R$\s]/g, "");
+  let numero: string;
+  if (/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(limpo)) numero = limpo.replace(/\./g, "").replace(",", ".");
+  else if (/^\d+\.\d{1,2}$/.test(limpo)) numero = limpo;
+  else return null;
+  const valor = Number(numero);
+  return valor > 0 && valor <= 99_999_999.99 ? valor : null;
 }

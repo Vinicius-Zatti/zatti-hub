@@ -158,6 +158,8 @@ export type ResultadoRegistro = {
   conflitos_identificador?: number;
   linhas_com_erro?: number;
   linhas_saldo?: number;
+  /** Linhas que já estavam registradas e casaram sozinhas. */
+  casados?: number;
   repetido?: boolean;
 };
 

@@ -5,6 +5,7 @@ import {
   WHATSAPP_VINICIUS,
   formatarDataHoraSuporte,
   identificadorDoErro,
+  montarLinkAjudaNaTelaWhatsApp,
   montarLinkDuvidaWhatsApp,
   montarLinkSuporteWhatsApp,
   montarMensagemDuvidaSuporte,
@@ -144,5 +145,15 @@ describe("número do suporte (regra de 29/11/2026, troca em 10/12/2026)", () => 
   it("a primeira linha identifica o suporte, para o Vini reconhecer no número da Zatti", () => {
     expect(montarMensagemSuporte({ unidade: null, tela: "/", momento: MOMENTO, identificador: null }).split("\n")[0]).toMatch(/^Olá, suporte do Zatti Hub\./);
     expect(montarMensagemDuvidaSuporte(null).split("\n")[0]).toMatch(/^Olá, suporte do Zatti Hub\./);
+  });
+});
+
+describe("pedir ajuda de dentro de uma janela", () => {
+  it("vai ao número do suporte com a unidade e a tela, sem dado do movimento", () => {
+    const url = new URL(montarLinkAjudaNaTelaWhatsApp("The House - Matriz", "Conciliação, janela Conciliar"));
+    expect(url.pathname).toBe(`/${WHATSAPP_SUPORTE}`);
+    expect(url.searchParams.get("text")).toBe(
+      "Olá, suporte do Zatti Hub. Preciso de ajuda no app.\nUnidade: The House - Matriz\nTela: Conciliação, janela Conciliar\nMinha dúvida: ",
+    );
   });
 });

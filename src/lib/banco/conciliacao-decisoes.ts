@@ -23,10 +23,12 @@ export type DocumentoDecisao = {
 };
 
 export type ItemDecisao =
-  | { movimentoId: string; acao: "baixar_parcelas"; parcelas: ParcelaDecisao[]; ajuste: AjusteDecisao | null; aprender: Aprendizado | null }
+  | { movimentoId: string; acao: "baixar_parcelas"; parcelas: ParcelaDecisao[]; ajuste: AjusteDecisao | null; aprender: Aprendizado | null; pagamentoDistinto?: boolean }
   | { movimentoId: string; acao: "vincular_baixas"; baixaIds: string[] }
-  | { movimentoId: string; acao: "criar_documento"; documento: DocumentoDecisao; aprender: Aprendizado | null }
-  | { movimentoId: string; acao: "transferencia"; contaContraparteId: string | null; transferenciaId: string | null }
+  | { movimentoId: string; acao: "criar_documento"; documento: DocumentoDecisao; aprender: Aprendizado | null; pagamentoDistinto?: boolean }
+  | { movimentoId: string; acao: "transferencia"; contaContraparteId: string | null; transferenciaId: string | null; pagamentoDistinto?: boolean }
+  /** Esta linha é o mesmo pagamento de um movimento já conciliado: só liga, não lança nada. */
+  | { movimentoId: string; acao: "mesmo_pagamento"; movimentoIgualId: string }
   | { movimentoId: string; acao: "ignorar"; motivo: string };
 
 /** Só quando a decisão tem um único Plano de Contas (decisão rateada nunca ensina). */
@@ -35,6 +37,10 @@ export type Aprendizado = { categoriaId: string; padrao: string; versaoNormaliza
 // Frases do banco (ASCII) para o usuário. O número do item vem na frente ("Item 2: ...").
 const FRASES: [RegExp, string][] = [
   [/Movimento ja tratado/, "este movimento já foi tratado por outra pessoa. Atualize a página."],
+  [/Pagamento igual ja conciliado/, "já existe um pagamento conciliado com a mesma conta, data e valor. Abra este movimento em Conciliar e diga se é o mesmo pagamento ou se são dois de verdade."],
+  [/Pagamento escolhido nao corresponde/, "o pagamento escolhido precisa ser da mesma conta, com o mesmo valor, e continuar conciliado."],
+  [/Pagamento do mesmo arquivo/, "os dois vieram do mesmo arquivo: o banco mostrou dois pagamentos."],
+  [/Pagamento ja usado por outra linha/, "este pagamento já foi ligado a outra linha do mesmo arquivo."],
   [/Movimento invalido/, "movimento não encontrado nesta unidade."],
   [/Diferenca de (-?\d+) centavos sem ajuste correspondente/, "o valor do extrato não fecha com as parcelas escolhidas. Informe o ajuste."],
   [/Pagamento menor que as parcelas/, "o pagamento é menor que as parcelas: ajuste o valor de cada parcela (baixa parcial) ou quite o restante como desconto."],
@@ -72,7 +78,8 @@ function erroDecisao(error: { code?: string; message: string }): Error {
 }
 
 export function itemParaEnvelope(item: ItemDecisao): Record<string, unknown> {
-  const base = { movimento_id: item.movimentoId, acao: item.acao };
+  const distinto = "pagamentoDistinto" in item && item.pagamentoDistinto ? { pagamento_distinto: true } : {};
+  const base = { movimento_id: item.movimentoId, acao: item.acao, ...distinto };
   switch (item.acao) {
     case "baixar_parcelas":
       return {
@@ -89,6 +96,8 @@ export function itemParaEnvelope(item: ItemDecisao): Record<string, unknown> {
       return item.transferenciaId
         ? { ...base, transferencia_id: item.transferenciaId }
         : { ...base, conta_contraparte_id: item.contaContraparteId };
+    case "mesmo_pagamento":
+      return { ...base, movimento_igual_id: item.movimentoIgualId };
     case "ignorar":
       return { ...base, motivo: item.motivo };
   }
@@ -128,21 +137,35 @@ export async function desfazerDecisao(params: { unidadeId: string; usuarioId: st
   if (error) throw erroDecisao(error);
 }
 
-export type BaixaCandidata = { baixaId: string; parcelaId: string; lancamentoId: string; descricao: string; data: string; valor: number };
+export type PagamentoRegistrado = {
+  /** "baixa": registrada e ainda sem extrato. "movimento": já ligada a um comprovante ou extrato. */
+  tipo: "baixa" | "movimento";
+  id: string;
+  descricao: string;
+  detalhe: string | null;
+  data: string;
+  valor: number;
+  origem: "manual" | "comprovante" | "extrato";
+  /** Mesma conta, data e valor, e ainda não usado por outra linha deste arquivo. */
+  igual: boolean;
+  bloqueio: "valor_maior" | "valor_diferente" | "mesmo_arquivo" | "ja_usado" | null;
+};
 
-export async function listarBaixasCandidatas(movimentoId: string): Promise<BaixaCandidata[]> {
+export type BuscaPagamento = { texto: string; valor: number | null; de: string | null; ate: string | null };
+
+/** Sem filtro, até 5 dias antes ou depois; com filtro, qualquer data. */
+export async function listarPagamentosRegistrados(movimentoId: string, busca: BuscaPagamento): Promise<PagamentoRegistrado[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("fin_conciliacao_candidatos_baixa", { p_movimento: movimentoId, p_janela_dias: 5 });
+  const { data, error } = await supabase.rpc("fin_conciliacao_pagamentos_registrados", {
+    p_movimento: movimentoId,
+    p_busca: busca.texto || null,
+    p_valor: busca.valor,
+    p_de: busca.de,
+    p_ate: busca.ate,
+  });
   if (error) throw erroDecisao(error);
-  type Row = { baixa_id: string; parcela_id: string; lancamento_id: string; descricao: string; data: string; valor: number | string };
-  return ((data as Row[] | null) ?? []).map((r) => ({
-    baixaId: r.baixa_id,
-    parcelaId: r.parcela_id,
-    lancamentoId: r.lancamento_id,
-    descricao: r.descricao,
-    data: r.data,
-    valor: Number(r.valor),
-  }));
+  type Row = Omit<PagamentoRegistrado, "valor"> & { valor: number | string };
+  return ((data as Row[] | null) ?? []).map((r) => ({ ...r, valor: Number(r.valor) }));
 }
 
 export type TransferenciaAberta = { id: string; contaOrigemId: string; contaDestinoId: string; valor: number; data: string; faltaPonta: "origem" | "destino" };
@@ -181,6 +204,8 @@ export type DecisaoResumo = {
   id: string;
   movimentoId: string;
   acao: string;
+  /** Casado pelo Hub, sem ninguém clicar (15/12/2026). */
+  automatica: boolean;
   motivo: string | null;
   decididoEm: string;
   data: string;
@@ -196,6 +221,7 @@ export async function listarDecisoesAtivas(unidadeId: string, desde: string): Pr
     id: string;
     movimento_id: string;
     acao: string;
+    automatica: boolean;
     motivo: string | null;
     decidido_em: string;
     fin_movimentos_importados: { data: string; descricao_original: string; valor: number | string; direcao: "entrada" | "saida" } | null;
@@ -203,7 +229,7 @@ export async function listarDecisoesAtivas(unidadeId: string, desde: string): Pr
   const linhas = await buscarTudo<Row>((de, ate) =>
     supabase
       .from("fin_conciliacao_decisoes")
-      .select("id, movimento_id, acao, motivo, decidido_em, fin_movimentos_importados(data, descricao_original, valor, direcao)")
+      .select("id, movimento_id, acao, automatica, motivo, decidido_em, fin_movimentos_importados(data, descricao_original, valor, direcao)")
       .eq("unidade_id", unidadeId)
       .eq("situacao", "ativa")
       .gte("decidido_em", desde)
@@ -215,6 +241,7 @@ export async function listarDecisoesAtivas(unidadeId: string, desde: string): Pr
     id: r.id,
     movimentoId: r.movimento_id,
     acao: r.acao,
+    automatica: r.automatica,
     motivo: r.motivo,
     decididoEm: r.decidido_em,
     data: r.fin_movimentos_importados?.data ?? "",

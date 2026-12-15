@@ -53,6 +53,7 @@ const MOTIVOS: Record<string, string> = {
   comprovante_nao_efetivado: "Comprovante de agendamento ou cancelado: não prova pagamento",
   // Movimentos
   possivel_duplicidade: "Possível duplicidade com outro arquivo",
+  pagamento_igual_no_dia: "O extrato trouxe mais um igual a um já registrado",
 };
 
 export function textoMotivo(codigo: string | null | undefined): string {

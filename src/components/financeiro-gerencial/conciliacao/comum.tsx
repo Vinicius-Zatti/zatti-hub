@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { createContext, useContext, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { decidirMovimentosAction } from "@/app/(app)/financeiro-gerencial/conciliacao/decisoes-actions";
 import { novaChaveEnvio } from "@/lib/conciliacao/decisao-tela";
@@ -31,6 +31,12 @@ export function brlCentavos(c: number): string {
   return brl(c / 100);
 }
 
+/** Verdadeiro depois que a pessoa diz que são dois pagamentos de verdade (modal Conciliar). Sem isso o banco
+ * recusa lançar de novo o que já está conciliado com a mesma conta, data e valor. */
+export const PagamentoDistintoContext = createContext(false);
+
+const ACOES_QUE_LANCAM = new Set(["baixar_parcelas", "criar_documento", "transferencia"]);
+
 type ItemEnvio = Record<string, unknown> & { movimentoId: string; acao: string };
 
 /** Envia decisões com chave nova, bloqueia duplo clique, atualiza a página. Em sucesso chama
@@ -41,6 +47,7 @@ export function useEnvioDecisao(aoConcluir: (texto: string) => void) {
   const [pendente, iniciar] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
   const travado = useRef(false);
+  const distinto = useContext(PagamentoDistintoContext);
 
   function enviar(itens: ItemEnvio[], textoSucesso: string) {
     if (travado.current) return;
@@ -48,7 +55,7 @@ export function useEnvioDecisao(aoConcluir: (texto: string) => void) {
     setErro(null);
     iniciar(async () => {
       try {
-        const r = await decidirMovimentosAction({ chave: novaChaveEnvio(), itens });
+        const r = await decidirMovimentosAction({ chave: novaChaveEnvio(), itens: distinto ? itens.map((i) => (ACOES_QUE_LANCAM.has(i.acao) ? { ...i, pagamentoDistinto: true } : i)) : itens });
         router.refresh();
         if (r.ok) aoConcluir(textoSucesso);
         else setErro(r.mensagem);
