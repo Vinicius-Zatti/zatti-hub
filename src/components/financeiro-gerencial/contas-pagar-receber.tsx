@@ -41,6 +41,8 @@ import {
   type GrupoTitulo,
 } from "@/lib/financeiro-gerencial/contas-pagar-receber";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
+import { AvisoNotasVencendo } from "@/components/financeiro-gerencial/aviso-notas-vencendo";
+import type { NotaVencendo } from "@/lib/financeiro-gerencial/notas-vencendo";
 import { paraCentavos } from "@/lib/financeiro-gerencial/rateio";
 import type { Titulo } from "@/lib/banco/financeiro-documentos";
 import { contasQuePagam } from "@/lib/financeiro-gerencial/cartao";
@@ -111,6 +113,7 @@ export function ContasPagarReceber({
   vencimentoInicial = null,
   tipoInicial = "despesa",
   avisoUnidade = null,
+  notasVencendo = [],
 }: {
   aPagar: Titulo[];
   aReceber: Titulo[];
@@ -125,6 +128,8 @@ export function ContasPagarReceber({
   tipoInicial?: TipoLancamento;
   /** O link era de outra unidade, que esta sessão não enxerga. */
   avisoUnidade?: string | null;
+  /** Notas da Sefaz não lançadas cuja duplicata vence (14/12/2026): aviso com link para a Caixa de Entrada. */
+  notasVencendo?: NotaVencendo[];
 }) {
   const [tipo, setTipo] = useState<TipoLancamento>(tipoInicial);
   // Sem cartão escolhido = todas as contas (03/12/2026); o cartão é filtro, clicar de novo tira.
@@ -273,6 +278,8 @@ export function ContasPagarReceber({
           .
         </p>
       )}
+
+      <AvisoNotasVencendo avisos={notasVencendo} hoje={hoje} />
 
       <div className="inline-flex self-start rounded-lg border border-cinza-claro bg-branco p-1" role="group" aria-label="A pagar ou a receber">
         {(["despesa", "receita"] as const).map((t) => (

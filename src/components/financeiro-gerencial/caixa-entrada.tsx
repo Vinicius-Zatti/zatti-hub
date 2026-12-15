@@ -92,6 +92,7 @@ export function CaixaEntrada({
   hoje,
   config,
   alertas,
+  abrirEntradaId = null,
 }: {
   pendentes: EntradaCaixa[];
   tratadas: EntradaCaixa[];
@@ -101,11 +102,15 @@ export function CaixaEntrada({
   /** null = sem Gestão/master (não mostra Configurar). */
   config: ConfigCaixa | null;
   alertas: DestinatarioAlerta[] | null;
+  /** Link do aviso de nota vencendo (?entrada=): abre a nota pendente direto no Revisar e lançar. */
+  abrirEntradaId?: string | null;
 }) {
   const router = useRouter();
   const [aba, setAba] = useState<"pendentes" | "tratadas">("pendentes");
   const [aviso, setAviso] = useState<{ ok: boolean; mensagem: string } | null>(null);
-  const [revisando, setRevisando] = useState<EntradaCaixa | null>(null);
+  const [revisando, setRevisando] = useState<EntradaCaixa | null>(
+    () => pendentes.find((e) => e.id === abrirEntradaId && (e.situacao === "lido" || e.situacao === "falhou")) ?? null,
+  );
   const [anexando, setAnexando] = useState<EntradaCaixa | null>(null);
   // Vincular comprovante a pagamento já agendado: a mesma tela de anexar, só com contas em aberto.
   const [vinculando, setVinculando] = useState(false);
