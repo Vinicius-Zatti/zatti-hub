@@ -23,6 +23,8 @@ export type NomeIconeNavegacao =
   | "expandir"
   | "menu"
   | "buscar"
+  | "imprimir"
+  | "camera"
   | "seta"
   | "fechar"
   | "ajuda";
@@ -187,6 +189,19 @@ export function IconeNavegacao({
       <>
         <circle cx="11" cy="11" r="6.5" />
         <path d="m20 20-4.2-4.2" />
+      </>
+    ),
+    camera: (
+      <>
+        <path d="M4.5 7.5H8l1.5-2.5h5L16 7.5h3.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5Z" />
+        <circle cx="12" cy="13" r="3.5" />
+      </>
+    ),
+    imprimir: (
+      <>
+        <path d="M7 8V3.5h10V8" />
+        <path d="M7 17H4.5A1.5 1.5 0 0 1 3 15.5V9.5A1.5 1.5 0 0 1 4.5 8h15A1.5 1.5 0 0 1 21 9.5v6a1.5 1.5 0 0 1-1.5 1.5H17" />
+        <rect x="7" y="14" width="10" height="6.5" rx="0.5" />
       </>
     ),
     seta: <path d="m6 9 6 6 6-6" />,

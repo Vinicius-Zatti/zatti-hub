@@ -9,6 +9,7 @@ import {
 import { contagemPorSetorVale } from "@/lib/contagem/ativacao";
 import { usaNavegacaoV2 } from "@/lib/navegacao/piloto";
 import { listarRascunhosPendentesBanco } from "@/lib/banco/contagem-rascunhos";
+import { leituraFolhaLiberada } from "@/lib/contagem/leitura-folha";
 import { SETOR_SEM_SETOR } from "@/lib/contagem/rascunho";
 import { dataIsoValida } from "@/lib/validacao";
 
@@ -25,6 +26,8 @@ function lerRetomar(params: { retomar?: string | string[]; setor?: string | stri
 }
 
 export const dynamic = "force-dynamic";
+// A leitura da folha por foto (server action desta página) espera a resposta da IA.
+export const maxDuration = 120;
 
 export default async function ContagemPage({
   searchParams,
@@ -75,6 +78,7 @@ export default async function ContagemPage({
       compacta={usaNavegacaoV2(acesso)}
       rascunhosPendentes={rascunhosPendentes}
       retomar={lerRetomar(params)}
+      leituraFolha={leituraFolhaLiberada(acesso.organizacaoId, process.env.VERCEL_ENV)}
     />
   );
 }

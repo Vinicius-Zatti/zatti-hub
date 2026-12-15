@@ -6,12 +6,16 @@
 // oficial fica no console da Anthropic.
 
 export const MODELO_IA_CONCILIACAO = "claude-haiku-4-5";
+/** Folha de contagem escrita à mão (15/12/2026): número lido errado vira estoque
+ * errado, então usa o modelo mais preciso. US$ 4 entrada e US$ 20 saída. */
+export const MODELO_IA_FOLHA = "claude-opus-5-5";
 export const VERSAO_TABELA_PRECOS = "2026-09-25";
 
 type Preco = { entrada: number; saida: number; cacheEscrita: number; cacheLeitura: number };
 
 const PRECOS: Record<string, Preco> = {
   "claude-haiku-4-5": { entrada: 1, saida: 5, cacheEscrita: 1.25, cacheLeitura: 0.1 },
+  "claude-opus-5-5": { entrada: 4, saida: 20, cacheEscrita: 5, cacheLeitura: 0.2 },
 };
 
 export type UsoTokens = {

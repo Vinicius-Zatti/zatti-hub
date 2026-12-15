@@ -11,6 +11,10 @@ import {
   type ItemDoSnapshot,
 } from "@/app/(app)/estoque/contagem/actions";
 import { GRUPO_ORDEM, GRUPO_OPCOES, nomeGrupo } from "@/lib/grupos";
+import { gruposDosSemPosicao, montarSecoesFolha } from "@/lib/contagem/folha-impressao";
+import { aplicarLeitura, type ItemLido } from "@/lib/contagem/leitura-folha";
+import { LerFolha } from "@/components/contagem/ler-folha";
+import { BotaoImprimirLista, FolhaContagem } from "@/components/contagem/folha-contagem";
 import type { Setor } from "@/lib/types";
 import type { AndamentoSetor, ModalidadeContagem } from "@/lib/contagem/setor";
 import { useGuardaContagem, EVENTO_CONTINUAR_CONTAGEM, EVENTO_BAIXAR_CSV_CONTAGEM } from "@/components/guarda-contagem";
@@ -176,6 +180,7 @@ export function ContagemForm({
   compacta = false,
   rascunhosPendentes = [],
   retomar = null,
+  leituraFolha = false,
 }: {
   /** Usuário e unidade da sessão: separam o rascunho guardado no navegador
    * (quem entra depois no mesmo aparelho não herda os números de outro). */
@@ -200,6 +205,8 @@ export function ContagemForm({
   rascunhosPendentes?: RascunhoPendente[];
   /** Vindo do aviso do topo ("Continuar contagem"): já abre esta data. */
   retomar?: { dataISO: string; setorChave: string } | null;
+  /** "Ler folha": foto da folha preenchida à mão (só unidade liberada). */
+  leituraFolha?: boolean;
 }) {
   const [tela, setTela] = useState<"data" | "aviso" | "inventario">("data");
   // Rodapé compacto: a lista do que falta, o motivo de reenvio e o CSV ficam num painel que abre.
@@ -296,10 +303,7 @@ export function ContagemForm({
     });
   const comPosicao = ativos.filter((p) => p.posicao !== null);
   const semPosicao = ativos.filter((p) => p.posicao === null);
-  const gruposPresentes = [
-    ...GRUPO_ORDEM.filter((g) => semPosicao.some((p) => p.grupo === g)),
-    ...Array.from(new Set(semPosicao.map((p) => p.grupo))).filter((g) => !GRUPO_ORDEM.includes(g)),
-  ];
+  const gruposPresentes = gruposDosSemPosicao(semPosicao);
   const todos = [...ativos, ...customItens];
   const buscando = busca.trim() !== "";
   const comPosicaoVisiveis = filtrarPorNomeOuSku(comPosicao, busca);
@@ -1121,10 +1125,31 @@ export function ContagemForm({
     );
   }
 
+  // Folha em branco para contar no papel (15/12/2026): fora da vista, só aparece
+  // na impressão. Vai a lista inteira, mesmo com a busca filtrando a tela.
+  const secoesFolha = montarSecoesFolha({ comPosicao, semPosicao, avulsos: customItens });
+  const folha = (
+    <FolhaContagem
+      unidadeNome={unidadeNome}
+      lista={escopoLabel}
+      dataBr={dataBr}
+      secoes={secoesFolha}
+    />
+  );
+
+  /** Quantidades lidas da foto: entram como digitadas, sem confirmar. A janela da
+   * leitura cobre a tela, então os campos não mudam enquanto ela trabalha. */
+  function aplicarFolhaLida(lidos: ItemLido[]) {
+    const { novos, diferentes } = aplicarLeitura(lidos, valores, confirmados);
+    setValores((v) => ({ ...v, ...novos }));
+    return { preenchidos: Object.keys(novos).length, diferentes };
+  }
+
   // ── TELA 2: AVISO ─────────────────────────────────────────────────────
   if (tela === "aviso") {
     return (
       <div className="mx-auto max-w-md pb-10" data-sem-tour>
+        {folha}
         <h1 data-titulo-proprio className="font-display text-2xl font-bold text-azul-noite">Inventário {unidadeNome}</h1>
         <p className="mt-1 text-sm text-cinza-medio capitalize">
           {mesDisplay} · {escopoLabel}
@@ -1162,6 +1187,7 @@ export function ContagemForm({
         >
           Entendido, iniciar contagem
         </button>
+        <BotaoImprimirLista className="mt-3 min-h-11 w-full rounded-lg border border-azul-petroleo px-4 text-sm font-semibold text-azul-petroleo hover:bg-azul-petroleo/10" />
       </div>
     );
   }
@@ -1186,39 +1212,53 @@ export function ContagemForm({
   function renderBusca() {
     return (
       <div className="mt-2">
-        <div className="relative">
-          <IconeNavegacao
-            nome="buscar"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50"
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <IconeNavegacao
+              nome="buscar"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50"
+            />
+            <input
+              type="text"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && busca) {
+                  e.stopPropagation();
+                  setBusca("");
+                }
+              }}
+              placeholder="Buscar item por nome ou SKU"
+              aria-label="Buscar item da contagem por nome ou SKU"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-h-10 w-full rounded-lg border border-white/15 bg-white/5 py-1.5 pl-9 pr-10 text-base text-branco placeholder:text-white/45 focus:border-ambar focus:outline-none focus-visible:ring-1 focus-visible:ring-ambar"
+            />
+            {buscando && (
+              <button
+                type="button"
+                onClick={() => setBusca("")}
+                aria-label="Limpar busca e mostrar todos os itens"
+                title="Limpar busca e mostrar todos os itens"
+                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-white/60 hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar"
+              >
+                <IconeNavegacao nome="fechar" className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <BotaoImprimirLista
+            curto
+            className="min-h-10 shrink-0 rounded-lg border border-white/25 px-3 text-sm font-semibold text-branco hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar"
           />
-          <input
-            type="text"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && busca) {
-                e.stopPropagation();
-                setBusca("");
-              }
-            }}
-            placeholder="Buscar item por nome ou SKU"
-            aria-label="Buscar item da contagem por nome ou SKU"
-            autoComplete="off"
-            spellCheck={false}
-            className="min-h-10 w-full rounded-lg border border-white/15 bg-white/5 py-1.5 pl-9 pr-10 text-base text-branco placeholder:text-white/45 focus:border-ambar focus:outline-none focus-visible:ring-1 focus-visible:ring-ambar"
-          />
-          {buscando && (
-            <button
-              type="button"
-              onClick={() => setBusca("")}
-              aria-label="Limpar busca e mostrar todos os itens"
-              title="Limpar busca e mostrar todos os itens"
-              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-white/60 hover:bg-white/10 hover:text-branco focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar"
-            >
-              <IconeNavegacao nome="fechar" className="h-4 w-4" />
-            </button>
-          )}
         </div>
+        {leituraFolha && !enviado && (
+          <LerFolha
+            itens={secoesFolha.flatMap((secao) => secao.itens)}
+            dataBr={dataBr}
+            aplicar={aplicarFolhaLida}
+            className="mt-2 min-h-10 w-full rounded-lg border border-white/25 px-3 text-sm font-semibold text-branco hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar"
+          />
+        )}
         {buscando && (
           <p className="mt-1 text-[11px] leading-snug text-cinza-claro">
             Mostrando {totalVisiveis} de {totalItens} {totalItens === 1 ? "item" : "itens"}. O que você
@@ -1387,6 +1427,7 @@ export function ContagemForm({
     const temDetalhe = (!enviado && faltando.length > 0) || (usaSetor && jaConcluido && tudoConfirmado && !enviado);
     return (
       <div className="pb-24" data-modo-foco>
+        {folha}
         <div className="sticky top-0 z-10 -mx-3 bg-azul-noite px-3 pb-1.5 pt-2 sm:-mx-6 sm:px-6">
           <div className="flex items-center gap-2">
             {/* O clique passa pela GuardaContagem, que avisa se houver contagem em andamento. */}
@@ -1510,6 +1551,7 @@ export function ContagemForm({
 
   return (
     <div className="pb-40" data-modo-foco>
+      {folha}
       <div className="sticky top-0 z-10 -mx-3 rounded-t-lg bg-azul-noite px-3 py-3 sm:-mx-6 sm:px-6">
         <div className="text-[9px] font-bold uppercase tracking-widest text-ambar">
           Zatti Consultoria · M.E.G.A.
