@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { chaveCanalSchema, lerRespostaCanais } from "@/lib/canais/canais";
+import { chaveCanalSchema, lerRespostaCanais, rotuloCanal } from "@/lib/canais/canais";
 import { lerCanais, mudarChaveCanal } from "@/lib/canais/vini";
 import { AVISO_VINI_FORA } from "@/lib/operacao/vini";
 
@@ -52,6 +52,19 @@ describe("leitura do quadro de canais", () => {
   it("resposta sem lista não é aceita", () => {
     expect(lerRespostaCanais({ itens: [] })).toBeNull();
     expect(lerRespostaCanais(null)).toBeNull();
+  });
+});
+
+describe("rótulo da coluna Canal", () => {
+  it("dois grupos com a mesma pessoa aparecem com nomes diferentes (Visconde, 14/12/2026)", () => {
+    const grupo = (nome: string) => rotuloCanal({ nome, pessoa: "Davide", tipo: "grupo" });
+    expect(grupo("grupo Visconde | Consultoria")).toEqual({ titulo: "grupo Visconde | Consultoria", detalhe: "Grupo · Davide" });
+    expect(grupo("grupo Visconde | Financeiro").titulo).toBe("grupo Visconde | Financeiro");
+  });
+
+  it("não repete a pessoa quando o nome já a traz, nem quando não há pessoa", () => {
+    expect(rotuloCanal({ nome: "privado do Beto", pessoa: "Beto", tipo: "privado" })).toEqual({ titulo: "privado do Beto", detalhe: "Privado" });
+    expect(rotuloCanal({ nome: "grupo X", pessoa: "", tipo: "grupo" }).detalhe).toBe("Grupo");
   });
 });
 

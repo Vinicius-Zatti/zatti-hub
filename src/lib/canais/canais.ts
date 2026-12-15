@@ -93,3 +93,14 @@ export const DICA_SITUACAO =
 export const DICA_ULTIMA =
   "Hora da última mensagem que o contato mandou neste canal (não conta a nossa). Começa a contar em 07/12/2026 e é registrada mesmo com a leitura desligada.";
 export const DICA_ATENDE = "Agente responsável pelo cliente, de _conhecimento/zatti/responsavel-cliente.md. Sem agente próprio, quem atende é o Vini.";
+
+/** Rótulo da coluna Canal (Vinícius, 14/12/2026): o nome do canal fica
+ * sempre visível. Antes a linha mostrava só a pessoa, e os dois grupos do
+ * Visconde (Consultoria e Financeiro, ambos com o Davide) pareciam a mesma
+ * linha. A pessoa vai na segunda linha quando o nome já não a traz. */
+export function rotuloCanal(c: Pick<CanalCliente, "nome" | "pessoa" | "tipo">): { titulo: string; detalhe: string } {
+  const tipo = c.tipo === "grupo" ? "Grupo" : "Privado";
+  const pessoa = c.pessoa.trim();
+  const repetida = !pessoa || c.nome.toLowerCase().includes(pessoa.toLowerCase());
+  return { titulo: c.nome, detalhe: repetida ? tipo : `${tipo} · ${pessoa}` };
+}
