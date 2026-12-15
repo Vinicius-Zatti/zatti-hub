@@ -164,8 +164,8 @@ export function ConciliacaoPiloto(props: {
       </div>
 
       <p role="note" className="rounded-lg border border-ambar bg-ambar/10 p-3 text-sm text-azul-noite">
-        Cada movimento só vai para Receitas, Despesas, baixas e DRE quando você clica em &quot;Conciliar&quot; e confirma. A regra e
-        a IA apenas sugerem o Plano de Contas: nada é confirmado sozinho.
+        Nada novo é lançado em Receitas, Despesas, baixas e DRE sem você clicar em &quot;Conciliar&quot; e confirmar: a regra e a IA
+        apenas sugerem o Plano de Contas. Pagamento que já estava registrado é só ligado ao extrato, e dá para desfazer.
       </p>
 
       <section className="flex flex-col gap-2">
