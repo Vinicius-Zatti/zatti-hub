@@ -40,6 +40,8 @@ export async function chamarIa(params: {
   prazo: Prazo;
   /** Modelo da chamada (12/11/2026, Garante): padrão é o da Conciliação; precisa ter preço em ia-custo. */
   modelo?: string;
+  /** Esforço do modelo; sem ele, vale o padrão (o Haiku 4.5 não aceita). */
+  esforco?: "low" | "medium" | "high";
   /** Rótulo do log técnico de falha (só código, nunca conteúdo). */
   rotuloLog?: string;
 }): Promise<RespostaIa> {
@@ -61,7 +63,10 @@ export async function chamarIa(params: {
         model: modelo,
         max_tokens: params.maxTokens,
         system: params.sistema,
-        output_config: { format: { type: "json_schema", schema: params.esquema } },
+        output_config: {
+          format: { type: "json_schema", schema: params.esquema },
+          ...(params.esforco ? { effort: params.esforco } : {}),
+        },
         messages: [{ role: "user", content: params.conteudo }],
       }, { signal: sinal, timeout: limite })
       .finalMessage();
