@@ -2,9 +2,11 @@
 
 import { createPortal } from "react-dom";
 import { IconeNavegacao } from "@/components/icones-navegacao";
-import type { SecaoFolha } from "@/lib/contagem/folha-impressao";
+import { contarEm, type SecaoFolha } from "@/lib/contagem/folha-impressao";
 
-/** Só existe enquanto a contagem está aberta: na impressão some o app inteiro e
+/** Mesmo modelo da folha que a The House usou em 08/12/2026 (Vinícius, 15/12/2026):
+ * linha de 11 mm para escrever à mão, grade inteira e coluna Observação.
+ * Só existe enquanto a contagem está aberta: na impressão some o app inteiro e
  * fica a folha. Sem faixa colorida (economia de tinta) e sem logo: os arquivos
  * oficiais de `public/brand` têm fundo escuro. O cabeçalho mora no <thead>, que
  * o navegador repete em cada página. */
@@ -25,14 +27,17 @@ const ESTILO = `
   .folha-contagem th, .folha-contagem td { text-align: left; vertical-align: middle; }
   .folha-contagem .topo { padding: 0 0 3mm; font-weight: 400; }
   .folha-contagem .loja { font-size: 15pt; font-weight: 700; line-height: 1.2; }
-  .folha-contagem .lista { font-size: 11pt; margin-top: 1mm; }
-  .folha-contagem .quem { display: flex; align-items: flex-end; gap: 2mm; margin-top: 5mm; font-size: 11pt; }
+  .folha-contagem .quem { display: flex; align-items: flex-end; gap: 2mm; margin-top: 3mm; font-size: 11pt; }
   .folha-contagem .quem i { flex: 1; border-bottom: 0.3mm solid #000; }
-  .folha-contagem .colunas th { border-bottom: 0.5mm solid #000; padding: 1mm 2mm; font-size: 10pt; font-weight: 700; }
+  .folha-contagem .instrucao { border: 0.5mm solid #000; padding: 2mm 3mm; margin-bottom: 4mm; font-size: 10.5pt; line-height: 1.35; break-inside: avoid; }
+  .folha-contagem .colunas th, .folha-contagem .secao th, .folha-contagem .item td { border: 0.3mm solid #000; padding: 0.8mm 1.5mm; }
+  .folha-contagem .colunas th { height: 7mm; font-size: 10pt; font-weight: 700; }
   .folha-contagem .secao { break-after: avoid; page-break-after: avoid; }
-  .folha-contagem .secao th { padding: 4mm 2mm 1mm; border-bottom: 0.3mm solid #000; font-size: 11pt; font-weight: 700; }
-  .folha-contagem .item td { height: 8mm; padding: 0.8mm 2mm; border-bottom: 0.2mm solid #777; font-size: 12pt; line-height: 1.2; overflow-wrap: anywhere; }
-  .folha-contagem .item td.campo { border: 0.3mm solid #000; }
+  .folha-contagem .secao th { height: 9mm; font-size: 13pt; font-weight: 700; }
+  .folha-contagem .secao small { font-size: 10pt; font-weight: 400; }
+  .folha-contagem .item td { height: 11mm; font-size: 12pt; line-height: 1.2; overflow-wrap: anywhere; }
+  .folha-contagem .item td.num, .folha-contagem .colunas th.num { padding-left: 0; padding-right: 0; text-align: center; font-size: 9pt; }
+  .folha-contagem .item td.uni, .folha-contagem .colunas th.uni { text-align: center; font-size: 10pt; }
 }
 `;
 
@@ -50,44 +55,55 @@ export function FolhaContagem({
   return createPortal(
     <div className="folha-contagem" aria-hidden="true">
       <style>{ESTILO}</style>
+      <div className="instrucao">
+        Escreva o número na unidade da coluna &quot;Contar em&quot;. Use vírgula para quebrado (ex.: 2,5). Item que não
+        tem: escreva 0. Não deixe linha em branco. Se o item estiver em outra embalagem, anote em Observação.
+      </div>
       <table>
         <colgroup>
-          <col style={{ width: "13mm" }} />
+          <col style={{ width: "10mm" }} />
           <col />
-          <col style={{ width: "24mm" }} />
-          <col style={{ width: "38mm" }} />
+          <col style={{ width: "21mm" }} />
+          <col style={{ width: "36mm" }} />
+          <col style={{ width: "42mm" }} />
         </colgroup>
         <thead>
           <tr>
-            <th colSpan={4} className="topo">
-              <div className="loja">{unidadeNome}</div>
-              <div className="lista">
-                Contagem de estoque: <b>{lista}</b> - Data: <b>{dataBr}</b>
+            <th colSpan={5} className="topo">
+              <div className="loja">
+                Contagem de estoque · {lista} · {unidadeNome}
               </div>
               <div className="quem">
-                <span>Contado por:</span>
+                <span>
+                  Data: <b>{dataBr}</b>
+                </span>
+                <span style={{ marginLeft: "6mm" }}>Quem contou:</span>
                 <i />
               </div>
             </th>
           </tr>
           <tr className="colunas">
-            <th>Nº</th>
-            <th>Item</th>
-            <th>Unidade</th>
+            <th className="num">Nº</th>
+            <th>Produto</th>
+            <th className="uni">Contar em</th>
             <th>Quantidade</th>
+            <th>Observação</th>
           </tr>
         </thead>
         <tbody>
           {secoes.flatMap((secao) => [
             <tr key={`secao-${secao.titulo}`} className="secao">
-              <th colSpan={4}>{secao.titulo}</th>
+              <th colSpan={5}>
+                {secao.titulo} <small>({secao.itens.length === 1 ? "1 item" : `${secao.itens.length} itens`})</small>
+              </th>
             </tr>,
             ...secao.itens.map((item) => (
               <tr key={item.sku} className="item">
-                <td>{item.numero}</td>
+                <td className="num">{item.numero}</td>
                 <td>{item.nome}</td>
-                <td>{item.unidadeBase}</td>
-                <td className="campo" />
+                <td className="uni">{contarEm(item.unidadeBase)}</td>
+                <td />
+                <td />
               </tr>
             )),
           ])}

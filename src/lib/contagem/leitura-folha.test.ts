@@ -14,10 +14,11 @@ const itens = [
   { sku: "C1", numero: 3, nome: "Gelo", unidadeBase: "KG" },
   { sku: "C2", numero: 4, nome: "Gelo", unidadeBase: "UN" },
 ];
-const linha = (numero: number, nome: string, quantidade: string, duvida = false): LinhaLidaIa => ({
+const linha = (numero: number, nome: string, quantidade: string, duvida = false, observacao = ""): LinhaLidaIa => ({
   numero,
   nome,
   quantidade,
+  observacao,
   duvida,
 });
 const casar = (...linhas: LinhaLidaIa[]) => casarLeitura({ folhaDeContagem: true, data: "15/12/2026", linhas }, itens);
@@ -31,8 +32,12 @@ describe("leitura da folha de contagem", () => {
   });
 
   it("entende o número do papel e recusa o ambíguo", () => {
-    expect(["12", "3,5", "3.5", "0", "1.250,5"].map(quantidadeDoPapel)).toEqual(["12", "3,5", "3,5", "0", "1250,5"]);
-    expect(["1.250", "12+3", "-", "2 cx", "", "-4"].map(quantidadeDoPapel)).toEqual([null, null, null, null, null, null]);
+    const ler = (unidade: string, ...textos: string[]) => textos.map((t) => quantidadeDoPapel(t, unidade));
+    expect(ler("UN", "12", "3,5", "3.5", "0", "1.250,5", "8 un")).toEqual(["12", "3,5", "3,5", "0", "1250,5", "8"]);
+    expect(ler("UN", "1.250", "1,250", "12+3", "-", "2 cx", "", "-4")).toEqual([null, null, null, null, null, null, null]);
+    // Folha real da The House (08/12/2026): três casas em quilo são gramas, não milhar.
+    expect(ler("KG", "0,960", "7.300", "3,904", "5 kg")).toEqual(["0,96", "7,3", "3,904", "5"]);
+    expect(ler("KG", "5 bandejas", "12 porções", "2 un", "5300", "0,180g")).toEqual([null, null, null, null, null]);
   });
 
   it("o nome manda sobre o número: lista que mudou de ordem não troca item", () => {
@@ -53,6 +58,19 @@ describe("leitura da folha de contagem", () => {
     );
     expect(r.lidos).toEqual([]);
     expect(r.duvidosos.map((d) => d.lido)).toEqual(["10", "4", "1 e 7"]);
+  });
+
+  it("observação e outra embalagem vão para a pessoa decidir; linha em branco nunca vira zero", () => {
+    const r = casar(
+      linha(1, "Coca-Cola Lata 350 ml", "2", false, "fardos"),
+      linha(2, "Açúcar refinado", "", false, "12 porções"),
+      linha(3, "Gelo", ""),
+    );
+    expect(r.lidos).toEqual([]);
+    expect(r.duvidosos).toEqual([
+      { nome: "Coca-Cola Lata 350 ml", lido: "2", observacao: "fardos" },
+      { nome: "Açúcar refinado", lido: "", observacao: "12 porções" },
+    ]);
   });
 
   it("não troca o que já foi digitado ou confirmado", () => {

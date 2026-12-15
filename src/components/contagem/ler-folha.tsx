@@ -156,11 +156,12 @@ export function LerFolha({
                 )}
                 {resultado.duvidosos.length > 0 && (
                   <div>
-                    <p className="font-semibold text-azul-noite">Não deu para ter certeza. Digite estes na contagem:</p>
+                    <p className="font-semibold text-azul-noite">Estes ficaram para você decidir e digitar na contagem:</p>
                     <ul className="mt-1 divide-y divide-cinza-claro">
                       {resultado.duvidosos.map((d, i) => (
                         <li key={i} className="py-1.5">
-                          {d.nome}: li &quot;{d.lido}&quot;
+                          {d.nome}: {d.lido ? <>li &quot;{d.lido}&quot;</> : "sem quantidade"}
+                          {d.observacao && <>, observação &quot;{d.observacao}&quot;</>}
                         </li>
                       ))}
                     </ul>

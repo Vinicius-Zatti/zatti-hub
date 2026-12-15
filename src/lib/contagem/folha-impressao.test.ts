@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gruposDosSemPosicao, montarSecoesFolha } from "./folha-impressao";
+import { contarEm, gruposDosSemPosicao, montarSecoesFolha } from "./folha-impressao";
 
 const item = (sku: string, grupo: string) => ({
   sku,
@@ -19,9 +19,9 @@ describe("folha de contagem para imprimir", () => {
     });
     expect(secoes.map((s) => [s.titulo, s.itens.map((i) => i.sku)])).toEqual([
       ["Ordem de contagem", ["B2", "A1"]],
-      ["Proteínas (sem posição)", ["P1", "P2"]],
-      ["Limpeza (sem posição)", ["L1"]],
-      ["XYZ (sem posição)", ["X1"]],
+      ["Proteínas", ["P1", "P2"]],
+      ["Limpeza", ["L1"]],
+      ["XYZ", ["X1"]],
       ["Itens adicionados", ["PENDENTE-gelo"]],
     ]);
   });
@@ -38,6 +38,10 @@ describe("folha de contagem para imprimir", () => {
   it("leva só nome e unidade: nada de preço nem quantidade", () => {
     const [secao] = montarSecoesFolha({ comPosicao: [item("A1", "PRO")], semPosicao: [], avulsos: [] });
     expect(secao.itens[0]).toEqual({ sku: "A1", nome: "Item A1", unidadeBase: "UN", numero: 1 });
+  });
+
+  it("escreve a unidade por extenso e mantém a que não conhece", () => {
+    expect(["KG", "UN", "LT", "CX"].map(contarEm)).toEqual(["kg", "unidade", "litro", "CX"]);
   });
 
   it("não cria seção vazia", () => {

@@ -7,6 +7,7 @@ import {
   casarLeitura,
   ESQUEMA_FOLHA,
   interpretarRespostaFolha,
+  listaParaLeitura,
   SISTEMA_FOLHA,
   type ItemNumerado,
   type LeituraFolha,
@@ -25,18 +26,11 @@ export async function lerFotoDaFolha(
   itens: ItemNumerado[],
 ): Promise<LeituraFolha | "nao_e_folha" | null> {
   const uso: { dados: FinalizacaoIa | null } = { dados: null };
-  const lista = itens.map((i) => `${i.numero} | ${i.nome} | ${i.unidadeBase}`).join("\n");
   const resposta = await chamarIa({
     sistema: SISTEMA_FOLHA,
     conteudo: [
       { type: "image", source: { type: "base64", media_type: tipo, data: Buffer.from(foto).toString("base64") } },
-      {
-        type: "text",
-        text:
-          "Itens da contagem (Nº | Item | Unidade), para escrever o nome igual ao da lista. " +
-          "Se o nome impresso na foto não estiver aqui, devolva o nome que está na foto.\n" +
-          lista,
-      },
+      { type: "text", text: listaParaLeitura(itens) },
     ],
     esquema: ESQUEMA_FOLHA,
     maxTokens: 16_000,
