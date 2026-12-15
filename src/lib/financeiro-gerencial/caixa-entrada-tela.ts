@@ -2,6 +2,7 @@
  * leitura (XML ou IA) devolveu nos valores iniciais do formulário da nota. A pessoa sempre
  * revisa antes de lançar. */
 
+import { semPagamento } from "@/lib/caixa-entrada/bonificacao";
 import { sugerirPorItem, type ExtracaoDocumento, type Sugestao, type TipoDocumentoLido } from "@/lib/caixa-entrada/extracao";
 
 export type ExtracaoComSugestao = ExtracaoDocumento & { sugestao: Sugestao; contraparteId: string | null };
@@ -87,8 +88,9 @@ export function valoresIniciaisDaExtracao(e: ExtracaoComSugestao, hoje: string, 
   };
 }
 
-/** Total lido: soma dos vencimentos sugeridos, ou o total impresso. */
+/** Total lido: soma dos vencimentos sugeridos, ou o total impresso. Nota toda bonificada não tem o que pagar. */
 export function totalLido(e: ExtracaoComSugestao): number {
+  if (semPagamento(e)) return 0;
   const venc = e.sugestao.vencimentos.reduce((a, v) => a + v.valorCentavos, 0);
   return (venc > 0 ? venc : e.valorTotalCentavos) / 100;
 }

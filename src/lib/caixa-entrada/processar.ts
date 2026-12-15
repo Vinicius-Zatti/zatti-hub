@@ -15,6 +15,7 @@ import {
   SISTEMA_ITENS,
   type ExtracaoDocumento,
 } from "./extracao";
+import { analisarBonificacao, avisoDaNatureza, itensVendidos } from "./bonificacao";
 import { chaveDaNfe, lerNfeXml, pareceNfeXml } from "./nfe-xml";
 import { chaveNoTexto, cnpjDaChave } from "./chave-acesso";
 import {
@@ -274,18 +275,20 @@ async function lerTravada(entradaId: string, criadoPor: string | null, lendoDesd
   if (entrada.mime === "application/xml" || entrada.mime === "text/xml") {
     extracao = lerNfeXml(new TextDecoder("utf-8", { fatal: false }).decode(bytes));
     if (!extracao) return falhar("xml_nao_e_nfe");
-    if (extracao.itens.length > 0 && extracao.itens.length <= 300 && process.env.ANTHROPIC_API_KEY) {
+    // Item bonificado não tem Plano de Contas: nem vai para a IA.
+    const vendidos = itensVendidos(extracao.itens);
+    if (vendidos.length > 0 && vendidos.length <= 300 && process.env.ANTHROPIC_API_KEY) {
       const r = await chamarIa({
         sistema: SISTEMA_ITENS,
-        conteudo: [{ type: "text", text: `Plano de Contas:\n${listaCompra}\n\nItens (um por linha):\n${extracao.itens.map((i) => i.descricao).join("\n")}` }],
+        conteudo: [{ type: "text", text: `Plano de Contas:\n${listaCompra}\n\nItens (um por linha):\n${vendidos.map((i) => i.descricao).join("\n")}` }],
         esquema: ESQUEMA_ITENS,
         maxTokens: 4000,
         registro,
         tempoMaximoMs: 60_000,
         prazo,
       });
-      const cods = r.ok ? codigosDosItens(r.texto, extracao.itens.length, codigosCompra) : null;
-      if (cods) extracao.itens = extracao.itens.map((i, k) => ({ ...i, planoContasCodigo: cods[k] }));
+      const cods = r.ok ? codigosDosItens(r.texto, vendidos.length, codigosCompra) : null;
+      if (cods) extracao.itens = extracao.itens.map((i) => (i.bonificado ? i : { ...i, planoContasCodigo: cods[vendidos.indexOf(i)] }));
     }
   } else {
     const base64 = Buffer.from(bytes).toString("base64");
@@ -325,6 +328,8 @@ async function lerTravada(entradaId: string, criadoPor: string | null, lendoDesd
     const notaDeCompra = extracao.fonte === "xml_nfe" || chaveDeNotaDeMercadoria(chave);
     if (notaDeCompra && extracao.fonte === "ia") extracao.itens = embutirDespesasAcessorias(extracao.itens);
     extracao.itens = aplicarRegrasDeCompra(extracao.itens, contas, notaDeCompra);
+    extracao.bonificacao = analisarBonificacao(extracao);
+    extracao.avisoBonificacao = avisoDaNatureza(extracao.naturezaOperacao, extracao.itens);
   }
   const sugestao = sugerirDocumento(extracao, hojeIsoBrasil());
   let contraparteId: string | null = null;

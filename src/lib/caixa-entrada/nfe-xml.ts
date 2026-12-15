@@ -1,5 +1,6 @@
+import { cfopDeBonificacao } from "./bonificacao";
 import { ratear } from "./classificacao";
-import type { ExtracaoDocumento } from "./extracao";
+import type { ExtracaoDocumento, ItemExtraido } from "./extracao";
 
 // Leitura determinística do XML da NF-e (modelo 55) ou NFC-e (65): sem IA, sem custo. Pega emitente,
 // número, emissão, itens (xProd e vProd líquido de desconto) e as duplicatas (vencimentos). O XML é dado não confiável: nada aqui executa, só lê texto de tags.
@@ -9,6 +10,8 @@ import type { ExtracaoDocumento } from "./extracao";
 // Frete, seguro e outras despesas da nota também são custo do produto (Vinícius, 03/12/2026: o frete caía em
 // "Descontos em entregas e frete grátis"): rateados pelo valor líquido dos itens, sem linha separada. Nota sem
 // item com valor mantém a linha "Frete e outras despesas da nota", que vai para a conta de mercadorias.
+// Item com CFOP de bonificação (15/12/2026) sai marcado. Em nota mista, frete e impostos que só vêm no total
+// são rateados entre os itens vendidos.
 
 function tag(xml: string, nome: string): string | null {
   const m = new RegExp(`<(?:[a-zA-Z0-9]+:)?${nome}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[a-zA-Z0-9]+:)?${nome}>`).exec(xml);
@@ -52,24 +55,9 @@ export function chaveDaNfe(xml: string): string | null {
   return doProt && /^\d{44}$/.test(doProt) ? doProt : null;
 }
 
-/**
- * Soma a cada item o IPI e o ICMS ST do próprio item. O que o total da nota tiver a mais do que a soma
- * por item (nota que só traz os totais) é rateado pelo valor líquido; a sobra de centavos vai ao maior item.
- */
-function embutirImpostos(itens: { valorCentavos: number; impostos: number }[], impostosNota: number): number[] {
-  const valores = itens.map((i) => i.valorCentavos + i.impostos);
-  const restante = impostosNota - itens.reduce((a, i) => a + i.impostos, 0);
-  const base = itens.reduce((a, i) => a + Math.max(0, i.valorCentavos), 0);
-  if (restante <= 0 || base <= 0) return valores;
-  let distribuido = 0;
-  itens.forEach((i, n) => {
-    const parte = Math.floor((restante * Math.max(0, i.valorCentavos)) / base);
-    valores[n] += parte;
-    distribuido += parte;
-  });
-  const maior = itens.reduce((m, i, n) => (i.valorCentavos > itens[m].valorCentavos ? n : m), 0);
-  valores[maior] += restante - distribuido;
-  return valores;
+/** Parte de `extra` que cabe a cada item, proporcional ao peso; a sobra de centavos vai ao maior. */
+function partes(pesos: number[], extra: number): number[] {
+  return ratear(pesos, extra).map((v, n) => v - pesos[n]);
 }
 
 export function lerNfeXml(xml: string): ExtracaoDocumento | null {
@@ -85,14 +73,24 @@ export function lerNfeXml(xml: string): ExtracaoDocumento | null {
     const desconto = centavos(tag(prod, "vDesc"));
     const ipi = centavos(tag(tag(tag(imposto, "IPI") ?? "", "IPITrib") ?? "", "vIPI"));
     const st = centavos(tag(icms, "vICMSST")) + centavos(tag(icms, "vFCPST"));
-    return { descricao: (tag(prod, "xProd") ?? "Item").slice(0, 200), valorCentavos: bruto - desconto, impostos: ipi + st };
+    const cfop = (tag(prod, "CFOP") ?? "").replace(/\D/g, "").slice(0, 4) || null;
+    return { descricao: (tag(prod, "xProd") ?? "Item").slice(0, 200), valorCentavos: bruto - desconto, impostos: ipi + st, cfop, bonificado: cfopDeBonificacao(cfop) };
   });
   const impostosNota = centavos(tag(total, "vIPI")) + centavos(tag(total, "vST")) + centavos(tag(total, "vFCPST"));
-  const comImpostos = embutirImpostos(itens, impostosNota);
+  // Cada item soma o IPI e o ICMS ST dele; o que o total da nota tiver a mais (nota que só traz os totais) é rateado.
+  const mista = itens.some((i) => !i.bonificado && i.valorCentavos > 0);
+  const pesos = itens.map((i) => (mista && i.bonificado ? 0 : i.valorCentavos));
+  const impostosRateados = partes(pesos, impostosNota - itens.reduce((a, i) => a + i.impostos, 0));
   const frete = centavos(tag(total, "vFrete")) + centavos(tag(total, "vOutro")) + centavos(tag(total, "vSeg"));
   const temBase = itens.some((i) => i.valorCentavos > 0);
-  const acrescimos = ratear(itens.map((i) => i.valorCentavos), temBase ? frete : 0).map((v, n) => v - itens[n].valorCentavos);
-  const linhas = itens.map((i, n) => ({ descricao: i.descricao, valorCentavos: comImpostos[n] + acrescimos[n], planoContasCodigo: null as string | null }));
+  const acrescimos = partes(pesos, temBase ? frete : 0);
+  const linhas: ItemExtraido[] = itens.map((i, n) => ({
+    descricao: i.descricao,
+    valorCentavos: i.valorCentavos + i.impostos + impostosRateados[n] + acrescimos[n],
+    planoContasCodigo: null,
+    ...(i.cfop ? { cfop: i.cfop } : {}),
+    ...(i.bonificado ? { bonificado: true } : {}),
+  }));
   if (frete > 0 && !temBase) linhas.push({ descricao: "Frete e outras despesas da nota", valorCentavos: frete, planoContasCodigo: null });
   const valorTotal = centavos(tag(total, "vNF"));
   const vencimentos = todas(xml, "dup")
@@ -107,8 +105,9 @@ export function lerNfeXml(xml: string): ExtracaoDocumento | null {
     dataEmissao: dataIso(tag(ide, "dhEmi") ?? tag(ide, "dEmi")),
     valorTotalCentavos: valorTotal,
     vencimentos,
-    itens: linhas.filter((i) => i.valorCentavos > 0),
+    itens: linhas.filter((i) => i.valorCentavos > 0 || i.bonificado),
     fonte: "xml_nfe",
     observacao: null,
+    naturezaOperacao: tag(ide, "natOp")?.slice(0, 120) || null,
   };
 }
