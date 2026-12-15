@@ -90,6 +90,19 @@ export async function listarNotasSefazPendentes(unidadeId: string): Promise<Entr
   return linhas;
 }
 
+/** Chave por unidade das parcelas a conferir (15/12/2026). Sem linha ou sem a tabela = desligada. */
+export async function parcelasAConferirLigada(unidadeId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("fin_parcelas_a_conferir_config").select("ligado").eq("unidade_id", unidadeId).maybeSingle();
+  return (data as { ligado: boolean } | null)?.ligado === true;
+}
+
+export async function ligarParcelasAConferir(unidadeId: string, ligado: boolean): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("fin_parcelas_a_conferir_ligar", { p_unidade: unidadeId, p_ligado: ligado });
+  if (error) throw erroDeNegocio(error);
+}
+
 export async function linkDoOriginal(unidadeId: string, entradaId: string): Promise<string> {
   const supabase = await createClient();
   const { data } = await supabase
@@ -184,6 +197,8 @@ export type ConfigCaixa = {
   /** Grupos de WhatsApp (02/12/2026): os autorizados nesta unidade e, só para o master, a lista geral dos grupos em
    * que o Vini está (tem grupos de outros clientes; Gestão nunca recebe). */
   grupos: { autorizados: { id: string; grupoId: string; nome: string }[]; doVini: { grupoId: string; nome: string }[] | null };
+  /** Parcelas a conferir da Sefaz em Contas a pagar (15/12/2026). Só o master vê e muda; null para os outros. */
+  parcelasAConferir: boolean | null;
 };
 
 /** "notas.zattihub@gmail.com" + "betones" -> "notas.zattihub+betones@gmail.com". */
@@ -196,13 +211,14 @@ export function enderecoCaixaEmail(base: string | undefined, apelido: string | n
 export async function lerConfigCaixa(unidadeId: string, { master = false }: { master?: boolean } = {}): Promise<ConfigCaixa> {
   const supabase = await createClient();
   const base = process.env.CAIXA_EMAIL_BASE;
-  const [rem, pasta, emails, endereco, grupos, gruposVini] = await Promise.all([
+  const [rem, pasta, emails, endereco, grupos, gruposVini, aConferir] = await Promise.all([
     supabase.from("fin_caixa_entrada_remetentes").select("id, telefone, nome").eq("unidade_id", unidadeId).eq("ativo", true).order("nome"),
     supabase.from("fin_caixa_entrada_pastas").select("situacao, link, email_compartilhar").eq("unidade_id", unidadeId).maybeSingle(),
     supabase.from("fin_caixa_entrada_emails").select("id, email, nome").eq("unidade_id", unidadeId).eq("ativo", true).order("nome"),
     supabase.from("fin_caixa_entrada_enderecos").select("apelido").eq("unidade_id", unidadeId).maybeSingle(),
     supabase.from("fin_caixa_entrada_grupos").select("id, grupo_id, nome").eq("unidade_id", unidadeId).eq("ativo", true).order("nome"),
     master ? supabase.from("fin_caixa_entrada_grupos_vini").select("grupo_id, nome").order("nome") : Promise.resolve({ data: null }),
+    master ? parcelasAConferirLigada(unidadeId) : Promise.resolve(null),
   ]);
   const p = pasta.data as { situacao: "solicitada" | "ativa" | "desligada"; link: string | null; email_compartilhar: string | null } | null;
   return {
@@ -219,6 +235,7 @@ export async function lerConfigCaixa(unidadeId: string, { master = false }: { ma
       autorizados: ((grupos.data as { id: string; grupo_id: string; nome: string }[] | null) ?? []).map((g) => ({ id: g.id, grupoId: g.grupo_id, nome: g.nome })),
       doVini: master ? ((gruposVini.data as { grupo_id: string; nome: string }[] | null) ?? []).map((g) => ({ grupoId: g.grupo_id, nome: g.nome })) : null,
     },
+    parcelasAConferir: aConferir,
   };
 }
 

@@ -3,8 +3,10 @@ import { listarCategorias, listarContasFinanceiras } from "@/lib/banco/financeir
 import { listarTitulos } from "@/lib/banco/financeiro-documentos";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { ContasPagarReceber } from "@/components/financeiro-gerencial/contas-pagar-receber";
-import { listarNotasSefazPendentes } from "@/lib/banco/caixa-entrada";
+import { listarNotasSefazPendentes, parcelasAConferirLigada } from "@/lib/banco/caixa-entrada";
 import { notasSefazVencendo } from "@/lib/financeiro-gerencial/notas-vencendo";
+import { parcelasAConferir } from "@/lib/financeiro-gerencial/parcelas-a-conferir";
+import { agruparTitulos } from "@/lib/financeiro-gerencial/contas-pagar-receber";
 import { dataIsoValida } from "@/lib/destino-seguro";
 
 export const dynamic = "force-dynamic";
@@ -26,13 +28,14 @@ export default async function ContasPagarReceberPage({ searchParams }: { searchP
       ? "Este link é de outra unidade, que o seu acesso não mostra. Abaixo estão as contas da unidade em que você está."
       : null;
   const hoje = hojeIsoBrasil();
-  const [aPagar, aReceber, categorias, contas, notasSefaz] = await Promise.all([
+  const [aPagar, aReceber, categorias, contas, notasSefaz, aConferirLigada] = await Promise.all([
     listarTitulos(acesso.unidadeId, "despesa"),
     listarTitulos(acesso.unidadeId, "receita"),
     listarCategorias(acesso.unidadeId),
     listarContasFinanceiras(acesso.unidadeId, true),
     // Aviso de nota da Sefaz vencendo sem lançamento: falha na leitura não derruba a tela.
     listarNotasSefazPendentes(acesso.unidadeId).catch(() => []),
+    parcelasAConferirLigada(acesso.unidadeId).catch(() => false),
   ]);
 
   return (
@@ -43,6 +46,7 @@ export default async function ContasPagarReceberPage({ searchParams }: { searchP
       contas={contas}
       hoje={hoje}
       notasVencendo={notasSefazVencendo(notasSefaz, hoje)}
+      aConferir={aConferirLigada ? parcelasAConferir(notasSefaz, agruparTitulos(aPagar)) : []}
       podeTrocarContraparte={acesso.role !== "operacional"}
       vencimentoInicial={vencimento}
       tipoInicial={params.tipo === "receber" ? "receita" : "despesa"}

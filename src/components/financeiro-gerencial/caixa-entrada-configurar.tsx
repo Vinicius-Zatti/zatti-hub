@@ -2,7 +2,8 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { configurarAlertaAction, configurarCaixaAction } from "@/app/(app)/financeiro-gerencial/caixa-entrada/actions";
+import { configurarAlertaAction, configurarCaixaAction, ligarParcelasAConferirAction } from "@/app/(app)/financeiro-gerencial/caixa-entrada/actions";
+import { Interruptor } from "@/components/avaliacoes/ui";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import type { ConfigCaixa, DestinatarioAlerta } from "@/lib/banco/caixa-entrada";
 
@@ -42,6 +43,7 @@ export function CaixaEntradaConfigurar({ config, alertas }: { config: ConfigCaix
           )}
           {config.email && <PorEmail email={config.email} />}
           <PastaDrive pasta={config.pasta} />
+          {config.parcelasAConferir !== null && <ChaveParcelasAConferir ligado={config.parcelasAConferir} />}
           <ListaTelefones
             titulo="Alerta diário das 8h"
             explicacao="Todo dia às 8h estes números recebem no WhatsApp as contas a pagar vencidas e do dia."
@@ -137,6 +139,35 @@ function ListaTelefones({
           {isPending ? "Salvando..." : "+ Adicionar"}
         </button>
       </form>
+      {mensagem && <p className={`text-xs ${mensagem.ok ? "text-verde" : "text-vermelho"}`}>{mensagem.mensagem}</p>}
+    </div>
+  );
+}
+
+/** Só a equipe Zatti vê (15/12/2026): liga, por cliente, as duplicatas da Sefaz em Contas a pagar. */
+function ChaveParcelasAConferir({ ligado }: { ligado: boolean }) {
+  const router = useRouter();
+  const [mensagem, setMensagem] = useState<Resposta | null>(null);
+  const [isPending, startTransition] = useTransition();
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-bold text-azul-noite">Parcelas a conferir em Contas a pagar</h3>
+      <p className="text-xs text-cinza-medio">
+        Ligada: o vencimento e o valor das notas da Sefaz ainda não lançadas aparecem em Contas a pagar, numa lista à parte. Não entram na DRE nem no saldo, e
+        ninguém recebe aviso novo. Só a equipe Zatti vê esta chave.
+      </p>
+      <Interruptor
+        ligado={ligado}
+        rotulo="Parcelas a conferir em Contas a pagar"
+        desabilitado={isPending}
+        aoMudar={(valor) =>
+          startTransition(async () => {
+            const r = await ligarParcelasAConferirAction({ ligado: valor });
+            setMensagem(r);
+            if (r.ok) router.refresh();
+          })
+        }
+      />
       {mensagem && <p className={`text-xs ${mensagem.ok ? "text-verde" : "text-vermelho"}`}>{mensagem.mensagem}</p>}
     </div>
   );
