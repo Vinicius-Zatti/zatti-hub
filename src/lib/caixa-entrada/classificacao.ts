@@ -148,6 +148,8 @@ export function aplicarRegrasDeCompra(itens: ItemExtraido[], contas: ContaClassi
   const porId = new Map(contas.map((c) => [c.id, c]));
   const principal = contaDoTipo(contas, "mercadoria");
   return itens.map((item) => {
+    // Bonificado não vai para conta nenhuma: fora do CMV (Vinícius, 23/11 e 15/12/2026).
+    if (item.bonificado) return { ...item, planoContasCodigo: null };
     if (item.valorCentavos <= 0) return item;
     if (notaDeCompra && ehDespesaAcessoria(item.descricao)) return { ...item, planoContasCodigo: principal?.id ?? null };
     const tipo = tipoDoItemDeCompra(item.descricao);
@@ -165,8 +167,8 @@ export function aplicarRegrasDeCompra(itens: ItemExtraido[], contas: ContaClassi
  * positivo, a nota fica como veio.
  */
 export function embutirDespesasAcessorias(itens: ItemExtraido[]): ItemExtraido[] {
-  const acessorias = itens.filter((i) => i.valorCentavos > 0 && ehDespesaAcessoria(i.descricao));
-  const produtos = itens.filter((i) => i.valorCentavos > 0 && !ehDespesaAcessoria(i.descricao));
+  const acessorias = itens.filter((i) => i.valorCentavos > 0 && !i.bonificado && ehDespesaAcessoria(i.descricao));
+  const produtos = itens.filter((i) => i.valorCentavos > 0 && !i.bonificado && !ehDespesaAcessoria(i.descricao));
   const extra = acessorias.reduce((a, i) => a + i.valorCentavos, 0);
   if (extra <= 0 || produtos.length === 0) return itens;
   const valores = ratear(produtos.map((p) => p.valorCentavos), extra);

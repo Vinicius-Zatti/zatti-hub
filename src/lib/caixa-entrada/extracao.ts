@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { analisarBonificacao, cfopDeBonificacao, itensVendidos, type Bonificacao } from "./bonificacao";
 import { chaveValida } from "./chave-acesso";
 
 // Caixa de Entrada (Financeiro V2, 11/10/2026): o que se lê de uma nota, boleto ou recibo, e como
@@ -31,7 +32,15 @@ export type FaturaLida = {
   linhas: LinhaFaturaLida[];
 };
 
-export type ItemExtraido = { descricao: string; valorCentavos: number; planoContasCodigo: string | null };
+export type ItemExtraido = {
+  descricao: string;
+  valorCentavos: number;
+  planoContasCodigo: string | null;
+  /** CFOP do item (15/12/2026). Notas lidas antes não têm. */
+  cfop?: string | null;
+  /** CFOP 5910 ou 6910: não gera pagamento nem CMV. */
+  bonificado?: boolean;
+};
 
 export type ExtracaoDocumento = {
   tipoDocumento: TipoDocumentoLido;
@@ -46,11 +55,17 @@ export type ExtracaoDocumento = {
   observacao: string | null;
   /** Chave de acesso de NF-e/NFC-e impressa no PDF ou na foto, com dígito conferido (24/11/2026). */
   chaveAcesso?: string | null;
+  /** Natureza da operação (natOp), como impressa na nota (15/12/2026). */
+  naturezaOperacao?: string | null;
+  /** Só em nota com item bonificado (15/12/2026). */
+  bonificacao?: Bonificacao | null;
+  /** A natureza fala em bonificação, mas o CFOP não confirma. */
+  avisoBonificacao?: string | null;
   /** Só em fatura de cartão (01/12/2026). */
   fatura?: FaturaLida | null;
 };
 
-export const VERSAO_PROMPT_CAIXA = "cx-6";
+export const VERSAO_PROMPT_CAIXA = "cx-7";
 
 /** Regras de Plano de Contas para item de nota de compra (Vinícius, 03/12/2026). */
 const REGRAS_PLANO_COMPRA = `Classifique pelo que o item É, não pela embalagem em que veio: "BATATA CRINKLE PCT 2KG CX 12KG" é alimento (mercadorias), nunca embalagem. Carne bovina, frango, porco (barriga, lombo, pernil, costela), bacon, linguiça, calabresa, presunto, peixe e frutos do mar vão para a conta de proteínas quando a lista tiver uma; sem ela, mercadorias. Outro alimento ou insumo de cozinha (batata, pão, queijo, molho, óleo, hortifruti, farinha, laticínio, ovo) vai para mercadorias. Bebida pronta (refrigerante, água, suco, cerveja) vai para bebidas quando houver a conta. Embalagem só quando o item vai junto com o produto vendido (caixa de pizza, sacola, saco, pote, copo, tampa, talher e canudo descartáveis, filme, bandeja). Guardanapo nunca é embalagem: guardanapo, papel toalha, papel higiênico, touca, luva descartável e palito vão para "Material de consumo" quando a lista tiver essa conta. Produto de limpeza vai para limpeza. Frete, seguro e outras despesas cobrados pelo fornecedor numa nota de compra são custo da mercadoria (conta de mercadorias), nunca "entregas e frete grátis", que é a entrega ao cliente final. Item de nota de compra de mercadoria nunca vai para Deduções da Receita nem para Custos de Venda.`;
@@ -68,10 +83,12 @@ Regras:
 - valor_total: total a pagar, como impresso, em reais com vírgula (ex.: "1.234,56").
 - vencimentos: cada vencimento/duplicata/parcela impressa (data AAAA-MM-DD e valor). Boleto tem um vencimento. Se não houver vencimento impresso, lista vazia.
 - itens: cada produto ou serviço da nota com o valor líquido da linha (ex.: "12,90"). Desconto geral, frete, seguro e outras despesas viram itens próprios ("Desconto" com valor negativo "-5,00"; "Frete"; "Seguro"; "Outras despesas"). Boleto ou recibo sem itens: um item só com a descrição do que foi cobrado e o valor total.
+- cfop: em cada item de NF-e ou NFC-e, o CFOP impresso na linha do item (4 dígitos, coluna CFOP), só os dígitos; null se não estiver impresso ou legível. Nunca deduza o CFOP.
+- natureza_operacao: a natureza da operação impressa na nota, ou null.
 - plano_contas: para cada item escolha UM código da lista de Plano de Contas fornecida, lendo a descrição entre parênteses de cada conta. ${REGRAS_PLANO_COMPRA} Se nenhum servir, null. Nunca invente código.
 - Não invente nada que não esteja no documento.`;
 
-const ItemIa = z.object({ descricao: z.string().max(300), valor: z.string().max(30), plano_contas: z.string().max(20).nullable() }).strict();
+const ItemIa = z.object({ descricao: z.string().max(300), valor: z.string().max(30), cfop: z.string().max(10).nullable().optional(), plano_contas: z.string().max(20).nullable() }).strict();
 const LinhaFaturaIa = z
   .object({
     data: z.string().max(10).nullable(),
@@ -98,6 +115,7 @@ const SaidaCaixa = z
     contraparte_documento: z.string().max(30).nullable(),
     chave_acesso: z.string().max(80).nullable().optional(),
     numero: z.string().max(60).nullable(),
+    natureza_operacao: z.string().max(200).nullable().optional(),
     data_emissao: z.string().max(10).nullable(),
     valor_total: z.string().max(30),
     vencimentos: z.array(z.object({ data: z.string().max(10), valor: z.string().max(30) }).strict()).max(60),
@@ -109,13 +127,14 @@ const SaidaCaixa = z
 export const ESQUEMA_CAIXA = {
   type: "object",
   additionalProperties: false,
-  required: ["tipo_documento", "contraparte_nome", "contraparte_documento", "chave_acesso", "numero", "data_emissao", "valor_total", "vencimentos", "itens", "fatura"],
+  required: ["tipo_documento", "contraparte_nome", "contraparte_documento", "chave_acesso", "numero", "natureza_operacao", "data_emissao", "valor_total", "vencimentos", "itens", "fatura"],
   properties: {
     tipo_documento: { type: "string", enum: ["nota_fiscal", "boleto", "recibo", "comprovante", "extrato", "fatura_cartao", "outro"] },
     contraparte_nome: { type: ["string", "null"] },
     contraparte_documento: { type: ["string", "null"] },
     chave_acesso: { type: ["string", "null"] },
     numero: { type: ["string", "null"] },
+    natureza_operacao: { type: ["string", "null"] },
     data_emissao: { type: ["string", "null"] },
     valor_total: { type: "string" },
     vencimentos: {
@@ -127,8 +146,8 @@ export const ESQUEMA_CAIXA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["descricao", "valor", "plano_contas"],
-        properties: { descricao: { type: "string" }, valor: { type: "string" }, plano_contas: { type: ["string", "null"] } },
+        required: ["descricao", "valor", "cfop", "plano_contas"],
+        properties: { descricao: { type: "string" }, valor: { type: "string" }, cfop: { type: ["string", "null"] }, plano_contas: { type: ["string", "null"] } },
       },
     },
     fatura: {
@@ -205,7 +224,7 @@ export function extracaoDaIa(texto: string, codigosValidos: Set<string>): Extrac
   const lido = extrato ? 0 : centavosDeReais(s.valor_total);
   // Fatura pode vir zerada ou com crédito (só pagamento e estorno); vale como zero.
   const total = ehFatura ? Math.max(0, lido ?? 0) : lido;
-  if (total === null || (!extrato && !ehFatura && total <= 0)) return null;
+  if (total === null || (!extrato && !ehFatura && total <= 0 && !s.itens.some((i) => cfopDeBonificacao(i.cfop)))) return null;
   const doc = s.contraparte_documento?.replace(/\D/g, "") ?? "";
   return {
     tipoDocumento: s.tipo_documento,
@@ -222,11 +241,14 @@ export function extracaoDaIa(texto: string, codigosValidos: Set<string>): Extrac
         descricao: i.descricao.trim().slice(0, 200) || "Item",
         valorCentavos: centavosDeReais(i.valor) ?? 0,
         planoContasCodigo: i.plano_contas && codigosValidos.has(i.plano_contas) ? i.plano_contas : null,
+        ...(i.cfop ? { cfop: i.cfop.replace(/\D/g, "").slice(0, 4) || null } : {}),
+        ...(s.tipo_documento === "nota_fiscal" && cfopDeBonificacao(i.cfop) ? { bonificado: true } : {}),
       }))
-      .filter((i) => i.valorCentavos !== 0),
+      .filter((i) => i.valorCentavos !== 0 || i.bonificado),
     fonte: "ia",
     observacao: null,
     chaveAcesso: chaveValida(s.chave_acesso),
+    naturezaOperacao: s.natureza_operacao?.trim().slice(0, 120) || null,
     fatura: ehFatura && s.fatura ? faturaDaIa(s.fatura, codigosValidos) : null,
   };
 }
@@ -332,10 +354,26 @@ export function juntarNomes(nomes: string[]): string {
   return (nomes.length > 3 ? `${nomes.slice(0, 3).join(", ")} e mais ${nomes.length - 3}` : nomes.join(", ")).slice(0, 200);
 }
 
+/** O que da nota vira pagamento (15/12/2026): sem item bonificado, é a própria nota; na mista, só os itens
+ * vendidos; na toda bonificada, null quando não há cobrança. Cobrança em nota toda bonificada vira uma linha
+ * sem Plano de Contas, para a pessoa conferir. */
+function parteAPagar(e: ExtracaoDocumento): ExtracaoDocumento | null {
+  const b = analisarBonificacao(e);
+  if (!b) return e;
+  if (b.tipo === "parcial") return { ...e, itens: itensVendidos(e.itens), valorTotalCentavos: b.aPagarCentavos };
+  const cobrado = e.vencimentos.reduce((a, v) => a + v.valorCentavos, 0);
+  if (cobrado <= 0) return null;
+  return { ...e, itens: [{ descricao: "Cobrança em nota de bonificação: conferir", valorCentavos: cobrado, planoContasCodigo: null }], valorTotalCentavos: cobrado };
+}
+
+const semLinhas = (): Sugestao => ({ linhas: [], vencimentos: [], diferencaCentavos: 0 });
+
 /** Agrupa os itens por Plano de Contas sugerido (rateio da nota) e fecha com o total da nota.
  * Desconto (item negativo) abate da maior linha. Diferença que sobra vira linha sem Plano de
  * Contas, para a pessoa decidir. Sem vencimento lido, um vencimento na emissão (ou `hoje`). */
-export function sugerirDocumento(e: ExtracaoDocumento, hoje: string): Sugestao {
+export function sugerirDocumento(nota: ExtracaoDocumento, hoje: string): Sugestao {
+  const e = parteAPagar(nota);
+  if (!e) return semLinhas();
   const grupos = new Map<string, LinhaSugerida & { nomes: string[] }>();
   let negativos = 0;
   for (const item of e.itens) {
@@ -366,14 +404,15 @@ export function sugerirDocumento(e: ExtracaoDocumento, hoje: string): Sugestao {
     linhas.splice(0, linhas.length, { planoContasCodigo: null, descricao: "Itens não fecham com o total: revisar o rateio", valorCentavos: total });
   }
 
-  return { linhas, vencimentos: vencimentosDaNota(e, linhas, hoje), diferencaCentavos: diferenca };
+  return { linhas, vencimentos: vencimentosDaNota(e, linhas, hoje, e !== nota), diferencaCentavos: diferenca };
 }
 
-/** Duplicatas lidas quando fecham com o total das linhas; senão, um vencimento só. */
-function vencimentosDaNota(e: ExtracaoDocumento, linhas: LinhaSugerida[], hoje: string) {
+/** Duplicatas lidas quando fecham com o total das linhas; senão, um vencimento só. Em nota com bonificação as
+ * duplicatas ficam como vieram: se não fecham, o formulário mostra a diferença e só salva depois de conferida. */
+function vencimentosDaNota(e: ExtracaoDocumento, linhas: LinhaSugerida[], hoje: string, comBonificacao: boolean) {
   const totalLinhas = linhas.reduce((a, l) => a + l.valorCentavos, 0);
   const somaVenc = e.vencimentos.reduce((a, v) => a + v.valorCentavos, 0);
-  return e.vencimentos.length > 0 && somaVenc === totalLinhas
+  return e.vencimentos.length > 0 && (comBonificacao || somaVenc === totalLinhas)
     ? e.vencimentos
     : [{ data: e.vencimentos[0]?.data ?? e.dataEmissao ?? hoje, valorCentavos: totalLinhas }];
 }
@@ -384,14 +423,16 @@ function vencimentosDaNota(e: ExtracaoDocumento, linhas: LinhaSugerida[], hoje: 
  * Contas, e desconto (item negativo ou não detalhado) abate do maior item. Quando o desconto não
  * cabe no maior item, é rateado entre os itens na proporção do valor, para a lista de itens não
  * virar uma linha só. Sem itens, devolve a sugestão agrupada. */
-export function sugerirPorItem(e: ExtracaoDocumento, hoje: string): Sugestao {
+export function sugerirPorItem(nota: ExtracaoDocumento, hoje: string): Sugestao {
+  const e = parteAPagar(nota);
+  if (!e) return semLinhas();
   const linhas: LinhaSugerida[] = e.itens
     .filter((i) => i.valorCentavos > 0)
     .map((i) => ({ planoContasCodigo: i.planoContasCodigo, descricao: i.descricao.slice(0, 200), valorCentavos: i.valorCentavos }));
   const brutos = linhas.reduce((a, l) => a + l.valorCentavos, 0);
   const liquido = brutos + e.itens.reduce((a, i) => a + Math.min(0, i.valorCentavos), 0);
   const total = e.valorTotalCentavos > 0 ? e.valorTotalCentavos : liquido;
-  if (linhas.length === 0 || total <= 0) return sugerirDocumento(e, hoje);
+  if (linhas.length === 0 || total <= 0) return sugerirDocumento(nota, hoje);
 
   const abatimento = brutos - total;
   if (abatimento < 0) {
@@ -419,7 +460,7 @@ export function sugerirPorItem(e: ExtracaoDocumento, hoje: string): Sugestao {
     }
   }
   const finais = linhas.filter((l) => l.valorCentavos > 0);
-  return { linhas: finais, vencimentos: vencimentosDaNota(e, finais, hoje), diferencaCentavos: total - liquido };
+  return { linhas: finais, vencimentos: vencimentosDaNota(e, finais, hoje, e !== nota), diferencaCentavos: total - liquido };
 }
 
 /** Na gravação, itens com o mesmo Plano de Contas viram uma linha só (como o documento sempre

@@ -39,6 +39,7 @@ import {
   valoresIniciaisDaExtracao,
 } from "@/lib/financeiro-gerencial/caixa-entrada-tela";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
+import { semPagamento } from "@/lib/caixa-entrada/bonificacao";
 import type { ConfigCaixa, DestinatarioAlerta, EntradaCaixa, SituacaoEntrada } from "@/lib/banco/caixa-entrada";
 import type { CategoriaFinanceira, ContaFinanceira, Lancamento } from "@/lib/financeiro-gerencial/tipos";
 import { normalizarBusca } from "@/lib/busca";
@@ -109,9 +110,11 @@ export function CaixaEntrada({
   const [aba, setAba] = useState<"pendentes" | "tratadas">("pendentes");
   const [aviso, setAviso] = useState<{ ok: boolean; mensagem: string } | null>(null);
   const [revisando, setRevisando] = useState<EntradaCaixa | null>(
-    () => pendentes.find((e) => e.id === abrirEntradaId && (e.situacao === "lido" || e.situacao === "falhou")) ?? null,
+    () => pendentes.find((e) => e.id === abrirEntradaId && (e.situacao === "falhou" || (e.situacao === "lido" && !semPagamento(e.extracao)))) ?? null,
   );
   const [anexando, setAnexando] = useState<EntradaCaixa | null>(null);
+  // Nota toda bonificada (15/12/2026): mostra os itens e sai da lista sem virar conta a pagar.
+  const [vendoBonificacao, setVendoBonificacao] = useState<EntradaCaixa | null>(null);
   // Vincular comprovante a pagamento já agendado: a mesma tela de anexar, só com contas em aberto.
   const [vinculando, setVinculando] = useState(false);
   const [recorrendo, setRecorrendo] = useState<EntradaCaixa | null>(null);
@@ -237,7 +240,7 @@ export function CaixaEntrada({
                   Total lido
                   <DicaCalculo
                     rotulo="Total lido"
-                    texto="Soma dos vencimentos lidos do documento. Se o documento não traz vencimento, é o valor total impresso. Leitura automática: confira antes de lançar."
+                    texto="Soma dos vencimentos lidos do documento. Se o documento não traz vencimento, é o valor total impresso. Item de bonificação (CFOP 5910 ou 6910) não entra, porque não há o que pagar por ele. Leitura automática: confira antes de lançar."
                   />
                 </span>
               </Th>
@@ -295,13 +298,28 @@ export function CaixaEntrada({
                   </td>
                   <td className="max-w-[220px] truncate px-3 py-2" title={ex?.contraparteNome ?? ""}>
                     {ex?.contraparteNome ?? <span className="text-cinza-medio">-</span>}
+                    {ex?.bonificacao && (
+                      <span className="mt-0.5 block">
+                        <SeloBonificacao parcial={ex.bonificacao.tipo === "parcial"} />
+                      </span>
+                    )}
+                    {(ex?.bonificacao?.conferir || ex?.avisoBonificacao) && (
+                      <span className="block whitespace-normal text-xs font-semibold text-vermelho">{ex.bonificacao?.conferir ?? ex.avisoBonificacao}</span>
+                    )}
                     {ex?.observacao && /^(Possível nota repetida|Nota repetida|Nota cancelada)/.test(ex.observacao) && (
                       <span className={`block text-xs font-semibold text-vermelho ${ex.observacao.startsWith("Nota repetida") ? "whitespace-normal [overflow-wrap:anywhere]" : "truncate"}`} title={ex.observacao}>
                         {ex.observacao.startsWith("Nota cancelada") ? "Nota cancelada na SEFAZ" : ex.observacao.startsWith("Nota repetida") ? ex.observacao : "Possível nota repetida"}
                       </span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right">{ex ? `R$ ${formatarMoeda(totalLido(ex))}` : "-"}</td>
+                  {semPagamento(ex) ? (
+                    <td className="px-3 py-2 text-right">
+                      <span className="block font-semibold text-verde">Não há nada a pagar</span>
+                      <span className="block text-xs text-cinza-medio">Bonificação de R$ {formatarMoeda((ex?.bonificacao?.valorCentavos ?? 0) / 100)}</span>
+                    </td>
+                  ) : (
+                    <td className="whitespace-nowrap px-3 py-2 text-right">{ex ? `R$ ${formatarMoeda(totalLido(ex))}` : "-"}</td>
+                  )}
                   <td className="px-3 py-2">
                     {aba === "pendentes" ? (
                       <div className="flex flex-wrap justify-center gap-1">
@@ -325,7 +343,17 @@ export function CaixaEntrada({
                             Conciliar fatura
                           </button>
                         )}
-                        {(e.situacao === "lido" || e.situacao === "falhou") && ex?.tipoDocumento !== "extrato" && ex?.tipoDocumento !== "fatura_cartao" && (
+                        {e.situacao === "lido" && semPagamento(ex) && (
+                          <button
+                            type="button"
+                            onClick={() => setVendoBonificacao(e)}
+                            title="Nota toda de bonificação: confira os itens e tire da lista sem criar conta a pagar."
+                            className="rounded-md bg-ambar px-2 py-1 text-xs font-bold text-azul-noite hover:brightness-95"
+                          >
+                            Ver bonificação
+                          </button>
+                        )}
+                        {(e.situacao === "lido" || e.situacao === "falhou") && !(e.situacao === "lido" && semPagamento(ex)) && ex?.tipoDocumento !== "extrato" && ex?.tipoDocumento !== "fatura_cartao" && (
                           <button
                             type="button"
                             onClick={() => setRevisando(e)}
@@ -334,14 +362,16 @@ export function CaixaEntrada({
                             {e.situacao === "lido" ? "Revisar e lançar" : "Lançar à mão"}
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => setTransferindo(e)}
-                          title="Pix ou TED entre duas contas da própria empresa. Não entra na DRE."
-                          className="rounded-md border border-azul-petroleo px-2 py-1 text-xs font-semibold text-azul-petroleo hover:bg-azul-petroleo/10"
-                        >
-                          Transferência
-                        </button>
+                        {!semPagamento(ex) && (
+                          <button
+                            type="button"
+                            onClick={() => setTransferindo(e)}
+                            title="Pix ou TED entre duas contas da própria empresa. Não entra na DRE."
+                            className="rounded-md border border-azul-petroleo px-2 py-1 text-xs font-semibold text-azul-petroleo hover:bg-azul-petroleo/10"
+                          >
+                            Transferência
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setAnexando(e)}
@@ -441,6 +471,19 @@ export function CaixaEntrada({
             onFeito={(mensagem) => {
               setAnexando(null);
               setVinculando(false);
+              setAviso({ ok: true, mensagem });
+            }}
+          />
+        )}
+      </ModalFlutuante>
+
+      <ModalFlutuante aberto={vendoBonificacao !== null} onFechar={() => setVendoBonificacao(null)} larga>
+        {vendoBonificacao && (
+          <NotaBonificada
+            entrada={vendoBonificacao}
+            onFechar={() => setVendoBonificacao(null)}
+            onFeito={(mensagem) => {
+              setVendoBonificacao(null);
               setAviso({ ok: true, mensagem });
             }}
           />
@@ -739,11 +782,103 @@ function CabecalhoRevisao({ entrada, onVincular, onRecorrente }: { entrada: Entr
         {ex.fonte === "xml_nfe" ? "Lido do XML da NF-e." : "Lido pela IA a partir da imagem ou PDF. Confira os valores."} Cada item da nota aparece
         abaixo com o seu Plano de Contas; o que estiver em branco precisa ser escolhido.
       </p>
+      {ex.bonificacao && (
+        <div className="flex flex-col gap-2 rounded-md border border-cinza-claro bg-branco p-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-azul-noite">
+            <SeloBonificacao parcial={ex.bonificacao.tipo === "parcial"} />
+            <span>Estes itens não geram pagamento nem CMV e ficaram fora do formulário.</span>
+          </div>
+          <ItensBonificados itens={ex.itens} />
+        </div>
+      )}
+      {(ex.bonificacao?.conferir || ex.avisoBonificacao) && (
+        <p className="rounded-md bg-vermelho/10 p-2 text-xs font-semibold text-vermelho">{ex.bonificacao?.conferir ?? ex.avisoBonificacao}</p>
+      )}
       {diferenca !== 0 && (
         <p className="rounded-md bg-ambar/15 p-2 text-xs font-semibold text-azul-noite">
           Os itens não fecham com o total da nota, confira (diferença de R$ {formatarMoeda(diferenca / 100)}).
         </p>
       )}
+    </div>
+  );
+}
+
+function SeloBonificacao({ parcial }: { parcial: boolean }) {
+  return (
+    <span className="inline-block whitespace-nowrap rounded-full bg-verde/20 px-2 py-0.5 text-xs font-semibold text-verde">
+      {parcial ? "Parte é bonificação" : "Bonificação"}
+    </span>
+  );
+}
+
+function ItensBonificados({ itens }: { itens: NonNullable<EntradaCaixa["extracao"]>["itens"] }) {
+  return (
+    <ul className="flex flex-col text-sm text-cinza">
+      {itens.map((i, n) =>
+        i.bonificado ? (
+          <li key={n} className="flex items-start justify-between gap-3 border-t border-cinza-claro py-1.5 first:border-t-0">
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {i.descricao}
+              {i.cfop && <span className="text-xs text-cinza-medio"> (CFOP {i.cfop})</span>}
+            </span>
+            <span className="whitespace-nowrap">R$ {formatarMoeda(i.valorCentavos / 100)}</span>
+          </li>
+        ) : null,
+      )}
+    </ul>
+  );
+}
+
+/** Nota toda bonificada (Vinícius, 15/12/2026): diz que não há nada a pagar e sai de "Para lançar" sem criar
+ * lançamento. Usa o mesmo caminho do descarte, com o motivo preenchido. */
+function NotaBonificada({ entrada, onFechar, onFeito }: { entrada: EntradaCaixa; onFechar: () => void; onFeito: (mensagem: string) => void }) {
+  const ex = entrada.extracao;
+  const [erro, setErro] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  if (!ex) return null;
+
+  function concluir() {
+    setErro(null);
+    startTransition(async () => {
+      const r = await descartarEntradaAction({ entradaId: entrada.id, motivo: "Bonificação: nada a pagar" });
+      if (!r.ok) {
+        setErro(r.mensagem);
+        return;
+      }
+      onFeito("Bonificação conferida. A nota foi para Já tratados, sem conta a pagar.");
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="font-display text-lg font-bold text-azul-noite">{descricaoSugerida(ex)}</h2>
+      <div className="flex flex-wrap items-center gap-2 rounded-md bg-verde/15 p-3 text-sm font-semibold text-verde">
+        <SeloBonificacao parcial={false} />
+        Não há nada a pagar.
+      </div>
+      <p className="text-sm text-cinza">
+        O fornecedor mandou estes itens sem cobrar. A nota não vira conta a pagar e não entra no CMV.
+        {ex.fonte === "ia" && " O CFOP foi lido pela IA na imagem ou no PDF: confira no documento."}
+      </p>
+      <ItensBonificados itens={ex.itens} />
+      <div>
+        <BotaoAbrirDocumento obterLink={() => linkOriginalAction(entrada.id)} rotulo={`Abrir documento (${entrada.nomeArquivo})`} />
+      </div>
+      {erro && <p className="text-sm text-vermelho">{erro}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={concluir}
+          disabled={isPending}
+          title="Tira a nota de Para lançar e guarda em Já tratados, sem criar conta a pagar."
+          className="flex-1 rounded-lg bg-azul-noite px-4 py-2.5 text-sm font-bold text-branco disabled:opacity-50"
+        >
+          {isPending ? "Concluindo..." : "Concluir sem pagamento"}
+        </button>
+        <button type="button" onClick={onFechar} disabled={isPending} className="flex-1 rounded-lg border border-cinza-claro px-4 py-2.5 text-sm font-semibold text-cinza-medio">
+          Fechar
+        </button>
+      </div>
     </div>
   );
 }
