@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireFinanceiroGerencial, requireGestaoFinanceiroGerencial, exigirEdicao } from "@/lib/acesso";
 import { criarRecorrencia } from "@/lib/banco/financeiro-gerencial";
 import { competenciasFechadas } from "@/lib/banco/financeiro-gerencial-v1";
-import { configurarAlerta, configurarCaixa, lancarEntrada, linkDoOriginal, originalDaEntrada, situacaoDaEntrada, tratarEntrada } from "@/lib/banco/caixa-entrada";
+import { configurarAlerta, configurarCaixa, lancarEntrada, ligarParcelasAConferir, linkDoOriginal, originalDaEntrada, situacaoDaEntrada, tratarEntrada } from "@/lib/banco/caixa-entrada";
 import { listarContasFinanceiras } from "@/lib/banco/financeiro-gerencial";
 import { requireConciliacao } from "@/lib/conciliacao/acesso";
 import { TAMANHO_MAXIMO_BYTES } from "@/lib/conciliacao/arquivo";
@@ -220,6 +220,23 @@ export async function configurarCaixaAction(input: unknown): Promise<Resposta> {
       remover_grupo: "Grupo removido.",
     };
     return { ok: true, mensagem: mensagens[config.acao] };
+  } catch (erro) {
+    return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível salvar a configuração.") };
+  }
+}
+
+/** Liga e desliga, por cliente, as parcelas a conferir em Contas a pagar. Só master; o banco confere de novo. */
+export async function ligarParcelasAConferirAction(input: unknown): Promise<Resposta> {
+  const acesso = await requireGestaoFinanceiroGerencial();
+  try {
+    exigirEdicao(acesso, "financeiro");
+    if (acesso.role !== "master") return { ok: false, mensagem: "Só a equipe Zatti liga as parcelas a conferir." };
+    await exigirLimiteRequisicao("fin_conta_financeira_salvar");
+    const { ligado } = z.object({ ligado: z.boolean() }).strict().parse(input);
+    await ligarParcelasAConferir(acesso.unidadeId, ligado);
+    revalidatePath(CAMINHO);
+    revalidatePath("/financeiro-gerencial/contas-pagar-receber");
+    return { ok: true, mensagem: ligado ? "Ligado. As parcelas aparecem em Contas a pagar." : "Desligado. As parcelas saíram de Contas a pagar." };
   } catch (erro) {
     return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível salvar a configuração.") };
   }

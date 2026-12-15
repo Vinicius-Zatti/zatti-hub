@@ -43,6 +43,8 @@ import {
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { AvisoNotasVencendo } from "@/components/financeiro-gerencial/aviso-notas-vencendo";
 import type { NotaVencendo } from "@/lib/financeiro-gerencial/notas-vencendo";
+import { ParcelasAConferir } from "@/components/financeiro-gerencial/parcelas-a-conferir";
+import { filtrarAConferir, type ParcelaAConferir } from "@/lib/financeiro-gerencial/parcelas-a-conferir";
 import { paraCentavos } from "@/lib/financeiro-gerencial/rateio";
 import type { Titulo } from "@/lib/banco/financeiro-documentos";
 import { contasQuePagam } from "@/lib/financeiro-gerencial/cartao";
@@ -114,6 +116,7 @@ export function ContasPagarReceber({
   tipoInicial = "despesa",
   avisoUnidade = null,
   notasVencendo = [],
+  aConferir = [],
 }: {
   aPagar: Titulo[];
   aReceber: Titulo[];
@@ -130,6 +133,8 @@ export function ContasPagarReceber({
   avisoUnidade?: string | null;
   /** Notas da Sefaz não lançadas cuja duplicata vence (14/12/2026): aviso com link para a Caixa de Entrada. */
   notasVencendo?: NotaVencendo[];
+  /** Duplicatas das notas da Sefaz não lançadas (15/12/2026), só com a chave da unidade ligada. Fora de todo total. */
+  aConferir?: ParcelaAConferir[];
 }) {
   const [tipo, setTipo] = useState<TipoLancamento>(tipoInicial);
   // Sem cartão escolhido = todas as contas (03/12/2026); o cartão é filtro, clicar de novo tira.
@@ -612,6 +617,8 @@ export function ContasPagarReceber({
           )}
         </table>
       </TabelaRolavel>
+
+      {tipo === "despesa" && <ParcelasAConferir parcelas={filtrarAConferir(aConferir, { vencimentoDe, vencimentoAte, busca })} />}
 
       <section className="flex flex-col gap-2">
         <h2 className="flex items-center gap-1 font-display text-lg font-bold text-azul-noite">

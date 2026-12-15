@@ -17,6 +17,8 @@ export type EntradaComVencimentos = {
   situacao: string;
   extracao: {
     contraparteNome?: string | null;
+    contraparteId?: string | null;
+    observacao?: string | null;
     numero?: string | null;
     vencimentos?: { data: string; valorCentavos: number }[] | null;
   } | null;
