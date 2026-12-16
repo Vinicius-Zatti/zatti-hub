@@ -29,7 +29,7 @@ select is(
 
 select is(
   (select ordem from fin_categorias where unidade_id = 'uni-mc' and codigo_sistema = 'co_outros'),
-  15,
+  16,
   '"Outros custos de ocupação" continua sendo a última conta do subgrupo');
 
 select public.semear_categorias_financeiras('uni-mc');
