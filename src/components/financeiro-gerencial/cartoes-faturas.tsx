@@ -57,6 +57,8 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
   const [abertaId, setAbertaId] = useState<string | null>(null);
   // Cadastrar cartão aqui mesmo, numa janela por cima (Vinícius, 01/12/2026: "eu vim aqui em cartões").
   const [cadastrando, setCadastrando] = useState(false);
+  // Editar ou excluir o cartão sem sair daqui (Vinícius, 16/12/2026).
+  const [editandoCartao, setEditandoCartao] = useState(false);
   const cartao = cartoes.find((c) => c.id === cartaoId) ?? null;
   // Fatura atual: a primeira que ainda não fechou pelas datas reais; sem ela, a regra do cartão.
   const referenciaAtual =
@@ -102,6 +104,22 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
         )}
       </ModalFlutuante>
 
+      <ModalFlutuante aberto={editandoCartao} onFechar={() => setEditandoCartao(false)}>
+        {editandoCartao && cartao && (
+          <FormularioConta
+            conta={cartao}
+            contas={[...contasPagadoras, ...cartoes]}
+            onSalvo={() => setEditandoCartao(false)}
+            onExcluido={() => {
+              setEditandoCartao(false);
+              setAviso(`${cartao.nome} excluído.`);
+              router.push("/financeiro-gerencial/cartoes");
+            }}
+            onCancelar={() => setEditandoCartao(false)}
+          />
+        )}
+      </ModalFlutuante>
+
       {cartoes.length === 0 ? (
         <p className="rounded-lg border border-cinza-claro bg-branco p-4 text-sm text-cinza-medio">
           Nenhum cartão de crédito cadastrado.{" "}
@@ -142,6 +160,15 @@ export function CartoesFaturas({ cartoes, cartaoId, faturas, contasPagadoras, no
                     className="rounded-md border border-azul-petroleo px-2 py-1 text-xs font-semibold text-azul-petroleo hover:bg-azul-petroleo/10"
                   >
                     Datas da fatura
+                  </button>
+                )}
+                {podeGestao && (
+                  <button
+                    type="button"
+                    onClick={() => setEditandoCartao(true)}
+                    className="rounded-md border border-azul-petroleo px-2 py-1 text-xs font-semibold text-azul-petroleo hover:bg-azul-petroleo/10"
+                  >
+                    Editar ou excluir cartão
                   </button>
                 )}
               </div>

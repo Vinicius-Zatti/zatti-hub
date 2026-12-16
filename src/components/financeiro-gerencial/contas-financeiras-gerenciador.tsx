@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { criarContaFinanceiraAction, editarContaFinanceiraAction } from "@/app/(app)/financeiro-gerencial/contas/actions";
+import { criarContaFinanceiraAction, editarContaFinanceiraAction, excluirContaFinanceiraAction } from "@/app/(app)/financeiro-gerencial/contas/actions";
 import { CampoNumero } from "@/components/campo-numero";
 import { DicaCalculo } from "@/components/dica-calculo";
 import { ModalFlutuante } from "@/components/modal-flutuante";
@@ -139,15 +139,19 @@ export function FormularioConta({
   contas,
   tipoInicial,
   onSalvo,
+  onExcluido,
   onCancelar,
 }: {
-  conta?: ContaFinanceiraComSaldos;
+  conta?: ContaFinanceira;
   contas: ContaFinanceira[];
   tipoInicial?: TipoContaFinanceira;
   onSalvo: () => void;
+  /** Depois de excluir (16/12/2026). Sem ele, vale o `onSalvo`. */
+  onExcluido?: () => void;
   onCancelar: () => void;
 }) {
   const router = useRouter();
+  const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
   const [nome, setNome] = useState(conta?.nome ?? "");
   const [tipo, setTipo] = useState<TipoContaFinanceira>(conta?.tipo ?? tipoInicial ?? "banco");
   const [saldoInicial, setSaldoInicial] = useState<number | null>(conta?.saldoInicial ?? 0);
@@ -196,9 +200,24 @@ export function FormularioConta({
     });
   }
 
+  function excluir() {
+    if (!conta) return;
+    setErro(null);
+    startTransition(async () => {
+      const r = await excluirContaFinanceiraAction({ id: conta.id });
+      if (!r.ok) {
+        setErro(r.mensagem);
+        setConfirmandoExclusao(false);
+        return;
+      }
+      (onExcluido ?? onSalvo)();
+      router.refresh();
+    });
+  }
+
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-      <h2 className="font-display text-lg font-bold text-azul-noite">{conta ? "Editar conta financeira" : tipoInicial === "cartao_credito" ? "Novo cartão de crédito" : "Nova conta financeira"}</h2>
+      <h2 className="font-display text-lg font-bold text-azul-noite">{conta ? (ehCartao ? "Editar cartão de crédito" : "Editar conta financeira") : tipoInicial === "cartao_credito" ? "Novo cartão de crédito" : "Nova conta financeira"}</h2>
       <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
         Nome
         <input
@@ -335,6 +354,31 @@ export function FormularioConta({
           Cancelar
         </button>
       </div>
+      {conta &&
+        (confirmandoExclusao ? (
+          <div className="flex flex-col gap-2 rounded-lg border border-vermelho bg-vermelho/5 p-3 text-sm text-cinza">
+            <span>
+              Excluir <strong>{conta.nome}</strong>? Não dá para desfazer. Se já tiver lançamento, nada é apagado e o app avisa.
+            </span>
+            <div className="flex gap-2">
+              <button type="button" onClick={excluir} disabled={isPending} className="rounded-md bg-vermelho px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+                {isPending ? "Excluindo..." : "Sim, excluir"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmandoExclusao(false)}
+                disabled={isPending}
+                className="rounded-md border border-cinza-claro px-3 py-1.5 text-xs font-semibold text-cinza-medio"
+              >
+                Não excluir
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirmandoExclusao(true)} disabled={isPending} className="self-center text-xs font-semibold text-vermelho hover:underline">
+            {ehCartao ? "Excluir este cartão" : "Excluir esta conta"}
+          </button>
+        ))}
     </form>
   );
 }

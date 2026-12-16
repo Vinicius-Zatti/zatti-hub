@@ -27,6 +27,10 @@ describe("alerta diário de contas a pagar", () => {
     expect(texto?.split("\n").at(-1)).toBe(LINK);
     expect(texto).not.toMatch(/—/);
   });
+  it("no grupo cumprimenta o pessoal (16/12/2026)", () => {
+    const texto = montarAlertaDiario({ ...base, nomeDestinatario: "pessoal", vencendoHoje: [{ contraparte: "Coca", descricao: "Bebidas", numero: null, saldoCentavos: 100 }] });
+    expect(texto).toContain("Oi pessoal, hoje (13/10) temos estas contas vencendo na Zatti Burger:");
+  });
   it("não repete a descrição que já traz o número da nota", () => {
     const texto = montarAlertaDiario({
       ...base,

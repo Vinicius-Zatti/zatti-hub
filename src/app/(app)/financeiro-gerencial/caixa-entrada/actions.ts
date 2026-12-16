@@ -244,6 +244,7 @@ export async function ligarParcelasAConferirAction(input: unknown): Promise<Resp
 
 const alertaSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("adicionar"), telefone: z.string().regex(/^[\d\s()+-]{10,20}$/), nome: z.string().trim().min(1).max(80) }).strict(),
+  z.object({ acao: z.literal("adicionar_grupo"), grupo_id: z.string().regex(/^[0-9A-Za-z@._-]{6,120}$/) }).strict(),
   z.object({ acao: z.literal("remover"), id: uuid }).strict(),
 ]);
 
@@ -254,9 +255,18 @@ export async function configurarAlertaAction(input: unknown): Promise<Resposta> 
     exigirEdicao(acesso, "financeiro");
     await exigirLimiteRequisicao("fin_conta_financeira_salvar");
     const config = alertaSchema.parse(input);
+    // Grupo: só o master (a lista tem grupos de outros clientes); o banco confere de novo.
+    if (config.acao === "adicionar_grupo" && acesso.role !== "master") {
+      return { ok: false, mensagem: "Só a equipe Zatti escolhe grupo de WhatsApp." };
+    }
     await configurarAlerta(acesso.unidadeId, config);
     revalidatePath(CAMINHO);
-    return { ok: true, mensagem: config.acao === "adicionar" ? "Pronto. O alerta das 8h vai para este número." : "Número removido do alerta." };
+    const mensagens = {
+      adicionar: "Pronto. O alerta das 8h vai para este número.",
+      adicionar_grupo: "Pronto. O alerta das 8h vai para este grupo.",
+      remover: "Removido do alerta.",
+    };
+    return { ok: true, mensagem: mensagens[config.acao] };
   } catch (erro) {
     return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível salvar o alerta.") };
   }
