@@ -22,7 +22,7 @@ export function itensPesquisaveis(e: EntradaCaixa, nomePlano: (id: string) => st
 /** Todo o texto pesquisável de um documento. `rotulos`: canal e situação como aparecem na tela. */
 export function textoBuscaEntrada(e: EntradaCaixa, rotulos: string[], itens: string[]): string {
   const ex = e.extracao;
-  const partes = [e.nomeArquivo, e.remetente, ...rotulos, formatarDataHoraBr(e.recebidoEm), e.descarteMotivo];
+  const partes: (string | false | null | undefined)[] = [e.nomeArquivo, e.remetente, ...rotulos, formatarDataHoraBr(e.recebidoEm), e.descarteMotivo];
   if (ex) {
     partes.push(
       rotuloTipoDocumento(ex.tipoDocumento),
