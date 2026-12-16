@@ -95,7 +95,10 @@ begin
     end if;
   end if;
   if v_documento is not null then
-    select d.tipo, d.empresa_id into v_tipo, v_atual
+    -- Conta avulsa que virou rateio: a empresa ainda está no lançamento.
+    select d.tipo, coalesce(d.empresa_id, (select l.empresa_id from public.fin_lancamentos l
+             where l.unidade_id = p_unidade and l.documento_id = d.id and l.empresa_id is not null limit 1))
+      into v_tipo, v_atual
       from public.fin_documentos d where d.unidade_id = p_unidade and d.id = v_documento for update;
     if not found then
       raise exception 'Nota invalida' using errcode = '23514';
@@ -110,21 +113,34 @@ begin
       raise exception 'Trocar a empresa que paga e restrito a Gestao/master' using errcode = '42501';
     end if;
     if v_documento is not null then
+      update public.fin_lancamentos set empresa_id = null
+       where unidade_id = p_unidade and documento_id = v_documento and empresa_id is not null;
       update public.fin_documentos set empresa_id = p_empresa where unidade_id = p_unidade and id = v_documento;
     else
       update public.fin_lancamentos set empresa_id = p_empresa where unidade_id = p_unidade and id = p_lancamento;
     end if;
-    get diagnostics v_qtd = row_count;
+    v_qtd := 1;
   end if;
 
-  if p_seguintes and p_empresa is not null and v_documento is null and v_recorrencia is not null then
+  if p_seguintes and p_empresa is not null and v_recorrencia is not null then
     update public.fin_lancamentos
        set empresa_id = p_empresa
      where unidade_id = p_unidade and recorrencia_id = v_recorrencia and id <> p_lancamento
        and data_competencia >= v_competencia and empresa_id is null and documento_id is null;
     get diagnostics v_mais = row_count;
+    v_qtd := v_qtd + v_mais;
+    -- Recorrente com rateio: cada ocorrência é uma nota (origem recorrencia).
+    update public.fin_documentos d
+       set empresa_id = p_empresa
+     where d.unidade_id = p_unidade and d.empresa_id is null and d.id is distinct from v_documento and d.origem = 'recorrencia'
+       and exists (select 1 from public.fin_lancamentos l where l.unidade_id = p_unidade and l.documento_id = d.id
+                     and l.recorrencia_id = v_recorrencia and l.data_competencia >= v_competencia)
+       and not exists (select 1 from public.fin_lancamentos l where l.unidade_id = p_unidade and l.documento_id = d.id
+                         and l.empresa_id is not null);
+    get diagnostics v_mais = row_count;
+    v_qtd := v_qtd + v_mais;
   end if;
-  return v_qtd + v_mais;
+  return v_qtd;
 end;
 $$;
 revoke all on function public.fin_definir_empresa(text, uuid, uuid, uuid, boolean, boolean) from public, anon;

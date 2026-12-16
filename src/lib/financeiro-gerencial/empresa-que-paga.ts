@@ -21,7 +21,7 @@ export function rotuloEmpresa(e: Empresa): string {
   return `${e.nome} (${formatarDocumento(e.cnpj)})`;
 }
 
-/** Põe a empresa em cada título: a da nota quando a conta é de nota, senão a do lançamento. */
+/** Põe a empresa em cada título: a da nota; sem ela, a do lançamento (conta avulsa que virou rateio guarda a dela). */
 export function comEmpresa<T extends { documentoId: string | null; lancamentoId: string }>(
   titulos: T[],
   porDocumento: Map<string, string>,
@@ -29,6 +29,6 @@ export function comEmpresa<T extends { documentoId: string | null; lancamentoId:
 ): (T & { empresaId: string | null })[] {
   return titulos.map((t) => ({
     ...t,
-    empresaId: (t.documentoId ? porDocumento.get(t.documentoId) : porLancamento.get(t.lancamentoId)) ?? null,
+    empresaId: (t.documentoId ? porDocumento.get(t.documentoId) : undefined) ?? porLancamento.get(t.lancamentoId) ?? null,
   }));
 }

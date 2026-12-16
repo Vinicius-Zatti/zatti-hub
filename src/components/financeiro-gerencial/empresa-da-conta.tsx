@@ -15,7 +15,7 @@ export function EmpresaDaConta({ grupo, empresas, onFeito }: { grupo: GrupoTitul
   const [seguintes, setSeguintes] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const deNota = grupo.titulos[0].documentoId !== null;
+  const recorrente = grupo.titulos[0].recorrente === true;
 
   function salvar() {
     setErro(null);
@@ -23,7 +23,7 @@ export function EmpresaDaConta({ grupo, empresas, onFeito }: { grupo: GrupoTitul
       const r = await definirEmpresaAction({
         lancamentoId: grupo.titulos[0].lancamentoId,
         empresaId: empresaId || null,
-        seguintes: !deNota && seguintes && empresaId !== "",
+        seguintes: recorrente && seguintes && empresaId !== "",
       });
       if (!r.ok) {
         setErro(r.mensagem);
@@ -47,17 +47,17 @@ export function EmpresaDaConta({ grupo, empresas, onFeito }: { grupo: GrupoTitul
         />
       </div>
       <p className="text-xs text-cinza-medio">É o CNPJ contra quem a nota ou o boleto foi emitido. Confira no documento antes de escolher.</p>
-      {!deNota && (
+      {recorrente && (
         <label className="flex items-center gap-2 text-xs text-cinza-medio">
           <input type="checkbox" checked={seguintes} onChange={(e) => setSeguintes(e.target.checked)} />
-          Se for conta recorrente, usar também nas próximas que estão sem empresa
+          Usar também nas próximas desta conta recorrente que estão sem empresa
         </label>
       )}
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <button
         type="button"
         onClick={salvar}
-        disabled={isPending || (empresaId === (grupo.empresaId ?? "") && (deNota || !empresaId || !seguintes))}
+        disabled={isPending || (empresaId === (grupo.empresaId ?? "") && (!recorrente || !empresaId || !seguintes))}
         className="self-start rounded-md bg-azul-noite px-3 py-2 text-xs font-bold text-branco disabled:opacity-50"
       >
         {isPending ? "Salvando..." : "Salvar empresa que paga"}
