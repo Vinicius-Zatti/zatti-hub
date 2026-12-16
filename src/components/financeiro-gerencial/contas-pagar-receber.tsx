@@ -7,7 +7,6 @@ import {
   baixarVencimentoDocumentoAction,
   corrigirPagamentoAction,
   criarContraparteAction,
-  obterDocumentoParaEdicaoAction,
   obterLancamentoAction,
   listarContrapartesAction,
   trocarContraparteAction,
@@ -20,7 +19,7 @@ import { ModalFlutuante } from "@/components/modal-flutuante";
 import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { DocumentoModal } from "@/components/financeiro-gerencial/documento-modal";
-import { ArquivosDaNota, FormularioNotaLancada } from "@/components/financeiro-gerencial/nota-lancada";
+import { ArquivosDaNota } from "@/components/financeiro-gerencial/nota-lancada";
 import { EdicaoLancamento } from "@/components/financeiro-gerencial/lancamentos-gerenciador";
 import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
@@ -479,8 +478,8 @@ export function ContasPagarReceber({
                       {podeTrocarContraparte ? (
                         <button
                           type="button"
-                          onClick={() => setTrocandoContraparte(g)}
-                          title={`Trocar ${rotuloContraparte.toLowerCase()} desta conta`}
+                          onClick={() => setEditandoConta(g)}
+                          title="Editar esta conta inteira"
                           className="max-w-full truncate text-left hover:underline"
                         >
                           {g.contraparteNome ?? <span className="font-semibold text-azul-petroleo">+ {rotuloContraparte}</span>}
@@ -494,7 +493,7 @@ export function ContasPagarReceber({
                         <button
                           type="button"
                           onClick={() => setEditandoConta(g)}
-                          title="Editar esta conta: fornecedor, dados do lançamento e pagamento"
+                          title="Editar esta conta inteira"
                           className="max-w-full truncate text-left font-semibold text-azul-petroleo hover:underline"
                         >
                           {g.descricao}
@@ -560,6 +559,16 @@ export function ContasPagarReceber({
                         >
                           Nota e boleto
                         </button>
+                        {podeTrocarContraparte && (
+                          <button
+                            type="button"
+                            onClick={() => setEditandoConta(g)}
+                            title={`Editar tudo: ${rotuloContraparte.toLowerCase()}, descrição, Plano de Contas, valor, datas e pagamento`}
+                            className="rounded-md border border-azul-petroleo px-2 py-1 text-xs font-semibold text-azul-petroleo hover:bg-azul-petroleo/10"
+                          >
+                            Editar
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1168,8 +1177,9 @@ function TrocarContraparte({ grupo, tipo, onFechar }: { grupo: GrupoTitulo; tipo
   );
 }
 
-/** Editar conta (23/11/2026): tudo de uma conta lançada num lugar só - fornecedor, dados de cada
- * lançamento (mesmo formulário da tela Lançamentos) e data/conta de cada pagamento. */
+/** Editar conta (Vinícius, 16/12/2026): abre direto o formulário completo. Conta de nota abre a nota inteira;
+ * as outras, o lançamento com fornecedor, Plano de Contas, valor, datas e conta no mesmo lugar. Antes havia uma
+ * tela no meio que separava fornecedor de um lado e dados do outro. */
 function EditarConta({
   grupo,
   tipo,
@@ -1194,68 +1204,25 @@ function EditarConta({
   const [contaId, setContaId] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  // Nota (24/11/2026): a conta de uma nota abre a nota inteira, com os arquivos dela.
-  const [nota, setNota] = useState<DocumentoParaEdicao | null>(null);
-  const [erroNota, setErroNota] = useState<string | null>(null);
-  const [editandoNota, setEditandoNota] = useState(false);
-  const documentoId = grupo.documentoId;
+  // Cada linha da tela é uma nota (vários lançamentos, abre inteira) ou uma parcela de um lançamento.
+  const lancamentoId = grupo.titulos[0].lancamentoId;
   useEffect(() => {
-    if (!documentoId) return;
     let ativo = true;
-    obterDocumentoParaEdicaoAction(documentoId).then((r) => {
-      if (!ativo) return;
-      if (r.ok) setNota(r.documento);
-      else setErroNota(r.mensagem);
-    });
+    obterLancamentoAction(lancamentoId)
+      .then((r) => {
+        if (!ativo) return;
+        if (r.ok) setLancamento(r.lancamento);
+        else setErro(r.mensagem);
+      })
+      .catch(() => {
+        if (ativo) setErro("Não foi possível falar com o servidor. Confira a conexão e tente de novo.");
+      });
     return () => {
       ativo = false;
     };
-  }, [documentoId]);
+  }, [lancamentoId]);
   const nomeConta = new Map(contas.map((c) => [c.id, c.nome]));
   const opcoesConta = contas.filter((c) => c.ativo && c.tipo !== "cartao_credito").map((c) => ({ id: c.id, label: c.nome }));
-  // Uma linha por lançamento (nota com vários Plano de Contas tem um lançamento por linha).
-  const lancamentos = [...new Map(grupo.titulos.map((t) => [t.lancamentoId, t])).values()];
-
-  const listaArquivos = nota && <ArquivosDaNota arquivos={nota.arquivos} />;
-
-  if (nota && editandoNota) {
-    return (
-      <FormularioNotaLancada
-        nota={nota}
-        categorias={categorias}
-        contas={contas}
-        onCancelar={() => setEditandoNota(false)}
-        onSalvo={() => onFechar()}
-      />
-    );
-  }
-
-  if (lancamento) {
-    return (
-      <EdicaoLancamento
-        lancamento={lancamento}
-        categorias={categorias}
-        contas={contas}
-        onFechar={() => {
-          setLancamento(null);
-          router.refresh();
-          onFechar();
-        }}
-      />
-    );
-  }
-
-  function abrirLancamento(id: string) {
-    setErro(null);
-    startTransition(async () => {
-      const r = await obterLancamentoAction(id);
-      if (!r.ok) {
-        setErro(r.mensagem);
-        return;
-      }
-      setLancamento(r.lancamento);
-    });
-  }
 
   function salvarPagamento(i: number) {
     const p = grupo.pagamentos[i];
@@ -1271,124 +1238,90 @@ function EditarConta({
     });
   }
 
-  const linha = "flex flex-wrap items-center justify-between gap-2 rounded-md border border-cinza-claro bg-branco px-3 py-2 text-sm";
   const botao = "rounded-md border border-azul-petroleo px-2 py-1 text-xs font-semibold text-azul-petroleo hover:bg-azul-petroleo/10 disabled:opacity-50";
-  return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h2 className="font-display text-lg font-bold text-azul-noite">Editar conta</h2>
-        <p className="text-xs text-cinza-medio">
-          {grupo.descricao} - vencimento {formatarDataBr(grupo.dataPrevista)} - R$ {formatarMoeda(grupo.valor)}
-        </p>
-      </div>
-
-      {documentoId && (
-        <section className="flex flex-col gap-2">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">Nota</div>
-          <p className="text-xs text-cinza-medio">
-            Abre a nota no mesmo formulário da Caixa de Entrada: {rotulo.toLowerCase()}, número, datas, Plano de Contas, valores e vencimentos.
-          </p>
-          <button
-            type="button"
-            onClick={() => setEditandoNota(true)}
-            disabled={!nota}
-            className="rounded-lg bg-azul-noite px-4 py-2.5 text-sm font-bold text-branco disabled:opacity-50"
-          >
-            {nota ? "Editar nota inteira" : erroNota ? "Não abriu" : "Abrindo a nota..."}
-          </button>
-          {erroNota && <p className="text-sm text-vermelho">{erroNota}</p>}
-          {nota && (
-            <>
-              {listaArquivos}
-            </>
-          )}
-        </section>
-      )}
-
-      {!documentoId && (
-        <>
-      <section className="flex flex-col gap-2">
-        <div className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">{rotulo}</div>
-        <div className={linha}>
-          <span>{grupo.contraparteNome ?? <span className="text-cinza-medio">Sem {rotulo.toLowerCase()}</span>}</span>
-          <button type="button" onClick={onTrocarContraparte} className={botao}>
-            Trocar {rotulo.toLowerCase()}
-          </button>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <div className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">Dados do lançamento</div>
-        <p className="text-xs text-cinza-medio">Descrição, Plano de Contas, competência, valor, vencimento e conta prevista.</p>
-        {lancamentos.map((t) => (
-          <div key={t.lancamentoId} className={linha}>
-            <span className="min-w-0 flex-1 truncate" title={t.descricao}>
-              {t.categoriaNome} - {t.descricao}
+  const pagamento = (
+    <section className="flex flex-col gap-2">
+      <div className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">{tipo === "receita" ? "Recebimento" : "Pagamento"}</div>
+      {grupo.pagamentos.length === 0 && <p className="text-xs text-cinza-medio">Ainda não {tipo === "receita" ? "recebido" : "pago"}.</p>}
+      {grupo.pagamentos.map((p, i) => (
+        <div key={`${p.data}-${p.contaFinanceiraId}`} className="flex flex-col gap-2 rounded-md border border-cinza-claro bg-branco px-3 py-2 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {verboPassado} em <strong>{formatarDataBr(p.data)}</strong> - {nomeConta.get(p.contaFinanceiraId) ?? "Conta"} - R$ {formatarMoeda(p.valor)}
             </span>
-            <button type="button" onClick={() => abrirLancamento(t.lancamentoId)} disabled={isPending} className={botao}>
-              Editar
-            </button>
-          </div>
-        ))}
-      </section>
-        </>
-      )}
-
-      <section className="flex flex-col gap-2">
-        <div className="text-[11px] font-bold uppercase tracking-wide text-cinza-medio">{tipo === "receita" ? "Recebimento" : "Pagamento"}</div>
-        {grupo.pagamentos.length === 0 && <p className="text-xs text-cinza-medio">Ainda não {tipo === "receita" ? "recebido" : "pago"}.</p>}
-        {grupo.pagamentos.map((p, i) => (
-          <div key={`${p.data}-${p.contaFinanceiraId}`} className="flex flex-col gap-2 rounded-md border border-cinza-claro bg-branco px-3 py-2 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                {verboPassado} em <strong>{formatarDataBr(p.data)}</strong> - {nomeConta.get(p.contaFinanceiraId) ?? "Conta"} - R$ {formatarMoeda(p.valor)}
-              </span>
-              {corrigindo !== i && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCorrigindo(i);
-                    setData(p.data);
-                    setContaId(p.contaFinanceiraId);
-                    setErro(null);
-                  }}
-                  className={botao}
-                >
-                  Corrigir data ou conta
-                </button>
-              )}
-            </div>
-            {corrigindo === i && (
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1 text-xs font-semibold text-cinza-medio">
-                  Data
-                  <input type="date" value={data} onChange={(e) => setData(e.target.value)} className="rounded-md border border-cinza-claro px-2 py-1.5 text-sm text-cinza" />
-                </label>
-                <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-xs font-semibold text-cinza-medio">
-                  Conta
-                  <SeletorComBusca value={contaId} opcoes={opcoesConta} onChange={setContaId} placeholder="Selecionar conta..." />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => salvarPagamento(i)}
-                  disabled={isPending || !data || !contaId || (data === p.data && contaId === p.contaFinanceiraId)}
-                  className="rounded-md bg-azul-noite px-3 py-2 text-xs font-bold text-branco disabled:opacity-50"
-                >
-                  {isPending ? "Salvando..." : "Salvar"}
-                </button>
-                <button type="button" onClick={() => setCorrigindo(null)} className="rounded-md border border-cinza-claro px-3 py-2 text-xs font-semibold text-cinza-medio">
-                  Cancelar
-                </button>
-                <p className="w-full text-xs text-cinza-medio">
-                  O valor não muda. O pagamento antigo fica no histórico como estornado e o certo é gravado no lugar.
-                </p>
-              </div>
+            {corrigindo !== i && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCorrigindo(i);
+                  setData(p.data);
+                  setContaId(p.contaFinanceiraId);
+                  setErro(null);
+                }}
+                className={botao}
+              >
+                Corrigir data ou conta
+              </button>
             )}
           </div>
-        ))}
-      </section>
+          {corrigindo === i && (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-xs font-semibold text-cinza-medio">
+                Data
+                <input type="date" value={data} onChange={(e) => setData(e.target.value)} className="rounded-md border border-cinza-claro px-2 py-1.5 text-sm text-cinza" />
+              </label>
+              <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-xs font-semibold text-cinza-medio">
+                Conta
+                <SeletorComBusca value={contaId} opcoes={opcoesConta} onChange={setContaId} placeholder="Selecionar conta..." />
+              </label>
+              <button
+                type="button"
+                onClick={() => salvarPagamento(i)}
+                disabled={isPending || !data || !contaId || (data === p.data && contaId === p.contaFinanceiraId)}
+                className="rounded-md bg-azul-noite px-3 py-2 text-xs font-bold text-branco disabled:opacity-50"
+              >
+                {isPending ? "Salvando..." : "Salvar"}
+              </button>
+              <button type="button" onClick={() => setCorrigindo(null)} className="rounded-md border border-cinza-claro px-3 py-2 text-xs font-semibold text-cinza-medio">
+                Cancelar
+              </button>
+              <p className="w-full text-xs text-cinza-medio">
+                O valor não muda. O pagamento antigo fica no histórico como estornado e o certo é gravado no lugar.
+              </p>
+            </div>
+          )}
+        </div>
+      ))}
+    </section>
+  );
 
-      {erro && <p className="text-sm text-vermelho">{erro}</p>}
+  if (lancamento) {
+    return (
+      <div className="flex flex-col gap-4">
+        {grupo.pagamentos.length > 0 && pagamento}
+        {erro && <p className="text-sm text-vermelho">{erro}</p>}
+        <EdicaoLancamento
+          lancamento={lancamento}
+          categorias={categorias}
+          contas={contas}
+          onFechar={() => {
+            router.refresh();
+            onFechar();
+          }}
+        />
+        {!lancamento.documentoId && (
+          <button type="button" onClick={onTrocarContraparte} className="self-start text-xs font-semibold text-azul-petroleo hover:underline">
+            O {rotulo.toLowerCase()} não está na lista? Cadastrar um novo
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="font-display text-lg font-bold text-azul-noite">Editar conta</h2>
+      {erro ? <p className="text-sm text-vermelho">{erro}</p> : <p className="text-sm text-cinza-medio">Abrindo a conta...</p>}
       <button type="button" onClick={onFechar} className="rounded-lg border border-cinza-claro px-4 py-2.5 text-sm font-semibold text-cinza-medio">
         Fechar
       </button>
