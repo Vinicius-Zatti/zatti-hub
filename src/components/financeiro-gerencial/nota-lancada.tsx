@@ -107,6 +107,7 @@ export function FormularioNotaLancada({
       valoresIniciais={{
         tipo: nota.tipo,
         contraparteId: nota.contraparteId,
+        empresaId: nota.empresaId,
         numero: nota.numero,
         descricao: nota.descricao,
         dataEmissao: nota.dataEmissao,

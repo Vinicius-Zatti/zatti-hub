@@ -7,6 +7,7 @@ import {
   criarDocumentoAction,
   editarCondicaoContraparteAction,
   listarContrapartesAction,
+  listarEmpresasAction,
 } from "@/app/(app)/financeiro-gerencial/lancamentos/documentos-actions";
 import { CampoNumero } from "@/components/campo-numero";
 import { DicaCalculo } from "@/components/dica-calculo";
@@ -19,6 +20,7 @@ import { linhaIncompleta, pendenciasDaNota } from "@/lib/financeiro-gerencial/pe
 import { dividirEmVencimentos, paraCentavos } from "@/lib/financeiro-gerencial/rateio";
 import { agruparLinhasPorPlano } from "@/lib/caixa-entrada/extracao";
 import { contraparteDoDocumento, formatarDocumento, soDigitos } from "@/lib/financeiro-gerencial/caixa-entrada-tela";
+import { empresaDoDocumento, rotuloEmpresa, type Empresa } from "@/lib/financeiro-gerencial/empresa-que-paga";
 import type { Contraparte, FormaPagamento } from "@/lib/banco/financeiro-documentos";
 import { FORMAS_PAGAMENTO, observacaoComPrevisto, rotuloCondicao, vencimentoPrevisto } from "@/lib/financeiro-gerencial/prazo-fornecedor";
 import type { CategoriaFinanceira, ContaFinanceira, TipoLancamento } from "@/lib/financeiro-gerencial/tipos";
@@ -40,6 +42,9 @@ export type ValoresIniciaisDocumento = {
   novaContraparte?: { nome: string; documento: string };
   /** CPF/CNPJ lido do documento: com ele a tela avisa que o fornecedor foi reconhecido. */
   documentoLido?: string | null;
+  /** Empresa que paga já gravada na nota, e o CNPJ do pagador lido do documento (16/12/2026). */
+  empresaId?: string | null;
+  pagadorDocumento?: string | null;
   /** Uma linha por item da nota, cada uma com o seu Plano de Contas; ao salvar, itens do mesmo
    * Plano de Contas viram uma linha só do documento. */
   itemAItem?: boolean;
@@ -60,6 +65,8 @@ export type DocumentoParaSalvar = {
   observacao: string;
   linhas: { categoriaId: string; descricao: string; valorCentavos: number }[];
   vencimentos: { dataPrevista: string; valorCentavos: number }[];
+  /** Só em unidade com mais de um CNPJ; ausente = campo não mostrado, nada muda. */
+  empresaId?: string | null;
 };
 
 export type ResultadoSalvarDocumento = { ok: true; documentoId: string } | { ok: false; mensagem: string };
@@ -192,6 +199,9 @@ export function FormularioDocumento({
     vi.vencimentos && vi.vencimentos.length > 0 ? vi.vencimentos : null,
   );
   const [contrapartes, setContrapartes] = useState<Contraparte[]>([]);
+  // Empresa que paga (16/12/2026): vazio em unidade de um CNPJ só, e aí o campo nem aparece.
+  const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  const [empresaId, setEmpresaId] = useState(vi.empresaId ?? "");
   // Com CPF/CNPJ lido, o bloco de novo cadastro só abre depois de conferir que ele não existe.
   const documentoNovo = soDigitos(vi.novaContraparte?.documento);
   const conferirDocumento = !vi.contraparteId && (documentoNovo.length === 11 || documentoNovo.length === 14);
@@ -256,6 +266,15 @@ export function FormularioDocumento({
 
   useEffect(() => {
     let ativo = true;
+    listarEmpresasAction()
+      .then((lista) => {
+        if (!ativo) return;
+        setEmpresas(lista);
+        const lida = empresaDoDocumento(lista, vi.pagadorDocumento);
+        if (!vi.empresaId && lida) setEmpresaId((atual) => atual || lida.id);
+      })
+      // Sem a lista, o campo não aparece e a empresa da nota fica como está.
+      .catch(() => {});
     listarContrapartesAction()
       .then((lista) => {
         if (!ativo) return;
@@ -297,6 +316,9 @@ export function FormularioDocumento({
   const selecionada = contrapartes.find((c) => c.id === contraparteId) ?? null;
   const documentoLido = soDigitos(vi.documentoLido ?? vi.novaContraparte?.documento);
   const reconhecidaPeloDocumento = selecionada !== null && documentoLido !== "" && soDigitos(selecionada.documento) === documentoLido;
+  const mostraEmpresa = tipo === "despesa" && empresas.length > 0;
+  const pagadorLido = soDigitos(vi.pagadorDocumento);
+  const empresaLida = empresaDoDocumento(empresas, pagadorLido);
   const itemAItem = Boolean(vi.itemAItem);
   const opcoesConta = useMemo(() => contas.map((c) => ({ id: c.id, label: c.nome })), [contas]);
 
@@ -370,6 +392,7 @@ export function FormularioDocumento({
           previsto && vencimentos.length > 0 && vencimentos.every((v) => v.dataPrevista === previsto.data) ? observacaoComPrevisto(observacao) : observacao,
         linhas: linhasParaSalvar,
         vencimentos: vencimentos.map((v) => ({ dataPrevista: v.dataPrevista, valorCentavos: paraCentavos(v.valor ?? 0) })),
+        ...(mostraEmpresa ? { empresaId: empresaId || null } : {}),
       };
       const r = aoSalvar ? await aoSalvar(documento) : await criarDocumentoAction(documento);
       if (!r.ok) {
@@ -446,6 +469,34 @@ export function FormularioDocumento({
           <input value={numero} onChange={(e) => setNumero(e.target.value)} maxLength={60} className={CAMPO} />
         </label>
       </div>
+
+      {mostraEmpresa && (
+        <div className={ROTULO}>
+          <span>Empresa que paga</span>
+          <SeletorComBusca
+            value={empresaId}
+            opcoes={empresas.map((e) => ({ id: e.id, label: rotuloEmpresa(e) }))}
+            onChange={setEmpresaId}
+            placeholder="Escolher a empresa..."
+            vazioLabel="Sem empresa definida"
+          />
+          {empresaLida && empresaLida.id === empresaId ? (
+            <span className="text-xs font-normal text-verde">Lido do documento: emitido contra o CNPJ {formatarDocumento(pagadorLido)}.</span>
+          ) : empresaLida ? (
+            <span className="text-xs font-normal text-vermelho">
+              O documento foi emitido contra {rotuloEmpresa(empresaLida)}. Confira antes de salvar.
+            </span>
+          ) : (
+            !empresaId && (
+              <span className="text-xs font-normal text-cinza-medio">
+                {pagadorLido
+                  ? `O CNPJ lido no documento (${formatarDocumento(pagadorLido)}) não é de nenhuma empresa cadastrada. Confira e escolha.`
+                  : "Escolha o CNPJ contra quem a nota ou o boleto foi emitido."}
+              </span>
+            )
+          )}
+        </div>
+      )}
 
       {selecionada && editandoPrazo && (
         <div className="flex flex-col gap-2 rounded-lg border border-azul-petroleo/40 bg-azul-petroleo/5 p-3">

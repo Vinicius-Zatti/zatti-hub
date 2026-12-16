@@ -206,6 +206,8 @@ export type DocumentoParaEdicao = {
   documentoId: string;
   tipo: TipoLancamento;
   contraparteId: string | null;
+  /** Empresa que paga (16/12/2026); preenchida pela action. */
+  empresaId?: string | null;
   numero: string;
   descricao: string;
   dataEmissao: string | null;
@@ -417,6 +419,8 @@ export type Titulo = {
   valorBaixado: number;
   saldo: number;
   status: "aberto" | "parcial" | "quitado" | "cancelado";
+  /** Empresa (CNPJ) que paga; só em unidade com mais de um CNPJ (16/12/2026). */
+  empresaId?: string | null;
   /** Pagamentos/recebimentos que valem (baixas sem estorno), com data e conta (23/11/2026). */
   pagamentos: { baixaId: string; data: string; contaFinanceiraId: string; valor: number }[];
 };
