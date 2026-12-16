@@ -26,7 +26,7 @@ insert into fin_empresas (id, unidade_id, nome, cnpj, ativo) values
 
 create temp table cat as
   select (select id from fin_categorias where unidade_id = 'eqteste-um' and codigo_sistema = 'cmc_compras_mercadorias') as merc,
-         (select id from fin_categorias where unidade_id = 'eqteste-um' and tipo = 'receita' order by id limit 1) as rec;
+         (select id from fin_categorias where unidade_id = 'eqteste-um' and papel_dre = 'receita' and nivel = 'conta' order by ordem limit 1) as rec;
 grant select on cat to authenticated;
 
 -- Uma nota, uma conta avulsa, uma receita, uma recorrente simples (3 meses) e duas ocorrências com rateio.
