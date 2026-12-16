@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition, type DragEvent, type FormEvent } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useTransition, type DragEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   anexarEntradaAction,
@@ -39,6 +39,8 @@ import {
   totalLido,
   valoresIniciaisDaExtracao,
 } from "@/lib/financeiro-gerencial/caixa-entrada-tela";
+import { combinaBusca } from "@/lib/financeiro-gerencial/busca-lancamentos";
+import { itensAchados, itensPesquisaveis, textoBuscaEntrada } from "@/lib/financeiro-gerencial/busca-caixa-entrada";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { semPagamento } from "@/lib/caixa-entrada/bonificacao";
 import type { ConfigCaixa, DestinatarioAlerta, EntradaCaixa, SituacaoEntrada } from "@/lib/banco/caixa-entrada";
@@ -140,7 +142,25 @@ export function CaixaEntrada({
   }, [lendo, router]);
 
   const idsPlanoDespesa = useMemo(() => new Set(opcoesPlanoDeContas(categorias, "despesa").map((o) => o.id)), [categorias]);
-  const lista = aba === "pendentes" ? pendentes : tratadas;
+  // Busca (16/12/2026): vale para as duas abas e olha também os itens lidos e o Plano de Contas de cada um.
+  const [busca, setBusca] = useState("");
+  const termo = useDeferredValue(busca).trim();
+  const indice = useMemo(() => {
+    const nomes = new Map(categorias.map((c) => [c.id, c.nome]));
+    return new Map(
+      [...pendentes, ...tratadas].map((e) => {
+        const itens = itensPesquisaveis(e, (id) => nomes.get(id) ?? null);
+        return [e.id, { itens, texto: textoBuscaEntrada(e, [CANAL[e.canal], SITUACAO[e.situacao].rotulo], itens) }] as const;
+      }),
+    );
+  }, [categorias, pendentes, tratadas]);
+  const [pendentesAchadas, tratadasAchadas] = useMemo(() => {
+    const filtrar = (l: EntradaCaixa[]) => (termo ? l.filter((e) => combinaBusca(indice.get(e.id)?.texto ?? "", termo)) : l);
+    return [filtrar(pendentes), filtrar(tratadas)];
+  }, [indice, pendentes, tratadas, termo]);
+  const lista = aba === "pendentes" ? pendentesAchadas : tratadasAchadas;
+  const naOutraAba = aba === "pendentes" ? tratadasAchadas.length : pendentesAchadas.length;
+  const contagem = (achadas: number, total: number) => (termo ? `${achadas} de ${total}` : String(total));
 
   function verOriginal(entrada: EntradaCaixa) {
     // Abre a aba já no clique (bloqueador de pop-up) e troca o endereço quando o link chega.
@@ -206,8 +226,8 @@ export function CaixaEntrada({
         <div className="inline-flex rounded-lg border border-cinza-claro bg-branco p-1" role="tablist">
           {(
             [
-              ["pendentes", `Para lançar (${pendentes.length})`],
-              ["tratadas", `Já tratados (${tratadas.length})`],
+              ["pendentes", `Para lançar (${contagem(pendentesAchadas.length, pendentes.length)})`],
+              ["tratadas", `Já tratados (${contagem(tratadasAchadas.length, tratadas.length)})`],
             ] as const
           ).map(([valor, rotulo]) => (
             <button
@@ -224,6 +244,20 @@ export function CaixaEntrada({
         </div>
         {lendo && <span className="text-xs text-cinza-medio">Lendo documentos, a lista se atualiza sozinha a cada 10 segundos.</span>}
       </div>
+
+      <label className="flex flex-col gap-1 text-xs font-semibold text-cinza-medio">
+        Buscar
+        <input
+          type="search"
+          value={busca}
+          onChange={(ev) => setBusca(ev.target.value)}
+          placeholder="Fornecedor, CNPJ, nº da nota, valor, data, item ou Plano de Contas..."
+          className="w-full rounded-md border border-cinza-claro bg-branco px-3 py-2 text-sm font-normal text-cinza"
+        />
+        <span className="font-normal">
+          Procura também dentro da nota: o nome de cada item e o Plano de Contas que a leitura sugeriu. Para achar item sem conta, busque &quot;sem plano de contas&quot;.
+        </span>
+      </label>
 
       <TabelaRolavel className="max-h-[70vh] rounded-lg border border-cinza-claro bg-branco" ariaLabel="Documentos da Caixa de Entrada">
         <table className="w-full min-w-[1040px] text-sm">
@@ -254,6 +288,7 @@ export function CaixaEntrada({
             {lista.map((e) => {
               const situacao = SITUACAO[e.situacao];
               const ex = e.extracao;
+              const achados = termo ? itensAchados(indice.get(e.id)?.itens ?? [], termo) : [];
               return (
                 <tr key={e.id} className="border-t border-cinza-claro align-top hover:bg-off-white/60">
                   <td className="whitespace-nowrap px-3 py-2">{formatarDataHoraBr(e.recebidoEm)}</td>
@@ -281,6 +316,12 @@ export function CaixaEntrada({
                         {ex.dataEmissao ? ` - ${formatarDataBr(ex.dataEmissao)}` : ""}
                       </div>
                     )}
+                    {achados.slice(0, 3).map((item, n) => (
+                      <div key={n} className="mt-1 rounded bg-ambar/15 px-1.5 py-0.5 text-xs text-cinza [overflow-wrap:anywhere]">
+                        {item}
+                      </div>
+                    ))}
+                    {achados.length > 3 && <div className="mt-1 text-xs text-cinza-medio">e mais {achados.length - 3} itens</div>}
                   </td>
                   <td className="px-3 py-2 text-center">
                     <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${situacao.classe}`}>
@@ -416,7 +457,24 @@ export function CaixaEntrada({
             {lista.length === 0 && (
               <tr>
                 <td colSpan={7} className="p-4 text-center text-sm text-cinza-medio">
-                  {aba === "pendentes" ? "Nada para lançar. Documentos novos aparecem aqui." : "Nenhum documento tratado ainda."}
+                  {termo ? (
+                    <>
+                      Nada encontrado para &quot;{termo}&quot; nesta aba.
+                      {naOutraAba > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setAba(aba === "pendentes" ? "tratadas" : "pendentes")}
+                          className="ml-1 font-semibold text-azul-petroleo hover:underline"
+                        >
+                          Ver {naOutraAba} em {aba === "pendentes" ? "Já tratados" : "Para lançar"}
+                        </button>
+                      )}
+                    </>
+                  ) : aba === "pendentes" ? (
+                    "Nada para lançar. Documentos novos aparecem aqui."
+                  ) : (
+                    "Nenhum documento tratado ainda."
+                  )}
                 </td>
               </tr>
             )}

@@ -13,12 +13,12 @@ const ORIGEM: Partial<Record<Lancamento["origem"], string>> = {
   freelancer: "Freelancer",
 };
 
-function moeda(v: number): string {
+export function moeda(v: number): string {
   return v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /** CNPJ/CPF só com dígitos e também formatado, para achar dos dois jeitos. */
-function documentoNasDuasFormas(doc: string | null | undefined): string {
+export function documentoNasDuasFormas(doc: string | null | undefined): string {
   const d = (doc ?? "").replace(/\D/g, "");
   if (d.length === 14) return `${d} ${d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")}`;
   if (d.length === 11) return `${d} ${d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4")}`;
