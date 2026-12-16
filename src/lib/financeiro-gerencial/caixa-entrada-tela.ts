@@ -48,6 +48,8 @@ export type ValoresIniciaisDaEntrada = {
   contraparteId: string | null;
   novaContraparte?: { nome: string; documento: string };
   documentoLido: string | null;
+  /** CNPJ contra quem o documento foi emitido: sugere a "Empresa que paga" (16/12/2026). */
+  pagadorDocumento: string | null;
   numero: string;
   descricao: string;
   dataEmissao: string | null;
@@ -77,6 +79,7 @@ export function valoresIniciaisDaExtracao(e: ExtracaoComSugestao, hoje: string, 
     novaContraparte:
       !e.contraparteId && e.contraparteNome ? { nome: e.contraparteNome.slice(0, 160), documento: e.contraparteDocumento ?? "" } : undefined,
     documentoLido: e.contraparteDocumento,
+    pagadorDocumento: e.pagadorDocumento ?? null,
     numero: (e.numero ?? "").slice(0, 60),
     descricao: descricaoSugerida(e),
     dataEmissao: e.dataEmissao,

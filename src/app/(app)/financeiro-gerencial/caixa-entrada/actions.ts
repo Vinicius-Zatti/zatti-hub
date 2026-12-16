@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { completarEmpresaPeloAnexo, gravarEmpresaDaNota } from "@/lib/banco/empresa-que-paga";
 import { requireFinanceiroGerencial, requireGestaoFinanceiroGerencial, exigirEdicao } from "@/lib/acesso";
 import { criarRecorrencia } from "@/lib/banco/financeiro-gerencial";
 import { competenciasFechadas } from "@/lib/banco/financeiro-gerencial-v1";
@@ -88,6 +89,7 @@ export async function lancarEntradaAction(input: unknown): Promise<{ ok: true; d
     const documentoId = await lancarEntrada(bruto.entradaId, { ...documento, unidadeId: acesso.unidadeId, origem: "caixa_entrada" });
     revalidatePath(CAMINHO);
     revalidatePath("/financeiro-gerencial/contas-pagar-receber");
+    await gravarEmpresaDaNota(acesso.unidadeId, documentoId, documento.empresaId);
     return { ok: true, documentoId };
   } catch (erro) {
     return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível lançar o documento.") };
@@ -100,6 +102,7 @@ export async function anexarEntradaAction(input: unknown): Promise<Resposta> {
     exigirEdicao(acesso, "financeiro");
     const e = z.object({ entradaId: uuid, lancamentoId: uuid }).strict().parse(input);
     await tratarEntrada(e.entradaId, "anexar", e.lancamentoId, null);
+    await completarEmpresaPeloAnexo(acesso.unidadeId, e.entradaId, e.lancamentoId);
     revalidatePath(CAMINHO);
     return { ok: true, mensagem: "Documento anexado ao lançamento." };
   } catch (erro) {
@@ -132,6 +135,7 @@ export async function lancarEntradaComoRecorrenteAction(input: unknown): Promise
     }
     const { primeiroLancamentoId, ocorrenciasGeradas } = await criarRecorrencia({ ...r, unidadeId: acesso.unidadeId, criadoPor: acesso.userId });
     await tratarEntrada(bruto.entradaId, "anexar", primeiroLancamentoId, null);
+    await completarEmpresaPeloAnexo(acesso.unidadeId, bruto.entradaId, primeiroLancamentoId, true);
     revalidatePath(CAMINHO);
     revalidatePath("/financeiro-gerencial/contas-pagar-receber");
     revalidatePath("/financeiro-gerencial/recorrencias");

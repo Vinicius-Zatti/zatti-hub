@@ -97,10 +97,12 @@ export function lerNfeXml(xml: string): ExtracaoDocumento | null {
     .map((dup) => ({ data: dataIso(tag(dup, "dVenc")), valorCentavos: centavos(tag(dup, "vDup")) }))
     .filter((v): v is { data: string; valorCentavos: number } => v.data !== null && v.valorCentavos > 0);
   const documento = tag(emit, "CNPJ") ?? tag(emit, "CPF");
+  const destinatario = tag(tag(xml, "dest") ?? "", "CNPJ");
   return {
     tipoDocumento: "nota_fiscal",
     contraparteNome: (tag(emit, "xNome") ?? "").slice(0, 160) || null,
     contraparteDocumento: documento && /^\d{11}(\d{3})?$/.test(documento) ? documento : null,
+    pagadorDocumento: destinatario && /^\d{14}$/.test(destinatario) ? destinatario : null,
     numero: tag(ide, "nNF"),
     dataEmissao: dataIso(tag(ide, "dhEmi") ?? tag(ide, "dEmi")),
     valorTotalCentavos: valorTotal,

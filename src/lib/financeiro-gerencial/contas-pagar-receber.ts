@@ -10,7 +10,9 @@ import type { Titulo } from "@/lib/banco/financeiro-documentos";
 import { campoCsv } from "@/lib/csv";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import type { TipoLancamento } from "@/lib/financeiro-gerencial/tipos";
+import type { Empresa } from "@/lib/financeiro-gerencial/empresa-que-paga";
 import { normalizarBusca } from "@/lib/busca";
+import { formatarDocumento } from "@/lib/financeiro-gerencial/caixa-entrada-tela";
 
 export type AbaTitulo = "vencidos" | "hoje" | "a_vencer" | "quitados";
 
@@ -29,6 +31,8 @@ export type GrupoTitulo = {
   contraparteNome: string | null;
   descricao: string;
   documentoNumero: string | null;
+  /** Empresa (CNPJ) que paga, em unidade com mais de um CNPJ (16/12/2026). */
+  empresaId: string | null;
   numero: number;
   totalParcelas: number;
   categorias: { id: string; nome: string; valor: number }[];
@@ -87,6 +91,7 @@ export function agruparTitulos(titulos: Titulo[]): GrupoTitulo[] {
       contraparteNome: primeiro.contraparteNome,
       descricao: (ehDocumento ? primeiro.documentoDescricao : null) || primeiro.descricao,
       documentoNumero: primeiro.documentoNumero,
+      empresaId: primeiro.empresaId ?? null,
       numero: primeiro.numero,
       totalParcelas: primeiro.totalParcelas,
       categorias: lista.map((t) => ({ id: t.categoriaId, nome: t.categoriaNome, valor: t.valor })),
@@ -146,11 +151,14 @@ export type FiltroTitulos = {
   vencimentoAte?: string;
   contraparteId?: string;
   categoriaId?: string;
+  empresaId?: string;
   busca?: string;
 };
 
 /** "sem" no filtro de fornecedor/cliente = títulos sem contraparte. */
 export const SEM_CONTRAPARTE = "sem";
+/** "sem" no filtro de empresa = contas sem a empresa que paga definida. */
+export const SEM_EMPRESA = "sem";
 
 export function filtrarGrupos(grupos: GrupoTitulo[], filtro: FiltroTitulos): GrupoTitulo[] {
   const termo = normalizarBusca(filtro.busca ?? "");
@@ -161,6 +169,7 @@ export function filtrarGrupos(grupos: GrupoTitulo[], filtro: FiltroTitulos): Gru
       if (filtro.contraparteId === SEM_CONTRAPARTE ? g.contraparteId !== null : g.contraparteId !== filtro.contraparteId) return false;
     }
     if (filtro.categoriaId && !g.categorias.some((c) => c.id === filtro.categoriaId)) return false;
+    if (filtro.empresaId && (filtro.empresaId === SEM_EMPRESA ? g.empresaId !== null : g.empresaId !== filtro.empresaId)) return false;
     if (termo) {
       const alvo = normalizarBusca([g.descricao, g.contraparteNome ?? "", g.documentoNumero ?? "", ...g.categorias.map((c) => c.nome)]
         .join(" "));
@@ -238,8 +247,10 @@ export function formatarValorCsv(valor: number): string {
   return `${sinal}${Math.floor(abs / 100)},${String(abs % 100).padStart(2, "0")}`;
 }
 
-/** CSV com BOM UTF-8 e separador ";" (o Excel em português abre direto). */
-export function gerarCsvTitulos(grupos: GrupoTitulo[], tipo: TipoLancamento, hoje: string): string {
+/** CSV com BOM UTF-8 e separador ";" (o Excel em português abre direto). Com `empresas` (unidade de mais de
+ * um CNPJ), saem também a empresa que paga e o CNPJ dela. */
+export function gerarCsvTitulos(grupos: GrupoTitulo[], tipo: TipoLancamento, hoje: string, empresas: Empresa[] = []): string {
+  const porId = new Map(empresas.map((e) => [e.id, e]));
   const cabecalho = [
     "Vencimento",
     tipo === "receita" ? "Cliente" : "Fornecedor",
@@ -250,6 +261,7 @@ export function gerarCsvTitulos(grupos: GrupoTitulo[], tipo: TipoLancamento, hoj
     tipo === "receita" ? "Recebido" : "Pago",
     "Saldo",
     "Situação",
+    ...(empresas.length > 0 ? ["Empresa que paga", "CNPJ de quem paga"] : []),
   ];
   const linhas = grupos.map((g) =>
     [
@@ -262,6 +274,7 @@ export function gerarCsvTitulos(grupos: GrupoTitulo[], tipo: TipoLancamento, hoj
       formatarValorCsv(g.valorBaixado),
       formatarValorCsv(g.saldo),
       rotuloSituacao(g, hoje, tipo),
+      ...(empresas.length > 0 ? [porId.get(g.empresaId ?? "")?.nome ?? "", formatarDocumento(porId.get(g.empresaId ?? "")?.cnpj ?? "")] : []),
     ]
       .map(campoCsv)
       .join(";"),

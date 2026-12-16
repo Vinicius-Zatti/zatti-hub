@@ -37,10 +37,14 @@ import {
   resumirAbas,
   rotuloSituacao,
   SEM_CONTRAPARTE,
+  SEM_EMPRESA,
   type AbaTitulo,
   type GrupoTitulo,
 } from "@/lib/financeiro-gerencial/contas-pagar-receber";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
+import { EmpresaDaConta } from "@/components/financeiro-gerencial/empresa-da-conta";
+import { formatarDocumento } from "@/lib/financeiro-gerencial/caixa-entrada-tela";
+import { rotuloEmpresa, type Empresa } from "@/lib/financeiro-gerencial/empresa-que-paga";
 import { AvisoNotasVencendo } from "@/components/financeiro-gerencial/aviso-notas-vencendo";
 import type { NotaVencendo } from "@/lib/financeiro-gerencial/notas-vencendo";
 import { ParcelasAConferir } from "@/components/financeiro-gerencial/parcelas-a-conferir";
@@ -117,6 +121,7 @@ export function ContasPagarReceber({
   avisoUnidade = null,
   notasVencendo = [],
   aConferir = [],
+  empresas = [],
 }: {
   aPagar: Titulo[];
   aReceber: Titulo[];
@@ -135,6 +140,8 @@ export function ContasPagarReceber({
   notasVencendo?: NotaVencendo[];
   /** Duplicatas das notas da Sefaz não lançadas (15/12/2026), só com a chave da unidade ligada. Fora de todo total. */
   aConferir?: ParcelaAConferir[];
+  /** Empresas (CNPJs) que pagam; vazio em unidade de um CNPJ só, e aí nada aparece (16/12/2026). */
+  empresas?: Empresa[];
 }) {
   const [tipo, setTipo] = useState<TipoLancamento>(tipoInicial);
   // Sem cartão escolhido = todas as contas (03/12/2026); o cartão é filtro, clicar de novo tira.
@@ -145,6 +152,8 @@ export function ContasPagarReceber({
   const [vendoArquivos, setVendoArquivos] = useState<GrupoTitulo | null>(null);
   const [contraparteId, setContraparteId] = useState("");
   const [categoriaId, setCategoriaId] = useState("");
+  const [empresaId, setEmpresaId] = useState("");
+  const [definindoEmpresa, setDefinindoEmpresa] = useState<GrupoTitulo | null>(null);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [expandidos, setExpandidos] = useState<Set<string>>(new Set());
   const [baixandoLote, setBaixandoLote] = useState(false);
@@ -153,6 +162,10 @@ export function ContasPagarReceber({
   const [trocandoContraparte, setTrocandoContraparte] = useState<GrupoTitulo | null>(null);
   const [editandoConta, setEditandoConta] = useState<GrupoTitulo | null>(null);
   const nomeConta = useMemo(() => new Map(contas.map((c) => [c.id, c.nome])), [contas]);
+
+  const empresaPorId = useMemo(() => new Map(empresas.map((e) => [e.id, e])), [empresas]);
+  const comEmpresas = tipo === "despesa" && empresas.length > 0;
+  const colunasExtras = comEmpresas ? 1 : 0;
 
   const verbo = tipo === "receita" ? "Receber" : "Pagar";
   const rotuloContraparte = tipo === "receita" ? "Cliente" : "Fornecedor";
@@ -178,8 +191,8 @@ export function ContasPagarReceber({
   }, [grupos, categorias]);
 
   const filtrados = useMemo(
-    () => filtrarGrupos(grupos, { vencimentoDe, vencimentoAte, contraparteId, categoriaId, busca }),
-    [grupos, vencimentoDe, vencimentoAte, contraparteId, categoriaId, busca],
+    () => filtrarGrupos(grupos, { vencimentoDe, vencimentoAte, contraparteId, categoriaId, empresaId, busca }),
+    [grupos, vencimentoDe, vencimentoAte, contraparteId, categoriaId, empresaId, busca],
   );
   const resumo = useMemo(() => resumirAbas(filtrados, hoje), [filtrados, hoje]);
   const daAba = useMemo(() => gruposDoCartao(filtrados, aba, hoje), [filtrados, aba, hoje]);
@@ -202,12 +215,13 @@ export function ContasPagarReceber({
   const totalSelecionado = gruposSelecionados.reduce((a, g) => a + paraCentavos(g.saldo), 0) / 100;
   const todosMarcados = selecionaveis.length > 0 && gruposSelecionados.length === selecionaveis.length;
 
-  const filtrosAtivos = busca !== "" || vencimentoDe !== "" || vencimentoAte !== "" || contraparteId !== "" || categoriaId !== "";
+  const filtrosAtivos = busca !== "" || vencimentoDe !== "" || vencimentoAte !== "" || contraparteId !== "" || categoriaId !== "" || empresaId !== "";
 
   function trocarTipo(novo: TipoLancamento) {
     setTipo(novo);
     setContraparteId("");
     setCategoriaId("");
+    setEmpresaId("");
     setSelecionados(new Set());
   }
 
@@ -222,6 +236,7 @@ export function ContasPagarReceber({
     setVencimentoAte("");
     setContraparteId("");
     setCategoriaId("");
+    setEmpresaId("");
   }
 
   function alternar(conjunto: Set<string>, chave: string): Set<string> {
@@ -232,7 +247,7 @@ export function ContasPagarReceber({
   }
 
   function exportarCsv() {
-    const csv = gerarCsvTitulos(daAba, tipo, hoje);
+    const csv = gerarCsvTitulos(daAba, tipo, hoje, comEmpresas ? empresas : []);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
@@ -349,6 +364,18 @@ export function ContasPagarReceber({
             Plano de Contas
             <SeletorComBusca value={categoriaId} opcoes={opcoesCategoria} onChange={setCategoriaId} vazioLabel="Todos" placeholder="Todos" />
           </label>
+          {comEmpresas && (
+            <label className="flex min-w-[220px] flex-col gap-1 text-xs font-semibold text-cinza-medio">
+              Empresa que paga
+              <SeletorComBusca
+                value={empresaId}
+                opcoes={[{ id: SEM_EMPRESA, label: "Sem empresa definida" }, ...empresas.map((e) => ({ id: e.id, label: rotuloEmpresa(e) }))]}
+                onChange={setEmpresaId}
+                vazioLabel="Todas"
+                placeholder="Todas"
+              />
+            </label>
+          )}
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold text-cinza-medio">
@@ -432,6 +459,7 @@ export function ContasPagarReceber({
               <Th larguraFixa="96px">Vencimento</Th>
               <Th>{rotuloContraparte}</Th>
               <Th>Descrição</Th>
+              {comEmpresas && <Th larguraFixa="150px">Empresa que paga</Th>}
               <Th>Plano de Contas</Th>
               <Th align="right" larguraFixa="104px">
                 Valor
@@ -508,6 +536,15 @@ export function ContasPagarReceber({
                         </span>
                       )}
                     </td>
+                    {comEmpresas && (
+                      <td className="px-3 py-2">
+                        <CelulaEmpresa
+                          empresa={empresaPorId.get(g.empresaId ?? "") ?? null}
+                          podeTrocar={podeTrocarContraparte}
+                          onAbrir={() => setDefinindoEmpresa(g)}
+                        />
+                      </td>
+                    )}
                     <td className="max-w-[240px] truncate px-3 py-2" title={g.categorias.map((c) => c.nome).join(", ")}>
                       {varios ? (
                         <button
@@ -575,7 +612,7 @@ export function ContasPagarReceber({
                   {varios && aberto &&
                     g.titulos.map((t) => (
                       <tr key={t.parcelaId} className="bg-off-white/70 text-xs text-cinza-medio">
-                        <td colSpan={4}></td>
+                        <td colSpan={4 + colunasExtras}></td>
                         <td className="max-w-[240px] truncate px-3 py-1.5" title={t.categoriaNome}>
                           {t.categoriaNome}
                         </td>
@@ -590,7 +627,7 @@ export function ContasPagarReceber({
             })}
             {daAba.length === 0 && (
               <tr>
-                <td colSpan={12} className="p-4 text-center text-sm text-cinza-medio">
+                <td colSpan={12 + colunasExtras} className="p-4 text-center text-sm text-cinza-medio">
                   {aba && filtrados.length > 0 ? (
                     <>
                       Nenhuma conta em {rotuloAba(aba, tipo).toLowerCase()}. O filtro do cartão está escondendo {filtrados.length}{" "}
@@ -612,7 +649,7 @@ export function ContasPagarReceber({
           {daAba.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-azul-petroleo bg-off-white font-semibold text-cinza">
-                <td colSpan={5} className="px-3 py-2 text-right text-xs uppercase tracking-wide text-cinza-medio">
+                <td colSpan={5 + colunasExtras} className="px-3 py-2 text-right text-xs uppercase tracking-wide text-cinza-medio">
                   <span className="inline-flex items-center gap-1">
                     Total ({daAba.length} {daAba.length === 1 ? "título" : "títulos"})
                     <DicaCalculo rotulo="Total da lista" texto="Soma das colunas Valor, Pago/Recebido e Saldo de todos os títulos listados (todas as contas, ou só as do cartão escolhido)." />
@@ -698,6 +735,7 @@ export function ContasPagarReceber({
             grupos={gruposSelecionados}
             tipo={tipo}
             contas={contas}
+            empresas={comEmpresas ? empresas : []}
             hoje={hoje}
             onConcluido={() => setSelecionados(new Set())}
             onFechar={() => setBaixandoLote(false)}
@@ -706,7 +744,16 @@ export function ContasPagarReceber({
       </ModalFlutuante>
 
       <ModalFlutuante aberto={baixandoGrupo !== null} onFechar={() => setBaixandoGrupo(null)}>
-        {baixandoGrupo && <BaixaIndividual grupo={baixandoGrupo} tipo={tipo} contas={contas} hoje={hoje} onFechar={() => setBaixandoGrupo(null)} />}
+        {baixandoGrupo && (
+          <BaixaIndividual
+            grupo={baixandoGrupo}
+            tipo={tipo}
+            contas={contas}
+            empresas={comEmpresas ? empresas : []}
+            hoje={hoje}
+            onFechar={() => setBaixandoGrupo(null)}
+          />
+        )}
       </ModalFlutuante>
 
       <ModalFlutuante aberto={editandoConta !== null} onFechar={() => setEditandoConta(null)} larga>
@@ -716,6 +763,7 @@ export function ContasPagarReceber({
             tipo={tipo}
             categorias={categorias}
             contas={contas}
+            empresas={comEmpresas ? empresas : []}
             onTrocarContraparte={() => {
               setTrocandoContraparte(editandoConta);
               setEditandoConta(null);
@@ -726,7 +774,22 @@ export function ContasPagarReceber({
       </ModalFlutuante>
 
       <ModalFlutuante aberto={vendoArquivos !== null} onFechar={() => setVendoArquivos(null)}>
-        {vendoArquivos && <ArquivosDaConta grupo={vendoArquivos} />}
+        {vendoArquivos && <ArquivosDaConta grupo={vendoArquivos} empresas={comEmpresas ? empresas : []} />}
+      </ModalFlutuante>
+
+      <ModalFlutuante aberto={definindoEmpresa !== null} onFechar={() => setDefinindoEmpresa(null)}>
+        {definindoEmpresa && (
+          <div className="flex flex-col gap-3">
+            <div>
+              <h2 className="font-display text-lg font-bold text-azul-noite">Empresa que paga</h2>
+              <p className="text-xs text-cinza-medio">
+                {definindoEmpresa.contraparteNome ? `${definindoEmpresa.contraparteNome} - ` : ""}
+                {definindoEmpresa.descricao} - vencimento {formatarDataBr(definindoEmpresa.dataPrevista)}
+              </p>
+            </div>
+            <EmpresaDaConta grupo={definindoEmpresa} empresas={empresas} onFeito={() => setDefinindoEmpresa(null)} />
+          </div>
+        )}
       </ModalFlutuante>
 
       <ModalFlutuante aberto={trocandoContraparte !== null} onFechar={() => setTrocandoContraparte(null)}>
@@ -750,8 +813,40 @@ export function ContasPagarReceber({
   );
 }
 
+/** Empresa e CNPJ na lista. Sem empresa, qualquer perfil do Financeiro escolhe; trocar é da Gestão. */
+function CelulaEmpresa({ empresa, podeTrocar, onAbrir }: { empresa: Empresa | null; podeTrocar: boolean; onAbrir: () => void }) {
+  const texto = empresa && (
+    <>
+      <span className="block font-semibold text-azul-noite">{empresa.nome}</span>
+      <span className="block whitespace-nowrap text-xs text-cinza-medio">{formatarDocumento(empresa.cnpj)}</span>
+    </>
+  );
+  if (empresa && !podeTrocar) return <div>{texto}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onAbrir}
+      title={empresa ? "Trocar a empresa que paga" : "Escolher a empresa que paga esta conta"}
+      className="text-left hover:underline"
+    >
+      {texto ?? <span className="text-xs font-semibold text-azul-petroleo">+ Escolher empresa</span>}
+    </button>
+  );
+}
+
+/** Linha "Paga por" dos detalhes; nada em unidade de um CNPJ só. */
+function LinhaEmpresa({ grupo, empresas }: { grupo: GrupoTitulo; empresas: Empresa[] }) {
+  if (empresas.length === 0) return null;
+  const empresa = empresas.find((e) => e.id === grupo.empresaId);
+  return (
+    <p className="text-sm text-azul-noite">
+      Empresa que paga: <strong>{empresa ? rotuloEmpresa(empresa) : "ainda não definida"}</strong>
+    </p>
+  );
+}
+
 /** Nota, boleto e fotos de uma conta, para qualquer perfil (14/12/2026). Só abre; editar segue em "Editar conta". */
-function ArquivosDaConta({ grupo }: { grupo: GrupoTitulo }) {
+function ArquivosDaConta({ grupo, empresas }: { grupo: GrupoTitulo; empresas: Empresa[] }) {
   const [arquivos, setArquivos] = useState<DocumentoParaEdicao["arquivos"] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const documentoId = grupo.documentoId;
@@ -777,6 +872,7 @@ function ArquivosDaConta({ grupo }: { grupo: GrupoTitulo }) {
           {grupo.documentoNumero ? ` - nº ${grupo.documentoNumero}` : ""} - vencimento {formatarDataBr(grupo.dataPrevista)} - saldo R$ {formatarMoeda(grupo.saldo)}
         </p>
       </div>
+      <LinhaEmpresa grupo={grupo} empresas={empresas} />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       {!erro && arquivos === null && <p className="text-sm text-cinza-medio">Buscando os arquivos...</p>}
       {arquivos && <ArquivosDaNota arquivos={arquivos} />}
@@ -795,6 +891,7 @@ function BaixaEmLote({
   grupos,
   tipo,
   contas,
+  empresas,
   hoje,
   onConcluido,
   onFechar,
@@ -802,6 +899,7 @@ function BaixaEmLote({
   grupos: GrupoTitulo[];
   tipo: TipoLancamento;
   contas: ContaFinanceira[];
+  empresas: Empresa[];
   hoje: string;
   onConcluido: () => void;
   onFechar: () => void;
@@ -818,6 +916,8 @@ function BaixaEmLote({
   const total = lista.reduce((a, g) => a + paraCentavos(g.saldo), 0) / 100;
   const verbo = tipo === "receita" ? "Receber" : "Pagar";
   const concluido = progresso !== null && !isPending;
+  // O lote sai todo da mesma conta, e cada empresa paga pela sua: avisa quando mistura.
+  const misturaEmpresas = empresas.length > 0 && new Set(lista.map((g) => g.empresaId)).size > 1;
 
   function confirmar(e: FormEvent) {
     e.preventDefault();
@@ -857,6 +957,11 @@ function BaixaEmLote({
           ))}
         </ul>
       </div>
+      {misturaEmpresas && (
+        <p role="status" className="rounded-md bg-ambar/15 p-2 text-xs font-semibold text-azul-noite">
+          Este lote mistura contas de empresas diferentes (ou sem empresa definida) e todas vão sair da mesma conta. Confira antes de confirmar.
+        </p>
+      )}
       <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
         Conta financeira
         <SeletorComBusca value={contaFinanceiraId} opcoes={opcoesConta} onChange={setContaFinanceiraId} placeholder="Selecionar conta..." />
@@ -923,12 +1028,14 @@ function BaixaIndividual({
   grupo,
   tipo,
   contas,
+  empresas,
   hoje,
   onFechar,
 }: {
   grupo: GrupoTitulo;
   tipo: TipoLancamento;
   contas: ContaFinanceira[];
+  empresas: Empresa[];
   hoje: string;
   onFechar: () => void;
 }) {
@@ -968,6 +1075,7 @@ function BaixaIndividual({
         {formatarMoeda(grupo.saldo)}
         {grupo.categorias.length > 1 ? ` (distribuído entre ${grupo.categorias.length} Plano de Contas)` : ""}
       </p>
+      <LinhaEmpresa grupo={grupo} empresas={empresas} />
       <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
         Conta financeira
         <SeletorComBusca value={contaFinanceiraId} opcoes={opcoesConta} onChange={setContaFinanceiraId} placeholder="Selecionar conta..." />
@@ -1185,6 +1293,7 @@ function EditarConta({
   tipo,
   categorias,
   contas,
+  empresas,
   onTrocarContraparte,
   onFechar,
 }: {
@@ -1192,6 +1301,7 @@ function EditarConta({
   tipo: TipoLancamento;
   categorias: CategoriaFinanceira[];
   contas: ContaFinanceira[];
+  empresas: Empresa[];
   onTrocarContraparte: () => void;
   onFechar: () => void;
 }) {
@@ -1299,6 +1409,7 @@ function EditarConta({
     return (
       <div className="flex flex-col gap-4">
         {grupo.pagamentos.length > 0 && pagamento}
+        {empresas.length > 0 && !lancamento.documentoId && <EmpresaDaConta grupo={grupo} empresas={empresas} onFeito={onFechar} />}
         {erro && <p className="text-sm text-vermelho">{erro}</p>}
         <EdicaoLancamento
           lancamento={lancamento}

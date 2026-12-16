@@ -46,6 +46,8 @@ export type ExtracaoDocumento = {
   tipoDocumento: TipoDocumentoLido;
   contraparteNome: string | null;
   contraparteDocumento: string | null;
+  /** CNPJ contra quem a nota ou o boleto foi emitido: destinatário, tomador ou pagador (16/12/2026). */
+  pagadorDocumento?: string | null;
   numero: string | null;
   dataEmissao: string | null;
   valorTotalCentavos: number;
@@ -65,7 +67,7 @@ export type ExtracaoDocumento = {
   fatura?: FaturaLida | null;
 };
 
-export const VERSAO_PROMPT_CAIXA = "cx-9";
+export const VERSAO_PROMPT_CAIXA = "cx-10";
 
 /** Regras de Plano de Contas para item de nota de compra (Vinícius, 03/12/2026). */
 const REGRAS_PLANO_COMPRA = `Classifique pelo que o item É, não pela embalagem em que veio: "BATATA CRINKLE PCT 2KG CX 12KG" é alimento (mercadorias), nunca embalagem. Carne bovina, frango, porco (barriga, lombo, pernil, costela), bacon, linguiça, calabresa, presunto, peixe e frutos do mar vão para a conta de proteínas quando a lista tiver uma; sem ela, mercadorias. Outro alimento ou insumo de cozinha (batata, pão, queijo, molho, óleo, hortifruti, farinha, laticínio, ovo) vai para mercadorias. Bebida pronta (refrigerante, água, suco, cerveja) vai para bebidas quando houver a conta. Embalagem só quando o item vai junto com o produto vendido (caixa de pizza, sacola, saco, pote, copo descartável, tampa, talher e canudo descartáveis, filme, bandeja). Copo de vidro ou de acrílico vai para "Utensílios e equipamentos" quando a lista tiver essa conta; copo sem o material escrito na nota fica com null. Guardanapo nunca é embalagem: guardanapo, papel toalha, papel higiênico, touca, luva, máscara e avental descartáveis e palito vão para "Material de consumo" quando a lista tiver essa conta. Roupa de trabalho e proteção que se reusa (uniforme, camiseta, dólmã, jaleco, avental de tecido ou napa, bota e sapato de segurança, luva de malha de aço ou térmica, óculos, protetor auricular) vai para "Uniformes e EPIs" quando a lista tiver essa conta; luva ou avental sem dizer se é descartável fica com null. Produto de limpeza vai para limpeza. Frete, seguro e outras despesas cobrados pelo fornecedor numa nota de compra são custo da mercadoria (conta de mercadorias), nunca "entregas e frete grátis", que é a entrega ao cliente final. Item de nota de compra de mercadoria nunca vai para Deduções da Receita nem para Custos de Venda.`;
@@ -78,6 +80,7 @@ Regras:
 - Se for "fatura_cartao": valor_total é o total da fatura; vencimentos com o vencimento e o total; itens vazios; contraparte é o banco emissor. Preencha "fatura": final_cartao (últimos 4 dígitos impressos, ou null), vencimento, fechamento ("fechada em") e fechamento_proxima ("fechamento da próxima fatura"), todos AAAA-MM-DD ou null; linhas = TODAS as linhas da tabela de lançamentos, de todos os portadores, na ordem: data como impressa "DD/MM" (ou null), descricao como impressa, parcela "09/10" quando houver PARC xx/yy (senão null), valor como impresso com sinal ("-2.197,83" para pagamento), natureza ("compra"; "encargo" para IOF, juros, multa, tarifa, anuidade, encargos; "pagamento" para pagamento da fatura; "saldo_anterior" para saldo da fatura anterior; "estorno" para crédito ou estorno de compra) e plano_contas (código da lista para compra ou encargo, ou null). Não inclua linhas de Subtotal ou Total.
 - Se NÃO for "fatura_cartao": fatura com final_cartao, vencimento, fechamento e fechamento_proxima null e linhas vazias.
 - contraparte_nome e contraparte_documento: quem emitiu a nota (o emitente, nunca o destinatário, que é o restaurante) ou quem recebe o boleto (beneficiário). Documento só com dígitos (CNPJ 14 ou CPF 11) e só se estiver impresso; senão null.
+- pagador_documento: CNPJ de quem paga, isto é, contra quem o documento foi emitido: destinatário ou tomador da nota, ou pagador (sacado) do boleto. Nunca o emitente, o beneficiário nem o sacador avalista. Só os 14 dígitos e só se estiver impresso e legível; senão null.
 - chave_acesso: chave de acesso da NF-e ou NFC-e (44 dígitos, perto do código de barras do DANFE), só os dígitos, ou null se não estiver impressa.
 - numero: número da nota ou do documento, ou null. data_emissao: AAAA-MM-DD ou null.
 - valor_total: total a pagar, como impresso, em reais com vírgula (ex.: "1.234,56").
@@ -113,6 +116,7 @@ const SaidaCaixa = z
     tipo_documento: z.enum(["nota_fiscal", "boleto", "recibo", "comprovante", "extrato", "fatura_cartao", "outro"]),
     contraparte_nome: z.string().max(200).nullable(),
     contraparte_documento: z.string().max(30).nullable(),
+    pagador_documento: z.string().max(30).nullable().optional(),
     chave_acesso: z.string().max(80).nullable().optional(),
     numero: z.string().max(60).nullable(),
     natureza_operacao: z.string().max(200).nullable().optional(),
@@ -127,11 +131,12 @@ const SaidaCaixa = z
 export const ESQUEMA_CAIXA = {
   type: "object",
   additionalProperties: false,
-  required: ["tipo_documento", "contraparte_nome", "contraparte_documento", "chave_acesso", "numero", "natureza_operacao", "data_emissao", "valor_total", "vencimentos", "itens", "fatura"],
+  required: ["tipo_documento", "contraparte_nome", "contraparte_documento", "pagador_documento", "chave_acesso", "numero", "natureza_operacao", "data_emissao", "valor_total", "vencimentos", "itens", "fatura"],
   properties: {
     tipo_documento: { type: "string", enum: ["nota_fiscal", "boleto", "recibo", "comprovante", "extrato", "fatura_cartao", "outro"] },
     contraparte_nome: { type: ["string", "null"] },
     contraparte_documento: { type: ["string", "null"] },
+    pagador_documento: { type: ["string", "null"] },
     chave_acesso: { type: ["string", "null"] },
     numero: { type: ["string", "null"] },
     natureza_operacao: { type: ["string", "null"] },
@@ -226,10 +231,12 @@ export function extracaoDaIa(texto: string, codigosValidos: Set<string>): Extrac
   const total = ehFatura ? Math.max(0, lido ?? 0) : lido;
   if (total === null || (!extrato && !ehFatura && total <= 0 && !s.itens.some((i) => cfopDeBonificacao(i.cfop)))) return null;
   const doc = s.contraparte_documento?.replace(/\D/g, "") ?? "";
+  const pagador = s.pagador_documento?.replace(/\D/g, "") ?? "";
   return {
     tipoDocumento: s.tipo_documento,
     contraparteNome: s.contraparte_nome?.trim().slice(0, 160) || null,
     contraparteDocumento: doc.length === 11 || doc.length === 14 ? doc : null,
+    pagadorDocumento: pagador.length === 14 ? pagador : null,
     numero: s.numero?.trim().slice(0, 60) || null,
     dataEmissao: dataValida(s.data_emissao),
     valorTotalCentavos: total,

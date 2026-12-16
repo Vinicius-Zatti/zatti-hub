@@ -22,6 +22,8 @@ import {
   trocarContraparte,
   type Contraparte,
 } from "@/lib/banco/financeiro-documentos";
+import { definirEmpresa, empresaDaNota, gravarEmpresaDaNota, listarEmpresasQuePagam } from "@/lib/banco/empresa-que-paga";
+import type { Empresa } from "@/lib/financeiro-gerencial/empresa-que-paga";
 import { ErroPublico, mensagemErroPublica } from "@/lib/erros";
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
 import {
@@ -63,6 +65,7 @@ export async function criarDocumentoAction(input: unknown): Promise<ResultadoDoc
     await garantirMesesAbertos(acesso, [entrada.dataCompetencia, ...entrada.vencimentos.map((v) => v.dataPrevista)]);
     const documentoId = await criarDocumento({ ...entrada, unidadeId: acesso.unidadeId, origem: "manual" });
     revalidarFinanceiro();
+    await gravarEmpresaDaNota(acesso.unidadeId, documentoId, entrada.empresaId);
     return { ok: true, documentoId };
   } catch (err) {
     return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível salvar o documento.") };
@@ -138,6 +141,28 @@ export async function corrigirPagamentoAction(input: unknown): Promise<{ ok: tru
   }
 }
 
+/** Empresas (CNPJs) que pagam contas da unidade; vazio quando ela tem um CNPJ só (16/12/2026). */
+export async function listarEmpresasAction(): Promise<Empresa[]> {
+  const acesso = await requireFinanceiroGerencial();
+  return listarEmpresasQuePagam(acesso.unidadeId);
+}
+
+/** Define a empresa que paga de uma conta já lançada. Quem usa o Financeiro preenche a que está vazia; trocar
+ * é da Gestão (a barreira é a RPC). */
+export async function definirEmpresaAction(input: unknown): Promise<{ ok: true } | { ok: false; mensagem: string }> {
+  const acesso = await requireFinanceiroGerencial();
+  try {
+    exigirEdicao(acesso, "financeiro");
+    await exigirLimiteRequisicao("fin_lancamento_editar");
+    const e = z.object({ lancamentoId: z.string().uuid(), empresaId: z.string().uuid().nullable(), seguintes: z.boolean() }).strict().parse(input);
+    await definirEmpresa({ unidadeId: acesso.unidadeId, alvo: { lancamentoId: e.lancamentoId }, empresaId: e.empresaId, seguintes: e.seguintes });
+    revalidarFinanceiro();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível salvar a empresa que paga.") };
+  }
+}
+
 export async function listarContrapartesAction(): Promise<Contraparte[]> {
   const acesso = await requireFinanceiroGerencial();
   return listarContrapartes(acesso.unidadeId);
@@ -192,7 +217,7 @@ export async function obterDocumentoParaEdicaoAction(
   try {
     const documento = await obterDocumentoParaEdicao(acesso.unidadeId, z.string().uuid().parse(documentoId));
     if (!documento) return { ok: false, mensagem: "Nota não encontrada. Atualize a página." };
-    return { ok: true, documento };
+    return { ok: true, documento: { ...documento, empresaId: await empresaDaNota(acesso.unidadeId, documento.documentoId) } };
   } catch (err) {
     return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível abrir a nota.") };
   }
@@ -207,6 +232,7 @@ export async function editarDocumentoAction(input: unknown): Promise<ResultadoDo
     const entrada = validarEntrada(documentoFinanceiroEntradaSchema, bruto.documento);
     const documentoId = await editarDocumento(bruto.documentoId, { ...entrada, unidadeId: acesso.unidadeId });
     revalidarFinanceiro();
+    await gravarEmpresaDaNota(acesso.unidadeId, documentoId, entrada.empresaId);
     return { ok: true, documentoId };
   } catch (err) {
     return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível salvar a nota.") };

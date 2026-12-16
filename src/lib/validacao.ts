@@ -749,6 +749,8 @@ export const documentoFinanceiroEntradaSchema = z
     dataEmissao: dataIsoSchema.nullable(),
     dataCompetencia: dataIsoSchema,
     contaFinanceiraId: idUuidSchema.nullable(),
+    /** Empresa que paga (16/12/2026); ausente = a tela não mostrou o campo, nada muda. */
+    empresaId: idUuidSchema.nullable().optional(),
     observacao: texto(2_000),
     linhas: z
       .array(z.object({ categoriaId: idUuidSchema, descricao: texto(200), valorCentavos: centavosPositivos }).strict())

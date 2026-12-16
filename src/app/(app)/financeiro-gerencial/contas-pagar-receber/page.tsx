@@ -1,6 +1,7 @@
 import { requireFinanceiroGerencial } from "@/lib/acesso";
 import { listarCategorias, listarContasFinanceiras } from "@/lib/banco/financeiro-gerencial";
 import { listarTitulos } from "@/lib/banco/financeiro-documentos";
+import { listarEmpresasQuePagam, titulosComEmpresa } from "@/lib/banco/empresa-que-paga";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { ContasPagarReceber } from "@/components/financeiro-gerencial/contas-pagar-receber";
 import { listarNotasSefazPendentes, parcelasAConferirLigada } from "@/lib/banco/caixa-entrada";
@@ -28,7 +29,7 @@ export default async function ContasPagarReceberPage({ searchParams }: { searchP
       ? "Este link é de outra unidade, que o seu acesso não mostra. Abaixo estão as contas da unidade em que você está."
       : null;
   const hoje = hojeIsoBrasil();
-  const [aPagar, aReceber, categorias, contas, notasSefaz, aConferirLigada] = await Promise.all([
+  const [titulosAPagar, aReceber, categorias, contas, notasSefaz, aConferirLigada, empresas] = await Promise.all([
     listarTitulos(acesso.unidadeId, "despesa"),
     listarTitulos(acesso.unidadeId, "receita"),
     listarCategorias(acesso.unidadeId),
@@ -36,7 +37,10 @@ export default async function ContasPagarReceberPage({ searchParams }: { searchP
     // Aviso de nota da Sefaz vencendo sem lançamento: falha na leitura não derruba a tela.
     listarNotasSefazPendentes(acesso.unidadeId).catch(() => []),
     parcelasAConferirLigada(acesso.unidadeId).catch(() => false),
+    listarEmpresasQuePagam(acesso.unidadeId),
   ]);
+  // Empresa que paga (16/12/2026): só em unidade com mais de um CNPJ.
+  const aPagar = empresas.length > 0 ? await titulosComEmpresa(acesso.unidadeId, titulosAPagar) : titulosAPagar;
 
   return (
     <ContasPagarReceber
@@ -44,6 +48,7 @@ export default async function ContasPagarReceberPage({ searchParams }: { searchP
       aReceber={aReceber}
       categorias={categorias}
       contas={contas}
+      empresas={empresas}
       hoje={hoje}
       notasVencendo={notasSefazVencendo(notasSefaz, hoje)}
       aConferir={aConferirLigada ? parcelasAConferir(notasSefaz, agruparTitulos(aPagar)) : []}

@@ -206,6 +206,8 @@ export type DocumentoParaEdicao = {
   documentoId: string;
   tipo: TipoLancamento;
   contraparteId: string | null;
+  /** Empresa que paga (16/12/2026); preenchida pela action. */
+  empresaId?: string | null;
   numero: string;
   descricao: string;
   dataEmissao: string | null;
@@ -396,6 +398,8 @@ export async function baixarVencimentoDocumento(params: {
 // ── Títulos (contas a pagar e a receber) ─────────────────────────────────
 
 export type Titulo = {
+  /** Veio de uma conta recorrente (16/12/2026). */
+  recorrente?: boolean;
   parcelaId: string;
   lancamentoId: string;
   tipo: TipoLancamento;
@@ -417,6 +421,8 @@ export type Titulo = {
   valorBaixado: number;
   saldo: number;
   status: "aberto" | "parcial" | "quitado" | "cancelado";
+  /** Empresa (CNPJ) que paga; só em unidade com mais de um CNPJ (16/12/2026). */
+  empresaId?: string | null;
   /** Pagamentos/recebimentos que valem (baixas sem estorno), com data e conta (23/11/2026). */
   pagamentos: { baixaId: string; data: string; contaFinanceiraId: string; valor: number }[];
 };
@@ -440,6 +446,7 @@ export async function listarTitulos(unidadeId: string, tipo: TipoLancamento): Pr
       categoria_id: string;
       data_competencia: string;
       documento_id: string | null;
+      recorrencia_id: string | null;
       contraparte_id: string | null;
       fin_categorias: { nome: string } | null;
       fin_contrapartes: { nome: string } | null;
@@ -451,7 +458,7 @@ export async function listarTitulos(unidadeId: string, tipo: TipoLancamento): Pr
       .from("fin_parcelas")
       .select(
         "id, lancamento_id, numero, total_parcelas, valor, data_prevista, conta_financeira_id, status, vencimento_documento, " +
-          "fin_lancamentos!inner(tipo, descricao, categoria_id, data_competencia, documento_id, contraparte_id, fin_categorias(nome), fin_contrapartes(nome), fin_documentos(numero, descricao))",
+          "fin_lancamentos!inner(tipo, descricao, categoria_id, data_competencia, documento_id, recorrencia_id, contraparte_id, fin_categorias(nome), fin_contrapartes(nome), fin_documentos(numero, descricao))",
       )
       .eq("unidade_id", unidadeId)
       .eq("fin_lancamentos.tipo", tipo)
@@ -506,6 +513,7 @@ export async function listarTitulos(unidadeId: string, tipo: TipoLancamento): Pr
       contraparteId: l.contraparte_id,
       contraparteNome: l.fin_contrapartes?.nome ?? null,
       documentoId: l.documento_id,
+      recorrente: l.recorrencia_id !== null,
       documentoNumero: l.fin_documentos?.numero ?? null,
       documentoDescricao: l.fin_documentos?.descricao ?? null,
       vencimentoDocumento: p.vencimento_documento,
