@@ -27,6 +27,7 @@ const PLANO = [
   conta("prot", "Custo com proteínas", "cmc_mercadorias", "cmc_proteinas"),
   conta("limp", "Limpeza", "custo_ocupacao", "co_limpeza"),
   conta("cons", "Material de consumo", "custo_ocupacao", "co_material_consumo"),
+  conta("uten", "Utensílios e equipamentos", "custo_ocupacao", "co_utensilios_equipamentos"),
   conta("frete-cli", "Descontos em entregas e frete grátis", "custo_venda_variavel", "cvv_entregas_fretes"),
   conta("desc", "Descontos concedidos", "deducao_receita", "deducao_descontos"),
   conta("mkt", "Agência e assessoria de marketing", "custo_comercial", "cc_agencia_marketing"),
@@ -80,6 +81,17 @@ describe("tipoDoItemDeCompra", () => {
     ["PALITO DE DENTE SACHE", "consumo"],
     ["PAPEL TO 100%CELULOSE LIMP MAX 19X20 VERDE", "consumo"],
     ["SACHES DE GUARDANAPOS DE PAPEL 30X15 C/250 X 2", "consumo"],
+    // Copo: o material decide (Vinícius, 16/12/2026).
+    ["COPO DE VIDRO AMERICANO 190ML", "utensilio"],
+    ["COPO ACRÍLICO 500ML", "utensilio"],
+    ["COPOS ACRILICOS LONG DRINK", "utensilio"],
+    ["COPO PLASTICO PP 200ML", "embalagem"],
+    ["COPO PAPEL 180ML", "embalagem"],
+    ["COPO ACRILICO DESCARTAVEL", "embalagem"],
+    ["EMB COPO 300ML", "embalagem"],
+    ["TAMPA P/ COPO 300ML", "embalagem"],
+    ["AGUA MINERAL COPO 200ML", "bebida"],
+    ["COPO 300ML", null],
     // Nome que não diz o que é: a IA decide.
     ["PRODUTO 123", null],
   ])("%s -> %s", (descricao, tipo) => {
@@ -113,6 +125,16 @@ describe("aplicarRegrasDeCompra", () => {
     const semConta = PLANO.filter((c) => c.id !== "cons");
     expect(aplicarRegrasDeCompra([item("GUARDANAPO 22X20", 100, "emb")], semConta, true)[0].planoContasCodigo).toBe("emb");
   });
+  it("copo de vidro vai para Utensílios, descartável para embalagem e sem material fica para conferir (16/12/2026)", () => {
+    const itens = [item("COPO DE VIDRO 300ML", 5000, "emb"), item("COPO DESCARTAVEL 300ML", 900, "uten"), item("COPO 300ML", 900, "emb"), item("AGUA COPO 200ML", 900)];
+    expect(aplicarRegrasDeCompra(itens, PLANO, true).map((i) => i.planoContasCodigo)).toEqual(["uten", "emb", null, "beb"]);
+  });
+  it("sem a conta padrão, acha Utensílios pelo nome; sem nenhuma, fica para conferir", () => {
+    const sem = PLANO.filter((c) => c.id !== "uten");
+    const copo = [item("COPO DE VIDRO 300ML", 5000, "emb")];
+    expect(aplicarRegrasDeCompra(copo, [...sem, conta("u2", "Utensílios e equipamentos", "custo_ocupacao", null)], true)[0].planoContasCodigo).toBe("u2");
+    expect(aplicarRegrasDeCompra(copo, sem, true)[0].planoContasCodigo).toBeNull();
+  });
   it("unidade sem conta de proteínas manda carne para mercadorias", () => {
     const semProteina = PLANO.filter((c) => c.id !== "prot");
     expect(aplicarRegrasDeCompra([item("CARNE MOIDA 1KG", 100)], semProteina, true)[0].planoContasCodigo).toBe("merc");
@@ -133,12 +155,12 @@ describe("aplicarRegrasDeCompra", () => {
 
 describe("contas e lista para a IA", () => {
   it("nota de compra não oferece Deduções nem Custos de Venda", () => {
-    expect(contasDeCompra(PLANO).map((c) => c.id)).toEqual(["emb", "beb", "merc", "prot", "limp", "cons", "mkt"]);
+    expect(contasDeCompra(PLANO).map((c) => c.id)).toEqual(["emb", "beb", "merc", "prot", "limp", "cons", "uten", "mkt"]);
   });
   it("cada conta vai com a descrição do que recebe", () => {
     expect(linhaDoPlano("c3", PLANO[2])).toMatch(/^c3: Custo com mercadorias \(alimento/);
     expect(linhaDoPlano("c1", PLANO[0])).toMatch(/NÃO é embalagem/);
-    expect(linhaDoPlano("c6", PLANO[6])).toMatch(/nunca item de nota de compra/);
+    expect(linhaDoPlano("c7", PLANO[7])).toMatch(/nunca item de nota de compra/);
     expect(linhaDoPlano("c1", PLANO[0])).toMatch(/Guardanapo NÃO é embalagem/);
     expect(linhaDoPlano("c5", PLANO[5])).toMatch(/guardanapo, papel toalha/);
   });

@@ -11,8 +11,11 @@ import type { ItemExtraido } from "./extracao";
 // operacionais"): embalagem é só o que vai junto com o produto vendido (caixa, sacola, pote, copo, tampa,
 // talher e canudo de delivery). O que se gasta no salão e na operação (guardanapo, papel toalha, papel
 // higiênico, touca, luva descartável, palito) vai para "Material de consumo" (Custos de Ocupação).
+// Copo (Vinícius, 16/12/2026): de vidro ou acrílico é reposição de quebra, em "Utensílios e equipamentos"
+// (Custos de Ocupação); descartável segue em embalagem. Nota que só diz "copo", sem o material, fica sem
+// conta para a pessoa conferir: nem a regra nem a IA adivinham.
 
-export type TipoItemCompra = "proteina" | "bebida" | "mercadoria" | "embalagem" | "limpeza" | "consumo";
+export type TipoItemCompra = "proteina" | "bebida" | "mercadoria" | "embalagem" | "limpeza" | "consumo" | "utensilio";
 
 export type ContaClassificavel = { id: string; nome: string; caminho: string; papelDre: string; codigoSistema: string | null };
 
@@ -38,7 +41,7 @@ const RAIZES: [TipoItemCompra, RegExp][] = [
   ],
   [
     "embalagem",
-    /^(EMBALAGENS?|EMB|CAIXAS?|SACOLAS?|SACOS?|SAQUINHOS?|POTES?|COPOS?|TAMPAS?|FILME|PAPEL FILME|BANDEJAS?|MARMITEX|MARMITAS?|CANUDOS?|LACRES?|ETIQUETAS?|BOBINA|BOBINAS|PAPEL ACOPLADO|PAPEL MANTEIGA|PAPEL ALUMINIO|FORMA ALUMINIO|ISOPOR|TALHER|TALHERES|GARFOS?|FACAS?|COLHER|COLHERES|HAMBURGUEIRA|PIZZAIOLA|ENVELOPES?)$/,
+    /^(EMBALAGENS?|EMB|CAIXAS?|SACOLAS?|SACOS?|SAQUINHOS?|POTES?|TAMPAS?|FILME|PAPEL FILME|BANDEJAS?|MARMITEX|MARMITAS?|CANUDOS?|LACRES?|ETIQUETAS?|BOBINA|BOBINAS|PAPEL ACOPLADO|PAPEL MANTEIGA|PAPEL ALUMINIO|FORMA ALUMINIO|ISOPOR|TALHER|TALHERES|GARFOS?|FACAS?|COLHER|COLHERES|HAMBURGUEIRA|PIZZAIOLA|ENVELOPES?)$/,
   ],
   [
     "mercadoria",
@@ -46,9 +49,21 @@ const RAIZES: [TipoItemCompra, RegExp][] = [
   ],
 ];
 
+const COPO = /^COPOS?$/;
+const COPO_DESCARTAVEL = /^(DESC|DESCART\w*|PLAST\w*|PAPEL|KRAFT|ISOPOR|EPS|PP|PS|PET|BIODEGRADAVE(L|IS))$/;
+const COPO_DURAVEL = /^(VIDROS?|VIDR|VD|ACRILIC\w*|ACRIL)$/;
+
+/** Material do copo pelas outras palavras do nome. Descartável manda ("COPO ACRILICO DESCARTAVEL"). */
+function tipoDoCopo(palavras: string[]): TipoItemCompra | null {
+  if (palavras.some((p) => COPO_DESCARTAVEL.test(p))) return "embalagem";
+  if (palavras.some((p) => COPO_DURAVEL.test(p))) return "utensilio";
+  return null;
+}
+
 /** Até 3 palavras seguidas casam com uma raiz (ex.: "AGUA SANITARIA" antes de "AGUA"). */
 function tipoNasPalavras(palavras: string[]): TipoItemCompra | null {
   for (let i = 0; i < palavras.length; i++) {
+    if (COPO.test(palavras[i])) return tipoDoCopo(palavras);
     for (const tamanho of [3, 2, 1]) {
       if (palavras.length - i < tamanho) continue;
       const trecho = palavras.slice(i, i + tamanho).join(" ");
@@ -76,6 +91,13 @@ export function tipoDoItemDeCompra(descricao: string): TipoItemCompra | null {
   return tipoNasPalavras(normalizarDescricao(descricao));
 }
 
+/** O item é um copo e o nome não diz o material: ninguém adivinha, a pessoa escolhe. */
+export function ehCopoSemMaterial(descricao: string): boolean {
+  const palavras = normalizarDescricao(descricao);
+  const i = palavras.findIndex((p) => COPO.test(p));
+  return i >= 0 && tipoNasPalavras(palavras.slice(0, i)) === null && tipoDoCopo(palavras) === null;
+}
+
 /** "Frete", "Seguro", "Outras despesas": custo acessório que o fornecedor cobra na nota. */
 export function ehDespesaAcessoria(descricao: string): boolean {
   const p = normalizarDescricao(descricao).join(" ");
@@ -89,6 +111,7 @@ const CODIGO_POR_TIPO: Record<TipoItemCompra, string[]> = {
   embalagem: ["cmc_compras_embalagens"],
   limpeza: ["co_limpeza"],
   consumo: ["co_material_consumo"],
+  utensilio: ["co_utensilios_equipamentos"],
 };
 
 /** Conta da unidade para o tipo: pela conta padrão do sistema e, no plano personalizado, pelo papel na DRE. */
@@ -100,6 +123,7 @@ export function contaDoTipo(contas: ContaClassificavel[], tipo: TipoItemCompra):
   if (tipo === "embalagem") return contas.find((x) => x.papelDre === "cmc_embalagens") ?? null;
   if (tipo === "limpeza") return null;
   if (tipo === "consumo") return contas.find((x) => /material de consumo/i.test(x.nome)) ?? null;
+  if (tipo === "utensilio") return contas.find((x) => x.papelDre === "custo_ocupacao" && /utens[ií]lio/i.test(x.nome)) ?? null;
   // Plano personalizado: a conta de CMV pelo nome; a geral é a que não é de bebida nem de proteína.
   const cmv = contas.filter((x) => x.papelDre === "cmc_mercadorias");
   const nomeado = (re: RegExp) => cmv.find((x) => re.test(x.nome.normalize("NFD").replace(/\p{M}/gu, "")));
@@ -117,12 +141,13 @@ const DESCRICAO_POR_CODIGO: Record<string, string> = {
   cmc_compras_mercadorias: "alimento e insumo de cozinha que não é proteína nem bebida: batata, pão, queijo, molho, óleo, hortifruti, farinha, laticínio, ovo, tempero",
   cmc_proteinas: "carne bovina, frango, porco (barriga, lombo, pernil, costela), bacon, linguiça, calabresa, embutido, peixe, frutos do mar, hambúrguer/blend",
   cmc_bebidas: "bebida pronta para revenda: refrigerante, água, suco, cerveja, energético, destilado",
-  cmc_compras_embalagens: "só o que vai junto com o produto vendido: caixa de pizza/hambúrguer, sacola, saco, pote, copo, tampa, talher e canudo descartáveis, filme, bandeja, etiqueta. Guardanapo NÃO é embalagem (é material de consumo). Alimento vendido em caixa ou pacote NÃO é embalagem",
+  cmc_compras_embalagens: "só o que vai junto com o produto vendido: caixa de pizza/hambúrguer, sacola, saco, pote, copo descartável, tampa, talher e canudo descartáveis, filme, bandeja, etiqueta. Copo de vidro ou acrílico NÃO é embalagem. Guardanapo NÃO é embalagem (é material de consumo). Alimento vendido em caixa ou pacote NÃO é embalagem",
   co_material_consumo: "material de consumo do salão e da operação, que não vai junto com o produto vendido: guardanapo, papel toalha, papel higiênico, touca, luva descartável, palito de dente",
+  co_utensilios_equipamentos: "utensílio e equipamento pequeno do dia a dia, comprado para repor o que quebrou ou gastou: copo de vidro ou de acrílico. Copo descartável NÃO entra aqui (é embalagem)",
   co_limpeza: "produto de limpeza: detergente, desinfetante, água sanitária, álcool, esponja, saco de lixo",
   co_gas: "gás de cozinha (GLP)",
   ca_material_escritorio: "papel sulfite, caneta, bobina de impressora fiscal",
-  sno_equipamentos_investimentos: "equipamento, máquina, móvel ou utensílio durável",
+  sno_equipamentos_investimentos: "compra grande, de investimento: máquina, equipamento de valor alto, móvel. Reposição de utensílio NÃO entra aqui",
 };
 
 const DESCRICAO_POR_PAPEL: Record<string, string> = {
@@ -152,9 +177,12 @@ export function aplicarRegrasDeCompra(itens: ItemExtraido[], contas: ContaClassi
     if (item.bonificado) return { ...item, planoContasCodigo: null };
     if (item.valorCentavos <= 0) return item;
     if (notaDeCompra && ehDespesaAcessoria(item.descricao)) return { ...item, planoContasCodigo: principal?.id ?? null };
+    if (ehCopoSemMaterial(item.descricao)) return { ...item, planoContasCodigo: null };
     const tipo = tipoDoItemDeCompra(item.descricao);
     const conta = tipo ? contaDoTipo(contas, tipo) : null;
     if (conta) return { ...item, planoContasCodigo: conta.id };
+    // Unidade sem a conta de utensílios: a pessoa escolhe, em vez de cair em embalagem.
+    if (tipo === "utensilio") return { ...item, planoContasCodigo: null };
     const atual = item.planoContasCodigo ? porId.get(item.planoContasCodigo) : undefined;
     if (notaDeCompra && atual && PAPEIS_FORA_DA_COMPRA.has(atual.papelDre)) return { ...item, planoContasCodigo: null };
     return item;
