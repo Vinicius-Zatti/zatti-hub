@@ -28,6 +28,7 @@ const PLANO = [
   conta("limp", "Limpeza", "custo_ocupacao", "co_limpeza"),
   conta("cons", "Material de consumo", "custo_ocupacao", "co_material_consumo"),
   conta("uten", "Utensílios e equipamentos", "custo_ocupacao", "co_utensilios_equipamentos"),
+  conta("unif", "Uniformes e EPIs", "cmo", "cmo_uniformes_epis"),
   conta("frete-cli", "Descontos em entregas e frete grátis", "custo_venda_variavel", "cvv_entregas_fretes"),
   conta("desc", "Descontos concedidos", "deducao_receita", "deducao_descontos"),
   conta("mkt", "Agência e assessoria de marketing", "custo_comercial", "cc_agencia_marketing"),
@@ -92,6 +93,22 @@ describe("tipoDoItemDeCompra", () => {
     ["TAMPA P/ COPO 300ML", "embalagem"],
     ["AGUA MINERAL COPO 200ML", "bebida"],
     ["COPO 300ML", null],
+    // Uniformes e EPIs (Vinícius, 16/12/2026). O primeiro é real: Visconde, Flaire NF 438112.
+    ["AVENTAL NAPA FORRADO PREVEMAX BRANCO 60X120MM", "uniforme"],
+    ["CAMISETA POLO PRETA BORDADA M", "uniforme"],
+    ["DÓLMÃ CHEF BRANCO G", "uniforme"],
+    ["BOTA PVC BRANCA 40", "uniforme"],
+    ["SAPATO DE SEGURANCA 41", "uniforme"],
+    ["LUVA MALHA DE ACO M", "uniforme"],
+    ["LUVA TERMICA FORNO", "uniforme"],
+    ["PROTETOR AURICULAR PLUG", "uniforme"],
+    ["AVENTAL DESCARTAVEL TNT C/10", "consumo"],
+    ["LUVA DE SEGURANCA DESCARTAVEL", "consumo"],
+    ["MASCARA DESCARTAVEL C/50", "consumo"],
+    ["SACOLA CAMISETA 40X50", "embalagem"],
+    ["SAC CAMISETA 40X50", "embalagem"],
+    ["LUVA LATEX M", null],
+    ["AVENTAL BRANCO", null],
     // Nome que não diz o que é: a IA decide.
     ["PRODUTO 123", null],
   ])("%s -> %s", (descricao, tipo) => {
@@ -129,6 +146,13 @@ describe("aplicarRegrasDeCompra", () => {
     const itens = [item("COPO DE VIDRO 300ML", 5000, "emb"), item("COPO DESCARTAVEL 300ML", 900, "uten"), item("COPO 300ML", 900, "emb"), item("AGUA COPO 200ML", 900)];
     expect(aplicarRegrasDeCompra(itens, PLANO, true).map((i) => i.planoContasCodigo)).toEqual(["uten", "emb", null, "beb"]);
   });
+  it("luva e avental sem indicação ficam para conferir; uniforme sem a conta na unidade também (16/12/2026)", () => {
+    const itens = [item("AVENTAL NAPA FORRADO", 5000, "cons"), item("LUVA VINIL M", 900, "unif"), item("LUVA LATEX M", 900, "cons"), item("AVENTAL BRANCO", 900, "unif")];
+    expect(aplicarRegrasDeCompra(itens, PLANO, true).map((i) => i.planoContasCodigo)).toEqual(["unif", "cons", null, null]);
+    const sem = PLANO.filter((c) => c.id !== "unif");
+    expect(aplicarRegrasDeCompra(itens, sem, true)[0].planoContasCodigo).toBeNull();
+    expect(aplicarRegrasDeCompra(itens, [...sem, conta("u3", "Uniformes", "cmo", null)], true)[0].planoContasCodigo).toBe("u3");
+  });
   it("sem a conta padrão, acha Utensílios pelo nome; sem nenhuma, fica para conferir", () => {
     const sem = PLANO.filter((c) => c.id !== "uten");
     const copo = [item("COPO DE VIDRO 300ML", 5000, "emb")];
@@ -155,12 +179,12 @@ describe("aplicarRegrasDeCompra", () => {
 
 describe("contas e lista para a IA", () => {
   it("nota de compra não oferece Deduções nem Custos de Venda", () => {
-    expect(contasDeCompra(PLANO).map((c) => c.id)).toEqual(["emb", "beb", "merc", "prot", "limp", "cons", "uten", "mkt"]);
+    expect(contasDeCompra(PLANO).map((c) => c.id)).toEqual(["emb", "beb", "merc", "prot", "limp", "cons", "uten", "unif", "mkt"]);
   });
   it("cada conta vai com a descrição do que recebe", () => {
     expect(linhaDoPlano("c3", PLANO[2])).toMatch(/^c3: Custo com mercadorias \(alimento/);
     expect(linhaDoPlano("c1", PLANO[0])).toMatch(/NÃO é embalagem/);
-    expect(linhaDoPlano("c7", PLANO[7])).toMatch(/nunca item de nota de compra/);
+    expect(linhaDoPlano("c8", PLANO[8])).toMatch(/nunca item de nota de compra/);
     expect(linhaDoPlano("c1", PLANO[0])).toMatch(/Guardanapo NÃO é embalagem/);
     expect(linhaDoPlano("c5", PLANO[5])).toMatch(/guardanapo, papel toalha/);
   });
