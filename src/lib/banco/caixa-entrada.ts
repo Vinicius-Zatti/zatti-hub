@@ -256,6 +256,7 @@ export async function configurarCaixa(unidadeId: string, config: Record<string, 
   }
 }
 
+/** `telefone`: número com 55 ou id de grupo de WhatsApp (16/12/2026). */
 export type DestinatarioAlerta = { id: string; telefone: string; nome: string };
 
 export async function listarDestinatariosAlerta(unidadeId: string): Promise<DestinatarioAlerta[]> {
@@ -273,7 +274,7 @@ export async function configurarAlerta(unidadeId: string, config: Record<string,
   const supabase = await createClient();
   const { error } = await supabase.rpc("fin_alerta_configurar", { p_unidade: unidadeId, p_config: config });
   if (error) {
-    if (error.code === "23505") throw new ErroPublico("Este número já recebe o alerta desta unidade.");
+    if (error.code === "23505") throw new ErroPublico(config.acao === "adicionar_grupo" ? "Este grupo já recebe o alerta desta unidade." : "Este número já recebe o alerta desta unidade.");
     throw erroDeNegocio(error);
   }
 }

@@ -4,11 +4,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { tokenValido } from "@/lib/integracao/token";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 
-// O Vini confirma o envio do alerta diário: a mesma pessoa não recebe duas vezes no dia.
+// O Vini confirma o envio do alerta diário: a mesma pessoa (ou grupo, 16/12/2026) não recebe duas vezes no dia.
 
 export const dynamic = "force-dynamic";
 
-const entrada = z.object({ unidadeId: z.string().min(1).max(80), telefone: z.string().regex(/^\d{12,13}$/) }).strict();
+const entrada = z.object({ unidadeId: z.string().min(1).max(80), telefone: z.union([z.string().regex(/^\d{12,13}$/), z.string().regex(/^(?=.*\D)[0-9A-Za-z@._-]{6,120}$/)]) }).strict();
 
 export async function POST(request: NextRequest) {
   if (!(await tokenValido(request, "alertas"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });

@@ -100,7 +100,8 @@ export async function GET(request: NextRequest) {
         });
     }
     const mensagem = montarAlertaDiario({
-      nomeDestinatario: d.nome,
+      // Grupo de WhatsApp (16/12/2026): o id tem algo além de dígitos; cumprimenta o grupo, não o nome dele.
+      nomeDestinatario: /\D/.test(d.telefone) ? "pessoal" : d.nome,
       unidadeNome: nomeUnidade.get(d.unidade_id) ?? d.unidade_id,
       data: hoje,
       vencendoHoje: [...Array.from(hojeAgrupado.values()), ...(cartoes.get(d.unidade_id) ?? [])],

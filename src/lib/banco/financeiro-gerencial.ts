@@ -306,6 +306,30 @@ export async function editarContaFinanceira(params: {
   return contaFinanceiraDaLinha(data as ContaFinanceiraRow);
 }
 
+const ONDE_A_CONTA_E_USADA: Record<string, string> = {
+  fin_lancamentos: "lançamentos",
+  fin_parcelas: "lançamentos",
+  fin_baixas: "pagamentos",
+  fin_importacoes: "extrato importado",
+  fin_transferencias: "transferências",
+  fin_fatura_pagamentos: "pagamento de fatura",
+  fin_contas_financeiras: "um cartão que é pago por ela",
+  freela_configuracoes: "a configuração de Freelancers",
+};
+
+/** Exclui conta ou cartão nunca usado (16/12/2026). Com qualquer uso o banco não apaga nada e diz onde. */
+export async function excluirContaFinanceira(unidadeId: string, id: string): Promise<void> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fin_conta_financeira_excluir", { p_unidade: unidadeId, p_conta: id });
+  if (error) throw erroDeNegocio(error);
+  if (data === "excluida") return;
+  if (typeof data === "string" && data.startsWith("em_uso:")) {
+    const onde = ONDE_A_CONTA_E_USADA[data.slice(7)] ?? "outros registros";
+    throw new ErroPublico(`Não dá para excluir: já tem ${onde}. Para tirar das listas, desmarque "Ativa" e salve.`);
+  }
+  throw new ErroPublico("Conta não encontrada. Atualize a página.");
+}
+
 // ── Categorias (plano de contas) ────────────────────────────────────────
 
 type CategoriaRow = {

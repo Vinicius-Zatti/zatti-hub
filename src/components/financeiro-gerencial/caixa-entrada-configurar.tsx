@@ -44,13 +44,16 @@ export function CaixaEntradaConfigurar({ config, alertas }: { config: ConfigCaix
           {config.email && <PorEmail email={config.email} />}
           <PastaDrive pasta={config.pasta} />
           {config.parcelasAConferir !== null && <ChaveParcelasAConferir ligado={config.parcelasAConferir} />}
-          <ListaTelefones
-            titulo="Alerta diário das 8h"
-            explicacao="Todo dia às 8h estes números recebem no WhatsApp as contas a pagar vencidas e do dia."
-            itens={alertas}
-            adicionar={(nome, telefone) => configurarAlertaAction({ acao: "adicionar", nome, telefone })}
-            remover={(id) => configurarAlertaAction({ acao: "remover", id })}
-          />
+          <div className="flex flex-col gap-3">
+            <ListaTelefones
+              titulo="Alerta diário das 8h"
+              explicacao="Em dia útil, às 8h, quem está nesta lista recebe no WhatsApp as contas a pagar e a receber que vencem no dia, com o total e o link. Dia sem conta não manda nada. Pode ser número ou grupo."
+              itens={alertas}
+              adicionar={(nome, telefone) => configurarAlertaAction({ acao: "adicionar", nome, telefone })}
+              remover={(id) => configurarAlertaAction({ acao: "remover", id })}
+            />
+            {config.grupos.doVini && <GrupoDoAlerta alertas={alertas} doVini={config.grupos.doVini} />}
+          </div>
         </div>
       )}
     </section>
@@ -104,7 +107,7 @@ function ListaTelefones({
         {itens.map((i) => (
           <li key={i.id} className="flex items-center justify-between gap-2 rounded-md bg-off-white px-2 py-1.5 text-sm">
             <span className="truncate" title={`${i.nome} - ${i.telefone}`}>
-              {i.nome} <span className="text-xs text-cinza-medio">{i.telefone}</span>
+              {i.nome} <span className="text-xs text-cinza-medio">{/\D/.test(i.telefone) ? "grupo" : i.telefone}</span>
             </span>
             <button
               type="button"
@@ -418,6 +421,50 @@ function GruposWhatsapp({ grupos, doVini }: { grupos: ConfigCaixa["grupos"]; doV
           </button>
         </div>
       )}
+      {mensagem && <p className={`text-xs ${mensagem.ok ? "text-verde" : "text-vermelho"}`}>{mensagem.mensagem}</p>}
+    </div>
+  );
+}
+
+/** Alerta diário num grupo de WhatsApp (Vinícius, 16/12/2026). Só a equipe Zatti escolhe: a lista tem grupos de outros
+ * clientes. A confirmação mostra o nome do grupo porque as contas da unidade vão para todos que estão nele. */
+function GrupoDoAlerta({ alertas, doVini }: { alertas: DestinatarioAlerta[]; doVini: { grupoId: string; nome: string }[] }) {
+  const router = useRouter();
+  const [grupoId, setGrupoId] = useState("");
+  const [mensagem, setMensagem] = useState<Resposta | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const jaRecebem = new Set(alertas.map((a) => a.telefone));
+  const opcoes = doVini.filter((g) => !jaRecebem.has(g.grupoId)).map((g) => ({ id: g.grupoId, label: g.nome }));
+  const escolhido = opcoes.find((o) => o.id === grupoId);
+
+  if (doVini.length === 0) return <p className="text-xs text-cinza-medio">A lista de grupos do Vini ainda não chegou. Ela é atualizada algumas vezes por dia.</p>;
+  return (
+    <div className="flex flex-col gap-2 border-t border-cinza-claro pt-3">
+      <span className="text-xs font-semibold text-cinza-medio">Mandar para um grupo</span>
+      <SeletorComBusca value={grupoId} opcoes={opcoes} onChange={setGrupoId} placeholder="Escolha o grupo..." />
+      {escolhido && (
+        <p className="text-xs text-cinza">
+          Todos do grupo <strong>{escolhido.label}</strong> vão ver as contas desta unidade.
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={isPending || !escolhido}
+        onClick={() => {
+          setMensagem(null);
+          startTransition(async () => {
+            const r = await configurarAlertaAction({ acao: "adicionar_grupo", grupo_id: grupoId });
+            setMensagem(r);
+            if (r.ok) {
+              setGrupoId("");
+              router.refresh();
+            }
+          });
+        }}
+        className="self-start rounded-md bg-azul-noite px-3 py-1.5 text-xs font-bold text-branco disabled:opacity-50"
+      >
+        {isPending ? "Salvando..." : "+ Adicionar grupo"}
+      </button>
       {mensagem && <p className={`text-xs ${mensagem.ok ? "text-verde" : "text-vermelho"}`}>{mensagem.mensagem}</p>}
     </div>
   );
