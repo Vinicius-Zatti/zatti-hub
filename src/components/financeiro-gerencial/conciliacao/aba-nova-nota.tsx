@@ -5,6 +5,7 @@ import { criarContraparteAction, listarContrapartesAction } from "@/app/(app)/fi
 import { DicaCalculo } from "@/components/dica-calculo";
 import { CampoNumero } from "@/components/campo-numero";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
+import { pendenciasDasLinhas } from "@/lib/financeiro-gerencial/pendencias";
 import { faltaNaNota, paraCentavos, umUnicoPlano } from "@/lib/conciliacao/decisao-tela";
 import type { Contraparte } from "@/lib/banco/financeiro-documentos";
 import type { ItemFila } from "@/lib/banco/conciliacao";
@@ -190,6 +191,12 @@ export function AbaNovaNota({ movimento, contexto, aoConcluir }: { movimento: It
         podeConfirmar={podeConfirmar}
         podeAprender={podeAprender}
         motivoSemAprender={linhas.length > 1 ? "Nota dividida em mais de um Plano de Contas não ensina regra." : undefined}
+        faltas={[
+          descricao.trim() === "" && "Preencher a Descrição",
+          !/^\d{4}-\d{2}-\d{2}$/.test(competencia) && "Preencher a Data de Competência",
+          ...pendenciasDasLinhas(linhas),
+          linhasValidas && falta !== 0 && `Acertar os valores: as linhas somam ${brlCentavos(Math.abs(falta))} a ${falta > 0 ? "menos" : "mais"} que o extrato`,
+        ]}
         aoConfirmar={confirmar}
       />
     </div>

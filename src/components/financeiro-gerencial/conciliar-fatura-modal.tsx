@@ -6,6 +6,7 @@ import { linkOriginalAction } from "@/app/(app)/financeiro-gerencial/caixa-entra
 import { conciliarFaturaAction, prepararConciliacaoFaturaAction } from "@/app/(app)/financeiro-gerencial/caixa-entrada/fatura-actions";
 import { opcoesPlanoDeContas } from "@/components/financeiro-gerencial/documento-modal";
 import { BotaoAbrirDocumento } from "@/components/financeiro-gerencial/nota-lancada";
+import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import type { EntradaCaixa } from "@/lib/banco/caixa-entrada";
 import { NOME_CONTA_ARRASTE, sugerirCartao, type LinhaConciliada } from "@/lib/financeiro-gerencial/conciliar-fatura";
@@ -247,7 +248,19 @@ export function ConciliarFatura({
         </table>
       </div>
 
-      {faltaPlano && <p className="text-xs text-vermelho">Escolha o Plano de Contas das linhas marcadas.</p>}
+      <AvisoFalta
+        acao="concluir"
+        itens={[
+          !cartaoId && "Escolher o cartão",
+          !/^\d{4}-\d{2}-\d{2}$/.test(fechamento) && "Definir a data de fechamento da fatura",
+          !/^\d{4}-\d{2}-\d{2}$/.test(vencimento) && "Definir o vencimento da fatura",
+          /^\d{4}-\d{2}-\d{2}$/.test(fechamento) &&
+            /^\d{4}-\d{2}-\d{2}$/.test(vencimento) &&
+            vencimento <= fechamento &&
+            "Corrigir as datas: o vencimento precisa ser depois do fechamento",
+          faltaPlano && "Escolher o Plano de Contas das linhas marcadas",
+        ]}
+      />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={concluir} disabled={!pode} className="flex-1 rounded-lg bg-azul-noite px-4 py-2.5 text-sm font-bold text-branco disabled:opacity-50">

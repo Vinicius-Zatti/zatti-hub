@@ -22,6 +22,7 @@ import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { DocumentoModal } from "@/components/financeiro-gerencial/documento-modal";
 import { ArquivosDaNota, FormularioNotaLancada } from "@/components/financeiro-gerencial/nota-lancada";
 import { EdicaoLancamento } from "@/components/financeiro-gerencial/lancamentos-gerenciador";
+import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { rotuloContaComGrupo } from "@/lib/financeiro-gerencial/categorias";
 import {
@@ -879,6 +880,13 @@ function BaixaEmLote({
           )}
         </div>
       )}
+      <AvisoFalta
+        acao="confirmar"
+        itens={[
+          !concluido && !contaFinanceiraId && "Escolher a conta financeira",
+          !concluido && !data && `Definir a ${tipo === "receita" ? "Data de Recebimento" : "Data de Pagamento"}`,
+        ]}
+      />
       <div className="mt-1 flex gap-2">
         {!concluido && (
           <button
@@ -982,6 +990,15 @@ function BaixaIndividual({
           className="w-full rounded-md border border-cinza-claro px-3 py-2 text-sm text-cinza"
         />
       </label>
+      <AvisoFalta
+        acao="confirmar"
+        itens={[
+          !contaFinanceiraId && "Escolher a conta financeira",
+          valorC <= 0 && "Informar o valor",
+          valorC > saldoC && "Corrigir o valor: ele passa do saldo em aberto",
+          !data && `Definir a ${tipo === "receita" ? "Data de Recebimento" : "Data de Pagamento"}`,
+        ]}
+      />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="mt-1 flex gap-2">
         <button

@@ -8,6 +8,7 @@ import { DicaCalculo } from "@/components/dica-calculo";
 import { ModalFlutuante } from "@/components/modal-flutuante";
 import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
+import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { FormularioConta } from "@/components/financeiro-gerencial/contas-financeiras-gerenciador";
 import {
@@ -498,6 +499,10 @@ function PagamentoFatura({
           <CampoNumero value={valor} onChange={setValor} className="w-full" />
         </label>
       </div>
+      <AvisoFalta
+        acao="confirmar"
+        itens={[!contaFinanceiraId && "Escolher a conta que pagou", !data && "Definir a Data de Pagamento"]}
+      />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="mt-1 flex gap-2">
         <button
@@ -618,6 +623,10 @@ function DatasFatura({
         <input type="date" value={proximoFechamento} onChange={(e) => setProximoFechamento(e.target.value)} className={campo} />
         <span className="text-xs font-normal text-cinza-medio">Muitas faturas já avisam: &quot;Fechamento da próxima fatura: dd/mm&quot;.</span>
       </label>
+      <AvisoFalta
+        acao="salvar as datas"
+        itens={[!fechamento && "Definir a data em que a fatura fechou", !vencimento && "Definir o vencimento"]}
+      />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="mt-1 flex gap-2">
         <button
