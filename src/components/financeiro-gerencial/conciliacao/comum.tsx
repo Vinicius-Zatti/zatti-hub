@@ -1,5 +1,6 @@
 "use client";
 
+import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { createContext, useContext, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { decidirMovimentosAction } from "@/app/(app)/financeiro-gerencial/conciliacao/decisoes-actions";
@@ -80,16 +81,22 @@ export function BotoesConfirmar({
   podeConfirmar,
   podeAprender,
   motivoSemAprender,
+  faltas = [],
   aoConfirmar,
 }: {
   pendente: boolean;
   podeConfirmar: boolean;
   podeAprender: boolean;
   motivoSemAprender?: string;
+  /** O que falta para liberar os botões; aparece logo acima deles. */
+  faltas?: (string | false | null | undefined)[];
   aoConfirmar: (aprender: boolean) => void;
 }) {
   return (
     <div className="flex flex-col items-end gap-1">
+      <div className="w-full">
+        <AvisoFalta itens={faltas} acao="confirmar" />
+      </div>
       <div className="flex flex-wrap justify-end gap-2">
         <button
           type="button"

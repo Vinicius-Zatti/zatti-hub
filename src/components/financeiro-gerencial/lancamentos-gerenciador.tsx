@@ -20,6 +20,7 @@ import { DicaCalculo } from "@/components/dica-calculo";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { DicaVirarCelular } from "@/components/dica-virar-celular";
 import { ModalFlutuante } from "@/components/modal-flutuante";
+import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { DocumentoModal } from "@/components/financeiro-gerencial/documento-modal";
 import { RateioPlanoContas } from "@/components/financeiro-gerencial/rateio-plano-contas";
@@ -760,6 +761,7 @@ function FormularioLancamento({
         />
       </label>
 
+      <AvisoFalta itens={[problemaRateio ?? (!categoriaId && "Escolher o Plano de Contas")]} />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="mt-1 flex gap-2">
         <button
@@ -1060,6 +1062,7 @@ export function FormularioEditarRecorrencia({
         </div>
       )}
 
+      <AvisoFalta itens={[estado.rateio ? problemaDoRateio(estado.rateio) : !estado.categoriaId && "Escolher o Plano de Contas"]} />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="mt-1 flex gap-2">
         <button

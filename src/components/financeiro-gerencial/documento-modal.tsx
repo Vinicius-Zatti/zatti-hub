@@ -11,9 +11,11 @@ import {
 import { CampoNumero } from "@/components/campo-numero";
 import { DicaCalculo } from "@/components/dica-calculo";
 import { ModalFlutuante } from "@/components/modal-flutuante";
+import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { listarContasComCaminho } from "@/lib/financeiro-gerencial/categorias";
 import { hojeIsoBrasil, somarMesesClampado } from "@/lib/financeiro-gerencial/datas";
+import { linhaIncompleta, pendenciasDaNota } from "@/lib/financeiro-gerencial/pendencias";
 import { dividirEmVencimentos, paraCentavos } from "@/lib/financeiro-gerencial/rateio";
 import { agruparLinhasPorPlano } from "@/lib/caixa-entrada/extracao";
 import { contraparteDoDocumento, formatarDocumento, soDigitos } from "@/lib/financeiro-gerencial/caixa-entrada-tela";
@@ -338,10 +340,10 @@ export function FormularioDocumento({
     });
   }
 
-  const linhasValidas = linhas.every((l) => l.categoriaId && paraCentavos(l.valor ?? 0) > 0);
-  const vencimentosValidos = vencimentos.every((v) => v.dataPrevista && paraCentavos(v.valor ?? 0) > 0);
-  const podeSalvar =
-    !isPending && descricao.trim() !== "" && dataCompetencia !== "" && linhasValidas && vencimentosValidos && totalLinhasC > 0 && diferencaC === 0;
+  const rotuloData = tipo === "receita" ? "Data de Recebimento" : "Data de Pagamento";
+  // A mesma lista trava o botão e aparece acima dele.
+  const faltas = pendenciasDaNota({ descricao, dataCompetencia, linhas, vencimentos, rotuloData });
+  const podeSalvar = !isPending && faltas.length === 0;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -378,8 +380,6 @@ export function FormularioDocumento({
       onSalvo(r.documentoId);
     });
   }
-
-  const rotuloData = tipo === "receita" ? "Data de Recebimento" : "Data de Pagamento";
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
@@ -580,9 +580,14 @@ export function FormularioDocumento({
           </p>
         )}
         {linhas.map((linha, i) => (
-          <div key={i} className="grid items-end gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+          <div
+            key={i}
+            className={`grid items-end gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto] ${
+              linhas.length > 1 && linhaIncompleta(linha) ? "rounded-md border border-ambar bg-ambar/10 p-2" : ""
+            }`}
+          >
             <label className="flex flex-col gap-1 text-xs font-semibold text-cinza-medio">
-              Plano de Contas
+              {linhas.length > 1 ? `Plano de Contas - linha ${i + 1}` : "Plano de Contas"}
               <SeletorComBusca
                 value={linha.categoriaId}
                 opcoes={opcoesCategoria}
@@ -718,6 +723,7 @@ export function FormularioDocumento({
         <input value={observacao} onChange={(e) => setObservacao(e.target.value)} maxLength={2000} className={CAMPO} />
       </label>
 
+      <AvisoFalta itens={faltas} acao="salvar a nota" />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="mt-1 flex gap-2">
         <button

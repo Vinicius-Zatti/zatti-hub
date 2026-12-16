@@ -23,6 +23,7 @@ import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { CaixaEntradaConfigurar } from "@/components/financeiro-gerencial/caixa-entrada-configurar";
 import { DocumentoModal, opcoesPlanoDeContas } from "@/components/financeiro-gerencial/documento-modal";
+import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { RateioPlanoContas } from "@/components/financeiro-gerencial/rateio-plano-contas";
 import { problemaDoRateio, type LinhaRateio } from "@/lib/financeiro-gerencial/recorrencia-rateio";
@@ -1055,6 +1056,7 @@ function MandarParaConciliacao({
         Conta do extrato
         <SeletorComBusca value={contaId} opcoes={opcoes} onChange={setContaId} placeholder="Selecionar conta..." />
       </label>
+      <AvisoFalta acao="mandar" itens={[!contaId && "Escolher a conta do extrato"]} />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="flex gap-2">
         <button
@@ -1189,6 +1191,16 @@ function CadastrarRecorrente({
           <input type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} className="w-full rounded-md border border-cinza-claro px-2 py-1.5 text-sm text-cinza" />
         )}
       </div>
+      <AvisoFalta
+        acao="cadastrar"
+        itens={[
+          rateio ? problemaDoRateio(rateio) : !categoriaId && "Escolher o Plano de Contas",
+          descricao.trim() === "" && "Preencher a Descrição",
+          !((valor ?? 0) > 0) && "Informar o valor de cada mês",
+          !dataPagamento && "Definir a Data de Pagamento (1ª)",
+          modoFim === "data" && !dataFim && "Definir a data final",
+        ]}
+      />
       {erro && <p className="text-sm text-vermelho">{erro}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={!pode} className="flex-1 rounded-lg bg-azul-noite px-4 py-2.5 text-sm font-bold text-branco disabled:opacity-50">

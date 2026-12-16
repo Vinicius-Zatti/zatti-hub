@@ -243,6 +243,12 @@ export function AbaContasAbertas({ movimento, contexto, aoConcluir }: { moviment
         podeConfirmar={podeConfirmar}
         podeAprender={podeAprender}
         motivoSemAprender={planos.size > 1 ? "Contas de Planos de Contas diferentes não ensinam regra." : undefined}
+        faltas={[
+          marcadas.length === 0 && "Marcar pelo menos uma conta em aberto",
+          !valoresValidos && "Corrigir o valor a baixar: maior que zero e até o saldo em aberto de cada conta marcada",
+          marcadas.length > 0 && valoresValidos && analise.caso === "pagamento_menor" && "Ajustar os valores para fechar com o extrato",
+          marcadas.length > 0 && precisaAjuste && ajusteCategoria === "" && "Escolher o Plano de Contas do ajuste",
+        ]}
         aoConfirmar={confirmar}
       />
     </div>

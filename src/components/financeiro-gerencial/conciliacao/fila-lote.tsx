@@ -5,6 +5,7 @@ import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { ModalFlutuante } from "@/components/modal-flutuante";
 import { DicaCalculo } from "@/components/dica-calculo";
+import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { agruparFila, LIMITE_LOTE, paraCentavos, resumirLote } from "@/lib/conciliacao/decisao-tela";
@@ -212,6 +213,7 @@ function CriarNotasLote({ itens, direcao, totalCentavos, contexto, aoConcluir, o
         <input type="checkbox" className="mt-1" checked={aprender} onChange={(e) => setAprender(e.target.checked)} />
         <span>Aprender: os próximos movimentos com estas descrições chegam com este Plano de Contas sugerido (sempre como sugestão).</span>
       </label>
+      <AvisoFalta acao="criar as notas" itens={[!categoriaId && "Escolher o Plano de Contas"]} />
       <MensagemErro texto={erro} />
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onFechar} className="rounded-md px-3 py-1.5 text-cinza-medio">Cancelar</button>
