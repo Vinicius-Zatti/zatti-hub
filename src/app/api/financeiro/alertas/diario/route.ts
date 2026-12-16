@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
 import { tokenValido } from "@/lib/integracao/token";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
-import { linkContasDoDia, montarAlertaDiario, type ContaDoDia } from "@/lib/financeiro-gerencial/alerta-diario";
+import { CATEGORIAS_DE_EVENTO, linkContasDoDia, montarAlertaDiario, type ContaDoDia } from "@/lib/financeiro-gerencial/alerta-diario";
 import {
   faturasDoDia,
   VALOR_SIMBOLICO_CENTAVOS,
@@ -30,7 +30,7 @@ type Parcela = {
   data_prevista: string;
   vencimento_documento: number | null;
   fatura_id: string | null;
-  fin_lancamentos: { tipo: string; descricao: string; recorrencia_id: string | null; documento_id: string | null; fin_contrapartes: { nome: string } | null; fin_documentos: { numero: string | null; descricao: string } | null };
+  fin_lancamentos: { tipo: string; categoria_id: string | null; descricao: string; recorrencia_id: string | null; documento_id: string | null; fin_contrapartes: { nome: string } | null; fin_documentos: { numero: string | null; descricao: string } | null };
 };
 
 export async function GET(request: NextRequest) {
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
     admin
       .from("fin_parcelas")
       .select(
-        "id, unidade_id, valor, data_prevista, vencimento_documento, fatura_id, fin_lancamentos!inner(tipo, descricao, recorrencia_id, documento_id, fin_contrapartes(nome), fin_documentos(numero, descricao))",
+        "id, unidade_id, valor, data_prevista, vencimento_documento, fatura_id, fin_lancamentos!inner(tipo, categoria_id, descricao, recorrencia_id, documento_id, fin_contrapartes(nome), fin_documentos(numero, descricao))",
       )
       .in("unidade_id", unidades)
       .in("fin_lancamentos.tipo", ["despesa", "receita"])
@@ -77,14 +77,15 @@ export async function GET(request: NextRequest) {
 
   const envios = pendentes.flatMap((d) => {
     const daUnidade = parcelas.filter((p) => p.unidade_id === d.unidade_id && p.fin_lancamentos.tipo === "despesa");
-    // Documento rateado vira uma conta só por vencimento.
+    // Documento rateado vira uma conta só por vencimento (nota dividida entre loja e evento: uma em cada bloco).
     const hojeAgrupado = new Map<string, ContaDoDia>();
     for (const p of daUnidade) {
       const saldo = Math.round(Number(p.valor) * 100) - (baixado.get(p.id) ?? 0);
       if (saldo <= 0) continue;
       const l = p.fin_lancamentos;
       // Compra no cartão entra pela linha da fatura (faturasDoDia).
-      const chave = p.fatura_id ? `fatura:${p.fatura_id}` : l.documento_id ? `${l.documento_id}:${p.vencimento_documento}` : p.id;
+      const evento = !!l.categoria_id && CATEGORIAS_DE_EVENTO.has(l.categoria_id);
+      const chave = p.fatura_id ? `fatura:${p.fatura_id}` : l.documento_id ? `${l.documento_id}:${p.vencimento_documento}:${evento}` : p.id;
       const simbolico = !!l.recorrencia_id && Math.round(Number(p.valor) * 100) < VALOR_SIMBOLICO_CENTAVOS;
       if (p.data_prevista !== hoje || p.fatura_id) continue;
       const atual = hojeAgrupado.get(chave);
@@ -95,6 +96,7 @@ export async function GET(request: NextRequest) {
           descricao: l.fin_documentos?.descricao ?? l.descricao,
           numero: l.fin_documentos?.numero ?? null,
           saldoCentavos: simbolico ? null : saldo,
+          evento,
         });
     }
     const mensagem = montarAlertaDiario({

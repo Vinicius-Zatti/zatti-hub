@@ -79,6 +79,35 @@ describe("alerta diário de contas a pagar", () => {
     expect(texto).toMatch(/^Oi Vinícius, hoje \(13\/10\) temos estes recebimentos previstos na Zatti Burger:\n1\) Barn Lodge - Brisket - R\$/);
     expect(texto).not.toContain("contas vencendo");
   });
+  it("separa loja e eventos no texto aprovado por Vinícius (Betones, 16/12/2026)", () => {
+    const conta = (contraparte: string, numero: string, saldoCentavos: number, evento = false) => ({ contraparte, descricao: `Nota fiscal nº ${numero}`, numero, saldoCentavos, evento });
+    const dia = { ...base, nomeDestinatario: "Beto", unidadeNome: "Betones BBQ", data: "2026-12-21" };
+    const eventos = [conta("MINERVA S A", "6778667", 80735, true), conta("JBS S/A", "222706", 109441, true)];
+    const limpo = (t: string | null) => (t ?? "").replace(/\u00a0/g, " ");
+    // Evento antes da loja na entrada: a ordem dos blocos não muda.
+    expect(limpo(montarAlertaDiario({ ...dia, vencendoHoje: [...eventos, conta("JBS S/A", "221.919", 68237)] }))).toBe(
+      `Oi Beto, hoje (21/12) temos estas contas vencendo na Betones BBQ:
+
+*Loja*
+1) JBS S/A - NF 221.919 - R$ 682,37
+Total da loja: R$ 682,37
+
+*Eventos*
+2) MINERVA S A - NF 6778667 - R$ 807,35
+3) JBS S/A - NF 222706 - R$ 1.094,41
+Total de eventos: R$ 1.901,76
+
+*Total de hoje: R$ 2.584,13*
+
+Quer ver essas contas no Zatti Hub, com a nota e o boleto? Clique aqui:
+${LINK}`,
+    );
+    const soEvento = limpo(montarAlertaDiario({ ...dia, vencendoHoje: eventos }));
+    expect(soEvento).not.toMatch(/Loja|Total de eventos/);
+    expect(soEvento).toContain("*Eventos*\n1) MINERVA S A");
+    expect(soEvento).toContain("*Total de hoje: R$ 1.901,76*");
+    expect(limpo(montarAlertaDiario({ ...dia, vencendoHoje: [conta("JBS S/A", "1", 100)] }))).toContain("Betones BBQ:\n1) JBS S/A - NF 1 - R$ 1,00\nTotal de hoje: R$ 1,00.");
+  });
   it("sem pagar nem receber no dia não manda nada", () => {
     expect(montarAlertaDiario({ ...base, recebendoHoje: [] })).toBeNull();
   });
