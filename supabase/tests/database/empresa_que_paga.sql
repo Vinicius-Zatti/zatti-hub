@@ -38,9 +38,9 @@ insert into fin_documentos (id, unidade_id, tipo, descricao, origem, chave_idemp
   ('00000000-0000-0000-0000-0000000ebd02', 'eqteste-um', 'despesa', 'Luz', 'recorrencia', 'eq-nota-0002', repeat('b', 64), 100, '00000000-0000-0000-0000-0000000eb001'),
   ('00000000-0000-0000-0000-0000000ebd03', 'eqteste-um', 'despesa', 'Luz', 'recorrencia', 'eq-nota-0003', repeat('c', 64), 100, '00000000-0000-0000-0000-0000000eb001');
 insert into fin_lancamentos (id, unidade_id, tipo, origem, recorrencia_id, documento_id, categoria_id, descricao, data_competencia, criado_por) values
-  ('00000000-0000-0000-0000-0000000ebf01', 'eqteste-um', 'despesa', 'manual', null, '00000000-0000-0000-0000-0000000ebd01', (select merc from cat), 'Nota', '2026-12-01', '00000000-0000-0000-0000-0000000eb001'),
-  ('00000000-0000-0000-0000-0000000ebf02', 'eqteste-um', 'despesa', 'manual', null, null, (select merc from cat), 'Avulsa', '2026-12-01', '00000000-0000-0000-0000-0000000eb001'),
-  ('00000000-0000-0000-0000-0000000ebf03', 'eqteste-um', 'receita', 'manual', null, null, (select rec from cat), 'Receita', '2026-12-01', '00000000-0000-0000-0000-0000000eb001'),
+  ('00000000-0000-0000-0000-0000000ebf01', 'eqteste-um', 'despesa', 'comum', null, '00000000-0000-0000-0000-0000000ebd01', (select merc from cat), 'Nota', '2026-12-01', '00000000-0000-0000-0000-0000000eb001'),
+  ('00000000-0000-0000-0000-0000000ebf02', 'eqteste-um', 'despesa', 'comum', null, null, (select merc from cat), 'Avulsa', '2026-12-01', '00000000-0000-0000-0000-0000000eb001'),
+  ('00000000-0000-0000-0000-0000000ebf03', 'eqteste-um', 'receita', 'comum', null, null, (select rec from cat), 'Receita', '2026-12-01', '00000000-0000-0000-0000-0000000eb001'),
   ('00000000-0000-0000-0000-0000000ebf11', 'eqteste-um', 'despesa', 'recorrencia', '00000000-0000-0000-0000-0000000eba01', null, (select merc from cat), 'Aluguel', '2026-12-01', '00000000-0000-0000-0000-0000000eb001'),
   ('00000000-0000-0000-0000-0000000ebf12', 'eqteste-um', 'despesa', 'recorrencia', '00000000-0000-0000-0000-0000000eba01', null, (select merc from cat), 'Aluguel', '2027-01-01', '00000000-0000-0000-0000-0000000eb001'),
   ('00000000-0000-0000-0000-0000000ebf13', 'eqteste-um', 'despesa', 'recorrencia', '00000000-0000-0000-0000-0000000eba01', null, (select merc from cat), 'Aluguel', '2027-02-01', '00000000-0000-0000-0000-0000000eb001'),
