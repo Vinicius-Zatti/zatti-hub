@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CampoNumero } from "@/components/campo-numero";
 import { LinkVideoAjuda } from "@/components/videos-ajuda";
@@ -11,6 +11,8 @@ import {
   type EntradaForm,
 } from "@/app/(app)/financeiro/consolidado/actions";
 import type { ConsolidadoVenda } from "@/lib/types";
+import { bloqueioDataLancamento, type JanelaLancamento } from "@/lib/consolidado-data";
+import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { useGuardaEdicao } from "@/components/guarda-edicao";
 import { mensagemFalhaChamada } from "@/lib/erro-chamada";
 import {
@@ -21,11 +23,6 @@ import {
   quandoFoiSalvo,
   salvarRascunho,
 } from "@/lib/rascunho-local";
-
-function hojeISO(): string {
-  const h = new Date();
-  return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}-${String(h.getDate()).padStart(2, "0")}`;
-}
 
 function brl(n: number): string {
   return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -61,6 +58,10 @@ function num(v: number | null): number {
 
 const CHAVES_CAMPOS = Object.keys(ZERADOS) as (keyof Campos)[];
 
+function todosZerados(campos: Campos): boolean {
+  return CHAVES_CAMPOS.every((c) => num(campos[c]) === 0);
+}
+
 function camposDoRascunho(bruto: unknown): Campos | null {
   if (!bruto || typeof bruto !== "object") return null;
   const origem = (bruto as { campos?: unknown }).campos;
@@ -81,25 +82,32 @@ function semAssinatura(): () => void {
 
 /** Formulário de fechamento diário - usado tanto em "Novo Lançamento" quanto
  * em "Editar" (passando `existente`). A data é a chave natural do registro
- * (unique unidade+data): fica travada no dia de hoje (novo) ou no dia salvo
- * (edição), exceto para o master, que escolhe e troca a data (06/11/2026). */
+ * (unique unidade+data). No lançamento novo a pessoa escolhe hoje ou um dia
+ * anterior ainda não lançado (17/12/2026); na edição fica travada no dia salvo,
+ * exceto para o master (06/11/2026). */
 export function NovoLancamentoForm({
   existente,
   userId,
   unidadeId,
-  podeEscolherData = false,
+  janela: janelaInicial,
+  diasLancados,
+  podeEditarLancado = false,
 }: {
   existente?: ConsolidadoVenda;
-  /** Master (consultor da Zatti): escolhe qualquer data ao lançar e troca a
-   * data de um dia já lançado. A action e o banco conferem de novo. */
-  podeEscolherData?: boolean;
+  /** Datas que podem ser escolhidas; sem isso a data fica travada. A action e o
+   * banco conferem de novo. */
+  janela?: JanelaLancamento;
+  /** Só no lançamento novo: dias já lançados (data -> id), para avisar antes de
+   * a pessoa digitar tudo. */
+  diasLancados?: Record<string, string>;
+  podeEditarLancado?: boolean;
   /** Só no lançamento novo: usuário e unidade separam o rascunho guardado
    * no navegador (outro usuário no mesmo aparelho não herda os valores). */
   userId?: string;
   unidadeId?: string;
 }) {
   const router = useRouter();
-  const [dataISO, setDataISO] = useState(existente?.data ?? hojeISO());
+  const [dataISO, setDataISO] = useState(existente?.data ?? janelaInicial?.ate ?? hojeIsoBrasil());
   const [campos, setCampos] = useState<Campos>(
     existente
       ? {
@@ -124,11 +132,23 @@ export function NovoLancamentoForm({
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const { ativar, desativar } = useGuardaEdicao();
+  // Chave em que ESTA tela guardou o rascunho: ao trocar a data, os valores
+  // mudam de dia junto e não sobram como rascunho do dia errado.
+  const chaveGravada = useRef<string | null>(null);
+
+  // Tela aberta de um dia para o outro: o "hoje" do limite anda junto.
+  const hojeAgora = hojeIsoBrasil();
+  const janela = janelaInicial && { ...janelaInicial, ate: hojeAgora > janelaInicial.ate ? hojeAgora : janelaInicial.ate };
+  // Durante o salvar, a lista já volta com o dia recém-lançado: não é aviso.
+  const idLancado = !existente && !isPending ? diasLancados?.[dataISO] : undefined;
+  const avisoJaExiste = jaExiste ?? (idLancado ? { idExistente: idLancado, podeEditar: podeEditarLancado } : null);
+  const bloqueioData = janela && dataISO && dataISO !== existente?.data ? bloqueioDataLancamento(janela, dataISO) : null;
 
   // Rascunho do lançamento novo, por unidade e data: o que foi digitado
   // sobrevive a um F5 ou a uma falha ao salvar. Edição não guarda rascunho.
-  const chave =
-    !existente && userId && unidadeId ? chaveRascunho("desempenho", userId, unidadeId, dataISO) : null;
+  const chaveDoDia = (data: string) =>
+    !existente && userId && unidadeId ? chaveRascunho("desempenho", userId, unidadeId, data) : null;
+  const chave = chaveDoDia(dataISO);
   const rascunhoBruto = useSyncExternalStore(
     semAssinatura,
     () => (chave ? lerRascunhoBruto(chave) : null),
@@ -141,6 +161,8 @@ export function NovoLancamentoForm({
   function recuperarRascunho() {
     if (camposRascunho) {
       setCampos(camposRascunho);
+      // Passa a ser o rascunho desta tela: se a data mudar, ele muda de dia junto.
+      chaveGravada.current = chave;
       ativar("Você tem um lançamento não salvo. Se sair agora, ele se perde.");
     }
     setRascunhoResolvido(true);
@@ -170,19 +192,35 @@ export function NovoLancamentoForm({
 
   /** Grava o rascunho e devolve se a gravação foi confirmada. Formulário
    * todo zerado de novo apaga o rascunho. */
-  function guardarRascunho(valores: Campos): boolean {
-    if (!chave) return false;
-    if (CHAVES_CAMPOS.every((c) => num(valores[c]) === 0)) {
-      limparRascunho(chave);
+  function guardarRascunho(valores: Campos, destino: string | null = chave): boolean {
+    if (!destino) return false;
+    if (chaveGravada.current && chaveGravada.current !== destino) limparRascunho(chaveGravada.current);
+    chaveGravada.current = null;
+    if (todosZerados(valores)) {
+      limparRascunho(destino);
       return false;
     }
-    return salvarRascunho(chave, { campos: valores });
+    const guardado = salvarRascunho(destino, { campos: valores });
+    if (guardado) chaveGravada.current = destino;
+    return guardado;
   }
 
   function trocarData(nova: string) {
     setDataISO(nova);
     setJaExiste(null);
     setErro(null);
+    const destino = chaveDoDia(nova);
+    // Ano ainda sendo digitado (0002, 0020...) não é dia de verdade: espera a data valer.
+    if (destino && nova && janela && !bloqueioDataLancamento(janela, nova)) {
+      if (todosZerados(campos)) {
+        setRascunhoResolvido(false); // oferece o rascunho do outro dia, se houver
+      } else if (lerRascunhoBruto(destino) && destino !== chaveGravada.current) {
+        setRascunhoResolvido(false); // não passa por cima do rascunho que já era daquele dia
+      } else {
+        guardarRascunho(campos, destino);
+        setRascunhoResolvido(true);
+      }
+    }
     if (existente && nova !== existente.data) {
       ativar("Você trocou a data deste lançamento e ainda não salvou. Se sair agora, a troca se perde.");
     }
@@ -308,11 +346,13 @@ export function NovoLancamentoForm({
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         <label className="flex flex-col gap-1 text-sm font-semibold text-cinza-medio">
           Data da venda
-          {podeEscolherData ? (
+          {janela ? (
             <input
               type="date"
               value={dataISO}
               required
+              min={janela.de ?? undefined}
+              max={janela.ate}
               onChange={(e) => trocarData(e.target.value)}
               className="w-full rounded-md border border-cinza-claro bg-branco px-3 py-2 text-base font-bold text-cinza"
             />
@@ -324,11 +364,19 @@ export function NovoLancamentoForm({
               className="w-full rounded-md border border-cinza-claro bg-off-white px-3 py-2 text-base font-bold text-cinza opacity-80"
             />
           )}
-          {podeEscolherData && (
+          {janela && (
             <span className="text-xs font-normal text-cinza-medio">
               {existente
                 ? "Seu acesso pode trocar a data deste lançamento. Se a nova data já tiver lançamento, nada é sobrescrito."
-                : "Seu acesso pode lançar qualquer data. Se a data já tiver lançamento, nada é sobrescrito."}
+                : janela.de
+                  ? `Esqueceu um dia? Troque a data: dá para lançar desde ${formatarDataBr(janela.de)}, em dias que ainda não foram lançados.`
+                  : "Seu acesso pode lançar qualquer data até hoje. Se a data já tiver lançamento, nada é sobrescrito."}
+            </span>
+          )}
+          {bloqueioData && <span className="text-xs font-semibold text-vermelho">{bloqueioData}</span>}
+          {avisoJaExiste && (
+            <span className="text-xs font-semibold text-cinza">
+              O dia {formatarDataBr(dataISO)} já foi lançado. Escolha outro dia.
             </span>
           )}
         </label>
@@ -405,12 +453,12 @@ export function NovoLancamentoForm({
           <span className="font-display text-xl font-bold text-ambar">{brl(faturamentoTotal)}</span>
         </div>
 
-        {jaExiste && (
+        {avisoJaExiste && (
           <div className="rounded-lg border border-ambar/60 bg-ambar/10 p-4 text-sm text-cinza">
             Já existe um lançamento pra essa data.{" "}
-            {jaExiste.podeEditar ? (
+            {avisoJaExiste.podeEditar ? (
               <a
-                href={`/financeiro/consolidado/${jaExiste.idExistente}/editar`}
+                href={`/financeiro/consolidado/${avisoJaExiste.idExistente}/editar`}
                 className="font-semibold text-azul-noite underline"
               >
                 Abrir esse lançamento pra editar
@@ -425,7 +473,7 @@ export function NovoLancamentoForm({
 
         <button
           type="submit"
-          disabled={isPending || !!jaExiste}
+          disabled={isPending || !!avisoJaExiste || !!bloqueioData}
           className="w-full rounded-lg bg-ambar px-4 py-3.5 text-sm font-bold text-azul-noite disabled:opacity-50"
         >
           {isPending ? "Salvando..." : "Salvar"}

@@ -8,6 +8,7 @@ import {
 } from "@/lib/acesso";
 import {
   calcularTotais,
+  carregarJanelaLancamento,
   criarConsolidado,
   editarConsolidado,
   getConsolidadoPorData,
@@ -15,7 +16,8 @@ import {
   type EntradaConsolidado,
   type TotaisConsolidado,
 } from "@/lib/consolidado-vendas";
-import { bloqueioTrocaDataConsolidado } from "@/lib/consolidado-data";
+import { bloqueioDataLancamento, bloqueioTrocaDataConsolidado } from "@/lib/consolidado-data";
+import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { revalidatePath } from "next/cache";
 import { consolidadoSchema, idUuidSchema, validarEntrada } from "@/lib/validacao";
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
@@ -35,6 +37,7 @@ export type ResultadoSalvar =
 function revalidarTudo() {
   revalidatePath("/financeiro/consolidado");
   revalidatePath("/financeiro/consolidado/dashboard");
+  revalidatePath("/financeiro/consolidado/novo");
 }
 
 function extrairValores(input: EntradaForm): EntradaConsolidado {
@@ -62,6 +65,9 @@ export async function criarConsolidadoAction(input: EntradaForm): Promise<Result
     exigirEdicao(acesso, "vendas");
     await exigirLimiteRequisicao("consolidado_criar");
     const entrada = validarEntrada(consolidadoSchema, input);
+    // Hoje ou dia anterior ainda sem lançamento (17/12/2026); futuro, nunca.
+    const bloqueio = bloqueioDataLancamento(await carregarJanelaLancamento(acesso.unidadeId, acesso.role), entrada.data);
+    if (bloqueio) return { ok: false, tipo: "erro", mensagem: bloqueio };
     const existente = await getConsolidadoPorData(acesso.unidadeId, entrada.data);
     if (existente) {
       return {
@@ -135,7 +141,7 @@ export async function editarConsolidadoAction(id: string, input: EntradaForm): P
     // Troca de data: só o master (06/11/2026). Dia de destino já lançado não
     // é sobrescrito - mesmo aviso de "já existe" da criação.
     const trocaData = entrada.data !== antes.data;
-    const bloqueio = bloqueioTrocaDataConsolidado(acesso.role, antes.data, entrada.data);
+    const bloqueio = bloqueioTrocaDataConsolidado(acesso.role, antes.data, entrada.data, hojeIsoBrasil());
     if (bloqueio) return { ok: false, tipo: "erro", mensagem: bloqueio };
     if (trocaData) {
       const ocupado = await getConsolidadoPorData(acesso.unidadeId, entrada.data);

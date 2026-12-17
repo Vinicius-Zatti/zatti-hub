@@ -26,9 +26,11 @@ jobs:
       S3_SECRET_KEY: ""
     steps:
       - uses: actions/checkout@v4
+      # Versão fixa (17/12/2026): "latest" consulta a API do GitHub e, no limite de
+      # requisições, a CLI não instala ("supabase: command not found").
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
       # A correção de 25/08 confere 2 linhas que só existem em produção; num banco
       # vazio ela pararia o reset. Só nesta cópia do CI a checagem é desligada.
       - name: Neutralizar checagem de dado de produção

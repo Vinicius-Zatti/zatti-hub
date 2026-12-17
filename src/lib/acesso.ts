@@ -152,6 +152,11 @@ async function organizacoesComDados(
   );
 }
 
+/** Motivo do banco no log da Vercel: a mensagem da tela não diz a causa. */
+function registrarFalhaAcesso(leitura: string, erro: { code?: string; message: string; details?: string | null }): void {
+  console.error(`Falha ao validar o acesso (${leitura}):`, { codigo: erro.code, mensagem: erro.message, detalhes: erro.details });
+}
+
 /** Resolve quem está logado e a que organização/unidade ele tem acesso,
  * direto da sessão - nunca a partir de um id vindo de formulário ou da URL.
  * Redireciona pra fora de qualquer página protegida se não achar sessão ou
@@ -179,32 +184,36 @@ export const getAcessoAtual = cache(async (): Promise<AcessoAtual> => {
       .eq("user_id", userId)
       .in("status", ["ativo", "convidado"]),
     supabase.from("perfis").select("nome").eq("id", userId).maybeSingle(),
-    supabase.rpc("sessao_vigente"),
+    // `get: true` (17/12/2026): funções só de leitura. O cliente do Supabase repete sozinho a
+    // chamada GET que cai por instabilidade passageira; POST (padrão do rpc) falha de primeira e
+    // derrubava a tela inteira (/painel, 16/12 às 22h34).
+    supabase.rpc("sessao_vigente", {}, { get: true }),
     // RLS devolve só as exceções dos vínculos da própria pessoa.
     supabase.from("permissoes_modulo").select("vinculo_id, modulo, nivel").limit(500),
     // Titular válido das organizações da própria pessoa (20261026120000_titular_e_chef.sql).
-    supabase.rpc("titulares_das_minhas_organizacoes"),
+    supabase.rpc("titulares_das_minhas_organizacoes", {}, { get: true }),
   ]);
 
   if (erroVinculos) {
-    console.error("Falha ao consultar os vínculos do usuário:", {
-      codigo: erroVinculos.code,
-      mensagem: erroVinculos.message,
-      detalhes: erroVinculos.details,
-    });
+    registrarFalhaAcesso("vínculos", erroVinculos);
     throw new Error("Não foi possível validar o acesso do usuário.");
   }
 
   // Sessão aberta antes da troca de senha do primeiro acesso: o banco já não
   // devolve dado nenhum para ela; aqui a recusa é explícita e manda entrar de novo.
-  if (erroSessao) throw new Error("Não foi possível validar a sessão do usuário.");
+  if (erroSessao) {
+    registrarFalhaAcesso("sessão", erroSessao);
+    throw new Error("Não foi possível validar a sessão do usuário.");
+  }
   if (sessaoVigente === false) redirect("/login");
   // Tabela ainda não criada (SQL da fase 6 não rodou): sem exceção, igual ao banco.
   if (erroPermissoes && erroPermissoes.code !== "42P01" && erroPermissoes.code !== "PGRST205") {
+    registrarFalhaAcesso("permissões", erroPermissoes);
     throw new Error("Não foi possível validar as permissões do usuário.");
   }
   // Função ainda não criada (SQL do titular não rodou): sem titular, vale a reserva.
   if (erroTitulares && erroTitulares.code !== "PGRST202" && erroTitulares.code !== "42883") {
+    registrarFalhaAcesso("titular", erroTitulares);
     throw new Error("Não foi possível validar o titular da organização.");
   }
 
