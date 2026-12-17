@@ -17,7 +17,7 @@ import {
   type EntradaConsolidado,
   type TotaisConsolidado,
 } from "@/lib/consolidado-vendas";
-import type { EntregasDia } from "@/lib/consolidado-entregas";
+import { bloqueioEntregasDia, type EntregasDia } from "@/lib/consolidado-entregas";
 import { bloqueioDataLancamento, bloqueioTrocaDataConsolidado } from "@/lib/consolidado-data";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { revalidatePath } from "next/cache";
@@ -58,12 +58,16 @@ function extrairValores(input: EntradaForm): EntradaConsolidado {
 
 /** Entregas só são gravadas onde o quadro está ligado. Campo ausente (tela aberta
  * antes da atualização do app) não apaga o que já estava informado. */
-async function extrairEntregas(
+async function conferirEntregas(
   unidadeId: string,
-  { entregasQuantidade, entregasValorPago }: Partial<EntregasDia>,
-): Promise<EntregasDia | undefined> {
-  if (entregasQuantidade === undefined || entregasValorPago === undefined) return undefined;
-  return (await lerEntregasHabilitado(unidadeId)) ? { entregasQuantidade, entregasValorPago } : undefined;
+  entrada: Partial<EntregasDia>,
+  antes: EntregasDia | null,
+): Promise<{ bloqueio: string | null; entregas?: EntregasDia }> {
+  if (!(await lerEntregasHabilitado(unidadeId))) return { bloqueio: null };
+  const bloqueio = bloqueioEntregasDia(entrada, antes);
+  const { entregasQuantidade, entregasValorPago } = entrada;
+  if (bloqueio || entregasQuantidade === undefined || entregasValorPago === undefined) return { bloqueio };
+  return { bloqueio: null, entregas: { entregasQuantidade, entregasValorPago } };
 }
 
 /** Operacional e Gestão cadastram (igual Contagem hoje usa `getAcessoAtual`
@@ -90,6 +94,9 @@ export async function criarConsolidadoAction(input: EntradaForm): Promise<Result
       };
     }
 
+    const { bloqueio: faltaEntregas, entregas } = await conferirEntregas(acesso.unidadeId, entrada, null);
+    if (faltaEntregas) return { ok: false, tipo: "erro", mensagem: faltaEntregas };
+
     const valores = extrairValores(entrada);
     const totais = calcularTotais(valores);
     if (totais.status === "divergente" && !entrada.confirmarDivergencia) {
@@ -100,7 +107,7 @@ export async function criarConsolidadoAction(input: EntradaForm): Promise<Result
       unidadeId: acesso.unidadeId,
       data: entrada.data,
       valores,
-      entregas: await extrairEntregas(acesso.unidadeId, entrada),
+      entregas,
       criadoPor: acesso.userId,
     });
     if (!resultado.ok) {
@@ -150,6 +157,8 @@ export async function editarConsolidadoAction(id: string, input: EntradaForm): P
 
     const antes = await getConsolidadoPorId(acesso.unidadeId, idValidado);
     if (!antes) return { ok: false, tipo: "erro", mensagem: "Lançamento não encontrado." };
+    const { bloqueio: faltaEntregas, entregas } = await conferirEntregas(acesso.unidadeId, entrada, antes);
+    if (faltaEntregas) return { ok: false, tipo: "erro", mensagem: faltaEntregas };
 
     // Troca de data: só o master (06/11/2026). Dia de destino já lançado não
     // é sobrescrito - mesmo aviso de "já existe" da criação.
@@ -165,7 +174,7 @@ export async function editarConsolidadoAction(id: string, input: EntradaForm): P
       unidadeId: acesso.unidadeId,
       id: idValidado,
       valores,
-      entregas: await extrairEntregas(acesso.unidadeId, entrada),
+      entregas,
       atualizadoPor: acesso.userId,
       novaData: trocaData ? entrada.data : undefined,
     });

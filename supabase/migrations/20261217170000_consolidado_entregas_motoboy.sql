@@ -1,7 +1,7 @@
 -- Consolidado de Vendas: quantidade de entregas e valor pago aos motoboys no
 -- fechamento do dia (pedido do Vinícius, 17/12/2026 14h54, reunião com a Dom Quixote).
 --
--- Duas colunas opcionais no dia e uma chave por unidade, que nasce desligada.
+-- Duas colunas no dia (o app exige o preenchimento; no banco, nulo = dia sem a informação) e uma chave por unidade, que nasce desligada.
 -- Só a Dom Quixote sai ligada; nas outras lojas a tela não muda.
 --   nulo = não informado (nunca zero); zero = a loja informou que não houve.
 -- É só acompanhamento: não entra no faturamento, na conferência do caixa, na DRE

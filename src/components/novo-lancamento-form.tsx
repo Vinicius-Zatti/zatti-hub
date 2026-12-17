@@ -16,6 +16,7 @@ import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas"
 import {
   bloqueioQuantidadeEntregas,
   custoMedioEntrega,
+  entregasObrigatorias,
   EXPLICACAO_CUSTO_MEDIO_ENTREGA,
 } from "@/lib/consolidado-entregas";
 import { DicaCalculo } from "@/components/dica-calculo";
@@ -44,7 +45,7 @@ type Campos = {
   deliveryProprio: number | null;
   ifood: number | null;
   food99: number | null;
-  /** Opcionais: vazio = não informado, nunca zero. */
+  /** Vazio = não informado, nunca zero. */
   entregasQuantidade: number | null;
   entregasValorPago: number | null;
 };
@@ -196,6 +197,7 @@ export function NovoLancamentoForm({
   const totalMarketplaces = num(campos.ifood) + num(campos.food99);
   const faturamentoTotal = totalCanais + totalMarketplaces;
   const custoMedio = custoMedioEntrega(campos);
+  const exigeEntregas = entregasObrigatorias(existente ?? null);
   const bloqueioEntregas = comEntregas ? bloqueioQuantidadeEntregas(campos.entregasQuantidade) : null;
 
   function atualizarCampo(campo: keyof Campos, valor: number | null) {
@@ -478,7 +480,7 @@ export function NovoLancamentoForm({
         {comEntregas && (
           <div className="rounded-lg border border-cinza-claro bg-branco p-4">
             <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-cinza-medio">
-              Entregas do dia (opcional){" "}
+              Entregas do dia{" "}
               {/* No título, e não ao lado do custo médio: ali o Tab do último campo abria o balão em cima do Salvar. */}
               <DicaCalculo
                 rotulo="Como o custo médio por entrega é calculado"
@@ -486,7 +488,10 @@ export function NovoLancamentoForm({
               />
             </div>
             <p className="mb-3 text-xs text-cinza-medio">
-              Para acompanhar o gasto com motoboy. Não muda o faturamento. Sem a informação, deixe em branco.
+              Para acompanhar o gasto com motoboy. Não muda o faturamento.{" "}
+              {exigeEntregas
+                ? "Se não teve entrega, coloque 0."
+                : "Este dia foi lançado sem as entregas: se não tiver a informação, deixe em branco."}
             </p>
             <div className="flex flex-col gap-3">
               <CampoLinha
@@ -494,13 +499,15 @@ export function NovoLancamentoForm({
                 value={campos.entregasQuantidade}
                 onChange={(v) => atualizarCampo("entregasQuantidade", v)}
                 decimais={bloqueioEntregas ? 2 : 0}
-                opcional
+                opcional={!exigeEntregas}
+                obrigatorio={exigeEntregas}
               />
               <CampoLinha
                 label="Valor pago aos motoboys"
                 value={campos.entregasValorPago}
                 onChange={(v) => atualizarCampo("entregasValorPago", v)}
-                opcional
+                opcional={!exigeEntregas}
+                obrigatorio={exigeEntregas}
               />
             </div>
             {bloqueioEntregas && <p className="mt-2 text-xs font-semibold text-vermelho">{bloqueioEntregas}</p>}
@@ -559,6 +566,7 @@ function CampoLinha({
   cor,
   decimais,
   opcional,
+  obrigatorio,
 }: {
   label: string;
   value: number | null;
@@ -566,6 +574,7 @@ function CampoLinha({
   cor?: string;
   decimais?: number;
   opcional?: boolean;
+  obrigatorio?: boolean;
 }) {
   return (
     <label className="flex items-center justify-between gap-3 text-sm text-cinza">
@@ -573,7 +582,14 @@ function CampoLinha({
         {cor && <span className="h-2.5 w-2.5 rounded-full border border-black/10" style={{ backgroundColor: cor }} />}
         {label}
       </span>
-      <CampoNumero value={value} onChange={onChange} className="w-32" decimais={decimais} opcional={opcional} />
+      <CampoNumero
+        value={value}
+        onChange={onChange}
+        className="w-32"
+        decimais={decimais}
+        opcional={opcional}
+        obrigatorio={obrigatorio}
+      />
     </label>
   );
 }

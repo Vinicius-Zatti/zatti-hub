@@ -48,6 +48,26 @@ export function bloqueioQuantidadeEntregas(quantidade: number | null): string | 
   return "A quantidade de entregas precisa ser um número inteiro, como 12.";
 }
 
+/** Preenchimento obrigatório (Vinícius, 17/12/2026 16h): todo lançamento novo, e a
+ * edição de dia que já tinha a informação. Dia lançado antes de o quadro existir
+ * pode ser corrigido sem ela, senão a loja teria de inventar o número. */
+export function entregasObrigatorias(antes: EntregasDia | null): boolean {
+  return antes === null || antes.entregasQuantidade !== null || antes.entregasValorPago !== null;
+}
+
+/** `null` quando as entregas podem ser salvas; senão a mensagem para a tela. Na
+ * edição, campo ausente (tela aberta antes da atualização) não apaga nada e passa. */
+export function bloqueioEntregasDia(entregas: Partial<EntregasDia>, antes: EntregasDia | null): string | null {
+  const { entregasQuantidade, entregasValorPago } = entregas;
+  if (entregasQuantidade === undefined || entregasValorPago === undefined) {
+    return antes === null ? "O fechamento agora pede as entregas do dia. Atualize a página para preencher." : null;
+  }
+  if (entregasObrigatorias(antes) && (entregasQuantidade === null || entregasValorPago === null)) {
+    return "Preencha a quantidade de entregas e o valor pago aos motoboys. Se não teve entrega, coloque 0.";
+  }
+  return null;
+}
+
 export const EXPLICACAO_VALOR_PAGO_ENTREGAS =
   "Soma do valor pago aos motoboys nos dias em que ele foi informado. É só acompanhamento: não desconta do faturamento e não entra na DRE por aqui, porque o gasto já entra pelo extrato.";
 export const EXPLICACAO_QUANTIDADE_ENTREGAS =

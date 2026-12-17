@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { bloqueioQuantidadeEntregas, custoMedioEntrega, resumirEntregas } from "./consolidado-entregas";
+import { bloqueioEntregasDia, bloqueioQuantidadeEntregas, custoMedioEntrega, resumirEntregas } from "./consolidado-entregas";
 import { consolidadoSchema } from "./validacao";
 
 const ref = vi.hoisted(() => ({ cliente: null as unknown }));
@@ -60,6 +60,23 @@ describe("entrada das entregas", () => {
 
   it("valor pago não mexe no faturamento nem na conferência", () => {
     expect(calcularTotais({ ...base, ...dia(12, 96.5) })).toEqual(calcularTotais(base));
+  });
+});
+
+describe("preenchimento obrigatório", () => {
+  it("lançamento novo exige os dois campos, e zero vale", () => {
+    expect(bloqueioEntregasDia(dia(null, null), null)).toContain("coloque 0");
+    expect(bloqueioEntregasDia(dia(12, null), null)).not.toBeNull();
+    expect(bloqueioEntregasDia(dia(null, 90), null)).not.toBeNull();
+    expect(bloqueioEntregasDia({}, null)).toContain("Atualize a página");
+    expect(bloqueioEntregasDia(dia(12, 96.5), null)).toBeNull();
+    expect(bloqueioEntregasDia(dia(0, 0), null)).toBeNull();
+  });
+
+  it("edição não apaga o que já foi informado, mas dia antigo sem entregas pode ser corrigido", () => {
+    expect(bloqueioEntregasDia(dia(null, null), dia(12, 96.5))).not.toBeNull();
+    expect(bloqueioEntregasDia(dia(null, null), dia(null, null))).toBeNull();
+    expect(bloqueioEntregasDia({}, dia(12, 96.5))).toBeNull();
   });
 });
 
