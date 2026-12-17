@@ -478,7 +478,12 @@ export function NovoLancamentoForm({
         {comEntregas && (
           <div className="rounded-lg border border-cinza-claro bg-branco p-4">
             <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-cinza-medio">
-              Entregas do dia (opcional)
+              Entregas do dia (opcional){" "}
+              {/* No título, e não ao lado do custo médio: ali o Tab do último campo abria o balão em cima do Salvar. */}
+              <DicaCalculo
+                rotulo="Como o custo médio por entrega é calculado"
+                texto={`Custo médio por entrega: ${EXPLICACAO_CUSTO_MEDIO_ENTREGA}`}
+              />
             </div>
             <p className="mb-3 text-xs text-cinza-medio">
               Para acompanhar o gasto com motoboy. Não muda o faturamento. Sem a informação, deixe em branco.
@@ -500,10 +505,7 @@ export function NovoLancamentoForm({
             </div>
             {bloqueioEntregas && <p className="mt-2 text-xs font-semibold text-vermelho">{bloqueioEntregas}</p>}
             <div className="mt-3 flex items-center justify-between border-t border-cinza-claro pt-3">
-              <span className="text-sm font-semibold text-cinza-medio">
-                Custo médio por entrega{" "}
-                <DicaCalculo rotulo="Como o custo médio é calculado" texto={EXPLICACAO_CUSTO_MEDIO_ENTREGA} />
-              </span>
+              <span className="text-sm font-semibold text-cinza-medio">Custo médio por entrega</span>
               <span className="font-display text-lg font-bold text-azul-noite">
                 {custoMedio === null || bloqueioEntregas ? "-" : brl(custoMedio)}
               </span>

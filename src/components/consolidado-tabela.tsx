@@ -29,7 +29,7 @@ function dataIsoValida(valor: string | null): string {
 }
 
 function NaoInformado() {
-  return <span className="text-xs text-cinza-medio">Não informado</span>;
+  return <span className="whitespace-nowrap text-xs text-cinza-medio">Não informado</span>;
 }
 
 type FiltroStatus = "todos" | "conferido" | "divergente";
