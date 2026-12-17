@@ -66,8 +66,8 @@ describe("entrada das entregas", () => {
 describe("preenchimento obrigatório", () => {
   it("lançamento novo exige os dois campos, e zero vale", () => {
     expect(bloqueioEntregasDia(dia(null, null), null)).toContain("coloque 0");
-    expect(bloqueioEntregasDia(dia(12, null), null)).not.toBeNull();
-    expect(bloqueioEntregasDia(dia(null, 90), null)).not.toBeNull();
+    expect(bloqueioEntregasDia(dia(12, null), null)).toBe("Falta preencher o valor pago aos motoboys. Se não teve entrega, coloque 0.");
+    expect(bloqueioEntregasDia(dia(null, 90), null)).toBe("Falta preencher a quantidade de entregas. Se não teve entrega, coloque 0.");
     expect(bloqueioEntregasDia({}, null)).toContain("Atualize a página");
     expect(bloqueioEntregasDia(dia(12, 96.5), null)).toBeNull();
     expect(bloqueioEntregasDia(dia(0, 0), null)).toBeNull();
