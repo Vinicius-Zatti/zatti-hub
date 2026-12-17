@@ -32,6 +32,7 @@ import { lerToursVistos } from "@/lib/tour/banco";
 import { ConviteInstalarApp } from "@/components/convite-instalar-app";
 import { lerAvaliacoesHabilitado } from "@/lib/avaliacoes/servidor";
 import { lerFreelancersHabilitado } from "@/lib/freelancers/servidor";
+import { lerEntregasHabilitado } from "@/lib/consolidado-vendas";
 
 export default async function AppLayout({
   children,
@@ -48,7 +49,7 @@ export default async function AppLayout({
   // Vigência anual (15/10/2026): depois da carência o cliente trava, sem perder dado. O master
   // nunca trava (vê a faixa para saber a situação do cliente).
   const navegacaoV2 = usaNavegacaoV2(acesso);
-  const [assinatura, conciliacaoHabilitada, toursVistos, avaliacoesHabilitado, freelancersVisivel] = await Promise.all([
+  const [assinatura, conciliacaoHabilitada, toursVistos, avaliacoesHabilitado, freelancersVisivel, comEntregas] = await Promise.all([
     acesso.areaInterna ? null : getAssinaturaAtual(acesso.organizacaoId),
     acesso.financeiroGerencialHabilitado && !acesso.areaInterna
       ? lerFlagsConciliacao(acesso.unidadeId).then((f) => f.habilitada)
@@ -62,6 +63,10 @@ export default async function AppLayout({
     // Freelancers (22/11/2026): gestão, master ou a operação que o dono liberou.
     !acesso.areaInterna && acesso.permissoes.freelancers !== "sem_acesso"
       ? lerFreelancersHabilitado(acesso.unidadeId)
+      : false,
+    // Quadro de entregas (17/12/2026): só troca o vídeo de ajuda; falha aqui não derruba o app.
+    !acesso.areaInterna && acesso.consolidadoVendasHabilitado
+      ? lerEntregasHabilitado(acesso.unidadeId).catch(() => false)
       : false,
   ]);
   if (assinatura?.situacao.tipo === "bloqueada" && acesso.role !== "master") redirect("/assinatura-vencida");
@@ -131,6 +136,7 @@ export default async function AppLayout({
               entradasBusca={montarEntradasBusca(itensRestaurante, acoesDisponiveis(itensRestaurante, podeGerir))}
               unidadeNome={acesso.unidadeNome}
               toursVistos={toursVistos}
+              comEntregas={comEntregas}
             >
               {conteudo}
             </EstruturaAplicativoV2>

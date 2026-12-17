@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { ModalFlutuante } from "@/components/modal-flutuante";
-import { ehVideoHorizontal, VIDEOS_AJUDA, type IdVideoAjuda } from "@/lib/videos-ajuda/regras";
+import { ehVideoHorizontal, VIDEOS_AJUDA, videosDaUnidade, type CatalogoVideos, type IdVideoAjuda } from "@/lib/videos-ajuda/regras";
 
 // Vídeos explicativos dentro do app (26/10/2026). Um player só para o shell da
 // Navegação V2, no mesmo `ModalFlutuante` do convite de instalar (PR #56):
@@ -13,20 +13,27 @@ import { ehVideoHorizontal, VIDEOS_AJUDA, type IdVideoAjuda } from "@/lib/videos
 
 const AbrirVideoContexto = createContext<((id: IdVideoAjuda) => void) | null>(null);
 
+/** Vídeos da unidade aberta (o de "Novo lançamento" muda com o quadro de entregas). */
+const CatalogoContexto = createContext<CatalogoVideos>(VIDEOS_AJUDA);
+
+export function useCatalogoVideos(): CatalogoVideos {
+  return useContext(CatalogoContexto);
+}
+
 /** Abre o player do vídeo; null fora do shell da Navegação V2 (aí o atalho não aparece). */
 export function useAbrirVideoAjuda() {
   return useContext(AbrirVideoContexto);
 }
 
-export function VideosAjudaProvider({ children }: { children: React.ReactNode }) {
+export function VideosAjudaProvider({ children, comEntregas = false }: { children: React.ReactNode; comEntregas?: boolean }) {
+  const catalogo = videosDaUnidade(comEntregas);
   const [aberto, setAberto] = useState<IdVideoAjuda | null>(null);
-  const abrir = useCallback((id: IdVideoAjuda) => setAberto(id), []);
-  const video = aberto ? VIDEOS_AJUDA[aberto] : null;
+  const video = aberto ? catalogo[aberto] : null;
   const horizontal = video !== null && ehVideoHorizontal(video);
 
   return (
-    <AbrirVideoContexto.Provider value={abrir}>
-      {children}
+    <AbrirVideoContexto.Provider value={setAberto}>
+      <CatalogoContexto.Provider value={catalogo}>{children}</CatalogoContexto.Provider>
       {/* Vídeo deitado (Criar cotação, Editor de espelhos): caixa larga no desktop e
           no celular deitado; com o celular em pé ele ocupa a largura e fica pequeno,
           por isso a abertura do vídeo pede para virar o celular. */}
@@ -133,6 +140,7 @@ export function CartaoBoasVindas({ aoFechar }: { aoFechar: () => void }) {
 /** Link discreto no começo da tela; o (?) do cabeçalho abre o mesmo vídeo (`videoDaTela`). */
 export function LinkVideoAjuda({ id, pergunta }: { id: IdVideoAjuda; pergunta: string }) {
   const abrirVideo = useAbrirVideoAjuda();
+  const catalogo = useCatalogoVideos();
   if (!abrirVideo) return null;
   return (
     <button
@@ -142,7 +150,7 @@ export function LinkVideoAjuda({ id, pergunta }: { id: IdVideoAjuda; pergunta: s
     >
       <IconePlay className="h-4 w-4" />
       <span>
-        {pergunta} <span className="whitespace-nowrap">Ver o vídeo ({VIDEOS_AJUDA[id].duracao})</span>
+        {pergunta} <span className="whitespace-nowrap">Ver o vídeo ({catalogo[id].duracao})</span>
       </span>
     </button>
   );
