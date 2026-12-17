@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { bloqueioQuantidadeEntregas, custoMedioEntrega, resumirEntregas } from "./consolidado-entregas";
 import { consolidadoSchema } from "./validacao";
 
-vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
-const { calcularTotais } = await import("./consolidado-vendas");
+const ref = vi.hoisted(() => ({ cliente: null as unknown }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ref.cliente }));
+const { calcularTotais, editarConsolidado, lerEntregasHabilitado } = await import("./consolidado-vendas");
 
 const dia = (entregasQuantidade: number | null, entregasValorPago: number | null) => ({ entregasQuantidade, entregasValorPago });
 
@@ -59,5 +60,45 @@ describe("entrada das entregas", () => {
 
   it("valor pago não mexe no faturamento nem na conferência", () => {
     expect(calcularTotais({ ...base, ...dia(12, 96.5) })).toEqual(calcularTotais(base));
+  });
+});
+
+describe("quadro ligado por unidade", () => {
+  function responder(resposta: { data: unknown; error: { code?: string; message: string } | null }) {
+    const b = { select: () => b, eq: () => b, maybeSingle: async () => resposta };
+    ref.cliente = { from: () => b };
+  }
+
+  it("segue a chave da unidade e conta como desligado antes de o SQL rodar", async () => {
+    responder({ data: { consolidado_entregas_habilitado: true }, error: null });
+    expect(await lerEntregasHabilitado("u1")).toBe(true);
+    responder({ data: { consolidado_entregas_habilitado: false }, error: null });
+    expect(await lerEntregasHabilitado("u1")).toBe(false);
+    responder({ data: null, error: { code: "42703", message: "column does not exist" } });
+    expect(await lerEntregasHabilitado("u1")).toBe(false);
+  });
+
+  it("outra falha de leitura sobe como erro", async () => {
+    responder({ data: null, error: { code: "57014", message: "timeout" } });
+    await expect(lerEntregasHabilitado("u1")).rejects.toThrow("timeout");
+  });
+
+  it("edição sem o quadro não toca nas colunas de entregas; com ele, grava até o vazio", async () => {
+    const gravados: Record<string, unknown>[] = [];
+    const b = {
+      update: (linha: Record<string, unknown>) => (gravados.push(linha), b),
+      eq: () => b,
+      then: (ok: (r: unknown) => unknown) => Promise.resolve({ error: { code: "23505", message: "para aqui" } }).then(ok),
+    };
+    ref.cliente = { from: () => b };
+    const valores = {
+      credito: 100, debito: 0, pix: 0, dinheiro: 0, valeAlimentacao: 0, salao: 100, deliveryProprio: 0, ifood: 0, food99: 0,
+    };
+    const params = { unidadeId: "u1", id: "1", valores, atualizadoPor: "p" };
+    await editarConsolidado(params);
+    await editarConsolidado({ ...params, entregas: dia(null, null) });
+    expect(gravados[0]).not.toHaveProperty("entregas_quantidade");
+    expect(gravados[0]).not.toHaveProperty("entregas_valor_pago");
+    expect(gravados[1]).toMatchObject({ entregas_quantidade: null, entregas_valor_pago: null });
   });
 });

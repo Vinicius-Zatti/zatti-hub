@@ -51,6 +51,10 @@ export function CampoNumero({
     <input
       type="text"
       inputMode="decimal"
+      // No opcional, vazio passa; texto que não é número barra o envio do formulário
+      // em vez de ser salvo como não informado.
+      pattern={opcional ? "\\s*(R\\$\\s*)?[\\d.]*(,\\d*)?\\s*" : undefined}
+      title={opcional ? "Digite só o número, como 12 ou 96,50" : undefined}
       value={texto}
       onFocus={aoFocar}
       onChange={(e) => aoAlterar(e.target.value)}
