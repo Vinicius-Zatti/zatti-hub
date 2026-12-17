@@ -89,7 +89,7 @@ export function NovoLancamentoForm({
   existente,
   userId,
   unidadeId,
-  janela,
+  janela: janelaInicial,
   diasLancados,
   podeEditarLancado = false,
 }: {
@@ -107,7 +107,7 @@ export function NovoLancamentoForm({
   unidadeId?: string;
 }) {
   const router = useRouter();
-  const [dataISO, setDataISO] = useState(existente?.data ?? janela?.ate ?? hojeIsoBrasil());
+  const [dataISO, setDataISO] = useState(existente?.data ?? janelaInicial?.ate ?? hojeIsoBrasil());
   const [campos, setCampos] = useState<Campos>(
     existente
       ? {
@@ -136,7 +136,11 @@ export function NovoLancamentoForm({
   // mudam de dia junto e não sobram como rascunho do dia errado.
   const chaveGravada = useRef<string | null>(null);
 
-  const idLancado = !existente ? diasLancados?.[dataISO] : undefined;
+  // Tela aberta de um dia para o outro: o "hoje" do limite anda junto.
+  const hojeAgora = hojeIsoBrasil();
+  const janela = janelaInicial && { ...janelaInicial, ate: hojeAgora > janelaInicial.ate ? hojeAgora : janelaInicial.ate };
+  // Durante o salvar, a lista já volta com o dia recém-lançado: não é aviso.
+  const idLancado = !existente && !isPending ? diasLancados?.[dataISO] : undefined;
   const avisoJaExiste = jaExiste ?? (idLancado ? { idExistente: idLancado, podeEditar: podeEditarLancado } : null);
   const bloqueioData = janela && dataISO && dataISO !== existente?.data ? bloqueioDataLancamento(janela, dataISO) : null;
 
@@ -157,6 +161,8 @@ export function NovoLancamentoForm({
   function recuperarRascunho() {
     if (camposRascunho) {
       setCampos(camposRascunho);
+      // Passa a ser o rascunho desta tela: se a data mudar, ele muda de dia junto.
+      chaveGravada.current = chave;
       ativar("Você tem um lançamento não salvo. Se sair agora, ele se perde.");
     }
     setRascunhoResolvido(true);
