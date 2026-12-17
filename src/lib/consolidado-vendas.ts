@@ -3,6 +3,7 @@ import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
 import type { ConsolidadoVenda } from "@/lib/types";
 import type { Role } from "@/lib/acesso";
 import { janelaLancamento, type JanelaLancamento } from "@/lib/consolidado-data";
+import type { EntregasDia } from "@/lib/consolidado-entregas";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 
 export type EntradaConsolidado = {
@@ -68,6 +69,8 @@ type ConsolidadoRow = {
   delivery_proprio: number;
   ifood: number;
   food99: number;
+  entregas_quantidade?: number | null;
+  entregas_valor_pago?: number | null;
   total_formas_pagamento: number;
   total_canais: number;
   total_marketplaces: number;
@@ -112,6 +115,8 @@ function rowToConsolidado(row: ConsolidadoRow, nomes: Map<string, string>): Cons
     deliveryProprio: Number(row.delivery_proprio),
     ifood: Number(row.ifood),
     food99: Number(row.food99),
+    entregasQuantidade: row.entregas_quantidade ?? null,
+    entregasValorPago: row.entregas_valor_pago == null ? null : Number(row.entregas_valor_pago),
     totalFormasPagamento: Number(row.total_formas_pagamento),
     totalCanais: Number(row.total_canais),
     totalMarketplaces: Number(row.total_marketplaces),
@@ -143,6 +148,30 @@ function valoresToRow(valores: EntradaConsolidado, totais: TotaisConsolidado) {
     diferenca: totais.diferenca,
     status: totais.status,
   };
+}
+
+/** Só entra na gravação quando a unidade usa o quadro de entregas: assim editar o
+ * dia com o quadro desligado não apaga o que já estava informado, e o app segue
+ * salvando enquanto a migração 20261217170000 não rodar. */
+function entregasToRow(entregas: EntregasDia | undefined) {
+  if (!entregas) return {};
+  return { entregas_quantidade: entregas.entregasQuantidade, entregas_valor_pago: entregas.entregasValorPago };
+}
+
+/** Quadro "Entregas do dia" ligado na unidade (`consolidado_entregas_habilitado`).
+ * Coluna ainda não criada no banco = desligado; outra falha sobe como erro. */
+export async function lerEntregasHabilitado(unidadeId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("unidades")
+    .select("consolidado_entregas_habilitado")
+    .eq("id", unidadeId)
+    .maybeSingle();
+  if (error) {
+    if (error.code === "42703") return false;
+    throw new Error(error.message);
+  }
+  return (data as { consolidado_entregas_habilitado?: boolean } | null)?.consolidado_entregas_habilitado === true;
 }
 
 /** Datas que a pessoa pode lançar agora. O mês fechado vem da função do banco
@@ -218,6 +247,8 @@ export async function criarConsolidado(params: {
   unidadeId: string;
   data: string;
   valores: EntradaConsolidado;
+  /** Ausente = unidade sem o quadro de entregas. */
+  entregas?: EntregasDia;
   criadoPor: string;
 }): Promise<{ ok: true; consolidado: ConsolidadoVenda } | { ok: false; erro: "ja_existe" }> {
   const supabase = await createClient();
@@ -229,6 +260,7 @@ export async function criarConsolidado(params: {
       unidade_id: params.unidadeId,
       data: params.data,
       ...valoresToRow(params.valores, totais),
+      ...entregasToRow(params.entregas),
       criado_por: params.criadoPor,
     })
     .select("id")
@@ -254,6 +286,8 @@ export async function editarConsolidado(params: {
   unidadeId: string;
   id: string;
   valores: EntradaConsolidado;
+  /** Ausente = não mexe no que já estava informado. */
+  entregas?: EntregasDia;
   atualizadoPor: string;
   novaData?: string;
 }): Promise<{ ok: true; consolidado: ConsolidadoVenda } | { ok: false; erro: "ja_existe" }> {
@@ -264,6 +298,7 @@ export async function editarConsolidado(params: {
     .from("consolidados_vendas")
     .update({
       ...valoresToRow(params.valores, totais),
+      ...entregasToRow(params.entregas),
       ...(params.novaData ? { data: params.novaData } : {}),
       atualizado_por: params.atualizadoPor,
       atualizado_em: new Date().toISOString(),

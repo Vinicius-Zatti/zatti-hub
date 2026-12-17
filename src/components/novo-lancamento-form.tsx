@@ -13,6 +13,13 @@ import {
 import type { ConsolidadoVenda } from "@/lib/types";
 import { bloqueioDataLancamento, type JanelaLancamento } from "@/lib/consolidado-data";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
+import {
+  bloqueioQuantidadeEntregas,
+  custoMedioEntrega,
+  entregasObrigatorias,
+  EXPLICACAO_CUSTO_MEDIO_ENTREGA,
+} from "@/lib/consolidado-entregas";
+import { DicaCalculo } from "@/components/dica-calculo";
 import { useGuardaEdicao } from "@/components/guarda-edicao";
 import { mensagemFalhaChamada } from "@/lib/erro-chamada";
 import {
@@ -38,6 +45,9 @@ type Campos = {
   deliveryProprio: number | null;
   ifood: number | null;
   food99: number | null;
+  /** Vazio = não informado, nunca zero. */
+  entregasQuantidade: number | null;
+  entregasValorPago: number | null;
 };
 
 const ZERADOS: Campos = {
@@ -50,6 +60,8 @@ const ZERADOS: Campos = {
   deliveryProprio: 0,
   ifood: 0,
   food99: 0,
+  entregasQuantidade: null,
+  entregasValorPago: null,
 };
 
 function num(v: number | null): number {
@@ -59,7 +71,8 @@ function num(v: number | null): number {
 const CHAVES_CAMPOS = Object.keys(ZERADOS) as (keyof Campos)[];
 
 function todosZerados(campos: Campos): boolean {
-  return CHAVES_CAMPOS.every((c) => num(campos[c]) === 0);
+  // Nas entregas, zero digitado é informação e vale guardar no rascunho.
+  return CHAVES_CAMPOS.every((c) => campos[c] === null || campos[c] === ZERADOS[c]);
 }
 
 function camposDoRascunho(bruto: unknown): Campos | null {
@@ -92,6 +105,7 @@ export function NovoLancamentoForm({
   janela: janelaInicial,
   diasLancados,
   podeEditarLancado = false,
+  comEntregas = false,
 }: {
   existente?: ConsolidadoVenda;
   /** Datas que podem ser escolhidas; sem isso a data fica travada. A action e o
@@ -101,6 +115,8 @@ export function NovoLancamentoForm({
    * a pessoa digitar tudo. */
   diasLancados?: Record<string, string>;
   podeEditarLancado?: boolean;
+  /** Mostra o quadro "Entregas do dia" (ligado por unidade, 17/12/2026). */
+  comEntregas?: boolean;
   /** Só no lançamento novo: usuário e unidade separam o rascunho guardado
    * no navegador (outro usuário no mesmo aparelho não herda os valores). */
   userId?: string;
@@ -120,6 +136,8 @@ export function NovoLancamentoForm({
           deliveryProprio: existente.deliveryProprio,
           ifood: existente.ifood,
           food99: existente.food99,
+          entregasQuantidade: existente.entregasQuantidade,
+          entregasValorPago: existente.entregasValorPago,
         }
       : ZERADOS
   );
@@ -178,6 +196,9 @@ export function NovoLancamentoForm({
   const totalCanais = num(campos.salao) + num(campos.deliveryProprio);
   const totalMarketplaces = num(campos.ifood) + num(campos.food99);
   const faturamentoTotal = totalCanais + totalMarketplaces;
+  const custoMedio = custoMedioEntrega(campos);
+  const exigeEntregas = entregasObrigatorias(existente ?? null);
+  const bloqueioEntregas = comEntregas ? bloqueioQuantidadeEntregas(campos.entregasQuantidade) : null;
 
   function atualizarCampo(campo: keyof Campos, valor: number | null) {
     const novos = { ...campos, [campo]: valor };
@@ -238,6 +259,9 @@ export function NovoLancamentoForm({
       deliveryProprio: num(campos.deliveryProprio),
       ifood: num(campos.ifood),
       food99: num(campos.food99),
+      ...(comEntregas
+        ? { entregasQuantidade: campos.entregasQuantidade, entregasValorPago: campos.entregasValorPago }
+        : {}),
       confirmarDivergencia,
     };
   }
@@ -453,6 +477,49 @@ export function NovoLancamentoForm({
           <span className="font-display text-xl font-bold text-ambar">{brl(faturamentoTotal)}</span>
         </div>
 
+        {comEntregas && (
+          <div className="rounded-lg border border-cinza-claro bg-branco p-4">
+            <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-cinza-medio">
+              Entregas do dia{" "}
+              {/* No título, e não ao lado do custo médio: ali o Tab do último campo abria o balão em cima do Salvar. */}
+              <DicaCalculo
+                rotulo="Como o custo médio por entrega é calculado"
+                texto={`Custo médio por entrega: ${EXPLICACAO_CUSTO_MEDIO_ENTREGA}`}
+              />
+            </div>
+            <p className="mb-3 text-xs text-cinza-medio">
+              Para acompanhar o gasto com motoboy. Não muda o faturamento.{" "}
+              {exigeEntregas
+                ? "Se não teve entrega, coloque 0."
+                : "Este dia foi lançado sem as entregas: se não tiver a informação, deixe em branco."}
+            </p>
+            <div className="flex flex-col gap-3">
+              <CampoLinha
+                label="Quantidade de entregas"
+                value={campos.entregasQuantidade}
+                onChange={(v) => atualizarCampo("entregasQuantidade", v)}
+                decimais={bloqueioEntregas ? 2 : 0}
+                opcional={!exigeEntregas}
+                obrigatorio={exigeEntregas}
+              />
+              <CampoLinha
+                label="Valor pago aos motoboys"
+                value={campos.entregasValorPago}
+                onChange={(v) => atualizarCampo("entregasValorPago", v)}
+                opcional={!exigeEntregas}
+                obrigatorio={exigeEntregas}
+              />
+            </div>
+            {bloqueioEntregas && <p className="mt-2 text-xs font-semibold text-vermelho">{bloqueioEntregas}</p>}
+            <div className="mt-3 flex items-center justify-between border-t border-cinza-claro pt-3">
+              <span className="text-sm font-semibold text-cinza-medio">Custo médio por entrega</span>
+              <span className="font-display text-lg font-bold text-azul-noite">
+                {custoMedio === null || bloqueioEntregas ? "-" : brl(custoMedio)}
+              </span>
+            </div>
+          </div>
+        )}
+
         {avisoJaExiste && (
           <div className="rounded-lg border border-ambar/60 bg-ambar/10 p-4 text-sm text-cinza">
             Já existe um lançamento pra essa data.{" "}
@@ -473,7 +540,7 @@ export function NovoLancamentoForm({
 
         <button
           type="submit"
-          disabled={isPending || !!avisoJaExiste || !!bloqueioData}
+          disabled={isPending || !!avisoJaExiste || !!bloqueioData || !!bloqueioEntregas}
           className="w-full rounded-lg bg-ambar px-4 py-3.5 text-sm font-bold text-azul-noite disabled:opacity-50"
         >
           {isPending ? "Salvando..." : "Salvar"}
@@ -497,11 +564,17 @@ function CampoLinha({
   value,
   onChange,
   cor,
+  decimais,
+  opcional,
+  obrigatorio,
 }: {
   label: string;
   value: number | null;
   onChange: (v: number | null) => void;
   cor?: string;
+  decimais?: number;
+  opcional?: boolean;
+  obrigatorio?: boolean;
 }) {
   return (
     <label className="flex items-center justify-between gap-3 text-sm text-cinza">
@@ -509,7 +582,14 @@ function CampoLinha({
         {cor && <span className="h-2.5 w-2.5 rounded-full border border-black/10" style={{ backgroundColor: cor }} />}
         {label}
       </span>
-      <CampoNumero value={value} onChange={onChange} className="w-32" />
+      <CampoNumero
+        value={value}
+        onChange={onChange}
+        className="w-32"
+        decimais={decimais}
+        opcional={opcional}
+        obrigatorio={obrigatorio}
+      />
     </label>
   );
 }

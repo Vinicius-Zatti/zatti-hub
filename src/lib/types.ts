@@ -184,6 +184,9 @@ export type ConsolidadoVenda = {
   deliveryProprio: number;
   ifood: number;
   food99: number;
+  /** Entregas do dia e valor pago aos motoboys; nulo = não informado. */
+  entregasQuantidade: number | null;
+  entregasValorPago: number | null;
   totalFormasPagamento: number;
   totalCanais: number;
   totalMarketplaces: number;

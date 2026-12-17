@@ -361,6 +361,9 @@ export const consolidadoSchema = z
     deliveryProprio: valorConsolidado,
     ifood: valorConsolidado,
     food99: valorConsolidado,
+    // Opcionais (17/12/2026): nulo ou ausente = não informado.
+    entregasQuantidade: z.number().int().min(0).max(LIMITE_QUANTIDADE).nullable().optional(),
+    entregasValorPago: valorConsolidado.nullable().optional(),
   })
   .strict();
 

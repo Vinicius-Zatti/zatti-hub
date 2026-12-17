@@ -8,6 +8,7 @@ import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { FiltroPeriodo, type PeriodoAplicado } from "@/components/filtro-periodo";
 import { DicaCalculo } from "@/components/dica-calculo";
 import { DiferencaCaixa } from "@/components/diferenca-caixa";
+import { ResumoEntregasPeriodo } from "@/components/resumo-entregas-periodo";
 import { EXPLICACAO_DIFERENCA_CAIXA } from "@/lib/consolidado-diferenca";
 
 function brl(n: number): string {
@@ -27,6 +28,10 @@ function dataIsoValida(valor: string | null): string {
   return valor && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : "";
 }
 
+function NaoInformado() {
+  return <span className="whitespace-nowrap text-xs text-cinza-medio">Não informado</span>;
+}
+
 type FiltroStatus = "todos" | "conferido" | "divergente";
 
 /** Histórico de fechamentos diários, com filtro por período (De/Até ou
@@ -35,9 +40,12 @@ type FiltroStatus = "todos" | "conferido" | "divergente";
 export function ConsolidadoTabela({
   lancamentos,
   podeEditar,
+  comEntregas = false,
 }: {
   lancamentos: ConsolidadoVenda[];
   podeEditar: boolean;
+  /** Mostra o resumo e as colunas de entregas (ligado por unidade). */
+  comEntregas?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -62,7 +70,7 @@ export function ConsolidadoTabela({
   }, [lancamentos, periodo, status]);
 
   const divergentesNoFiltro = filtrados.filter((l) => l.status === "divergente").length;
-  const totalColunas = 12;
+  const totalColunas = comEntregas ? 14 : 12;
 
   return (
     <div className="flex flex-col gap-4 pb-10">
@@ -72,6 +80,8 @@ export function ConsolidadoTabela({
       </div>
 
       <FiltroPeriodo lancamentos={lancamentos} onAplicar={setPeriodo} inicial={periodoInicial} />
+
+      {comEntregas && <ResumoEntregasPeriodo lancamentos={lancamentos} periodo={periodo} />}
 
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-cinza-claro bg-branco p-4">
         <label className="flex flex-col gap-1 text-xs font-semibold text-cinza-medio">
@@ -97,7 +107,7 @@ export function ConsolidadoTabela({
       </div>
 
       <TabelaRolavel className="max-h-[70vh] rounded-lg border border-cinza-claro bg-branco" ariaLabel="Histórico do consolidado de vendas">
-        <table className="w-full min-w-[1260px] text-sm">
+        <table className={`w-full text-sm ${comEntregas ? "min-w-[1440px]" : "min-w-[1260px]"}`}>
           <thead>
             <tr className="bg-azul-petroleo text-branco">
               <Th fixo>{podeEditar ? "Data / ação" : "Data"}</Th>
@@ -107,6 +117,8 @@ export function ConsolidadoTabela({
               <Th align="right">iFood</Th>
               <Th align="right">99Food</Th>
               <Th align="right">Faturamento total</Th>
+              {comEntregas && <Th align="right">Entregas</Th>}
+              {comEntregas && <Th align="right">Pago aos motoboys</Th>}
               <Th align="right">Total canais próprios</Th>
               <Th align="right">
                 Diferença (sobra/falta) <DicaCalculo rotulo="Como a diferença é calculada" texto={EXPLICACAO_DIFERENCA_CAIXA} />
@@ -148,6 +160,16 @@ export function ConsolidadoTabela({
                 <td className="px-3 py-2 text-right font-bold tabular-nums text-azul-noite">
                   {brl(l.faturamentoTotal)}
                 </td>
+                {comEntregas && (
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {l.entregasQuantidade?.toLocaleString("pt-BR") ?? <NaoInformado />}
+                  </td>
+                )}
+                {comEntregas && (
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {l.entregasValorPago === null ? <NaoInformado /> : brl(l.entregasValorPago)}
+                  </td>
+                )}
                 <td className="px-3 py-2 text-right tabular-nums">{brl(l.totalCanais)}</td>
                 <td className="px-3 py-2 text-right">
                   <DiferencaCaixa totalFormasPagamento={l.totalFormasPagamento} totalCanais={l.totalCanais} />
