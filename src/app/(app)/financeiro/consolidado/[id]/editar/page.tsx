@@ -1,5 +1,5 @@
 import { requireGestaoConsolidado } from "@/lib/acesso";
-import { getConsolidadoPorId } from "@/lib/consolidado-vendas";
+import { getConsolidadoPorId, lerEntregasHabilitado } from "@/lib/consolidado-vendas";
 import { podeTrocarDataLancada } from "@/lib/consolidado-data";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { NovoLancamentoForm } from "@/components/novo-lancamento-form";
@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 export default async function EditarConsolidadoPage({ params }: { params: Promise<{ id: string }> }) {
   const acesso = await requireGestaoConsolidado();
   const { id } = await params;
-  const consolidado = await getConsolidadoPorId(acesso.unidadeId, id);
+  const [consolidado, comEntregas] = await Promise.all([
+    getConsolidadoPorId(acesso.unidadeId, id),
+    lerEntregasHabilitado(acesso.unidadeId),
+  ]);
 
   if (!consolidado) {
     return (
@@ -22,6 +25,7 @@ export default async function EditarConsolidadoPage({ params }: { params: Promis
   return (
     <NovoLancamentoForm
       existente={consolidado}
+      comEntregas={comEntregas}
       janela={podeTrocarDataLancada(acesso.role) ? { de: null, ate: hojeIsoBrasil() } : undefined}
     />
   );

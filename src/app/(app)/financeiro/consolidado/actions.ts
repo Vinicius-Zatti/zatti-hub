@@ -13,9 +13,11 @@ import {
   editarConsolidado,
   getConsolidadoPorData,
   getConsolidadoPorId,
+  lerEntregasHabilitado,
   type EntradaConsolidado,
   type TotaisConsolidado,
 } from "@/lib/consolidado-vendas";
+import type { EntregasDia } from "@/lib/consolidado-entregas";
 import { bloqueioDataLancamento, bloqueioTrocaDataConsolidado } from "@/lib/consolidado-data";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { revalidatePath } from "next/cache";
@@ -23,7 +25,7 @@ import { consolidadoSchema, idUuidSchema, validarEntrada } from "@/lib/validacao
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
 import { mensagemErroPublica } from "@/lib/erros";
 
-export type EntradaForm = EntradaConsolidado & {
+export type EntradaForm = EntradaConsolidado & Partial<EntregasDia> & {
   data: string;
   confirmarDivergencia: boolean;
 };
@@ -52,6 +54,16 @@ function extrairValores(input: EntradaForm): EntradaConsolidado {
     ifood: input.ifood,
     food99: input.food99,
   };
+}
+
+/** Entregas só são gravadas onde o quadro está ligado. Campo ausente (tela aberta
+ * antes da atualização do app) não apaga o que já estava informado. */
+async function extrairEntregas(
+  unidadeId: string,
+  { entregasQuantidade, entregasValorPago }: Partial<EntregasDia>,
+): Promise<EntregasDia | undefined> {
+  if (entregasQuantidade === undefined || entregasValorPago === undefined) return undefined;
+  return (await lerEntregasHabilitado(unidadeId)) ? { entregasQuantidade, entregasValorPago } : undefined;
 }
 
 /** Operacional e Gestão cadastram (igual Contagem hoje usa `getAcessoAtual`
@@ -88,6 +100,7 @@ export async function criarConsolidadoAction(input: EntradaForm): Promise<Result
       unidadeId: acesso.unidadeId,
       data: entrada.data,
       valores,
+      entregas: await extrairEntregas(acesso.unidadeId, entrada),
       criadoPor: acesso.userId,
     });
     if (!resultado.ok) {
@@ -152,6 +165,7 @@ export async function editarConsolidadoAction(id: string, input: EntradaForm): P
       unidadeId: acesso.unidadeId,
       id: idValidado,
       valores,
+      entregas: await extrairEntregas(acesso.unidadeId, entrada),
       atualizadoPor: acesso.userId,
       novaData: trocaData ? entrada.data : undefined,
     });

@@ -13,11 +13,15 @@ export function CampoNumero({
   onChange,
   className = "",
   decimais = 2,
+  opcional = false,
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
   className?: string;
   decimais?: number;
+  /** Vazio é resposta válida: não destaca o campo em âmbar. Texto que não vira
+   * número continua destacado. */
+  opcional?: boolean;
 }) {
   // null = não está em edição (mostra o valor formatado vindo das props)
   const [edicao, setEdicao] = useState<string | null>(null);
@@ -52,7 +56,7 @@ export function CampoNumero({
       onChange={(e) => aoAlterar(e.target.value)}
       onBlur={aoDesfocar}
       className={`rounded border px-1.5 py-1 text-right ${
-        value === null ? VAZIO_CLASSE : NORMAL_CLASSE
+        value === null && !(opcional && texto.trim() === "") ? VAZIO_CLASSE : NORMAL_CLASSE
       } ${className}`}
     />
   );
