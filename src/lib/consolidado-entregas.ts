@@ -55,6 +55,15 @@ export function entregasObrigatorias(antes: EntregasDia | null): boolean {
   return antes === null || antes.entregasQuantidade !== null || antes.entregasValorPago !== null;
 }
 
+/** O que falta preencher, pelo nome do campo; `null` quando não falta nada. */
+export function faltaNasEntregas({ entregasQuantidade, entregasValorPago }: EntregasDia): string | null {
+  const falta = [
+    entregasQuantidade === null ? "a quantidade de entregas" : null,
+    entregasValorPago === null ? "o valor pago aos motoboys" : null,
+  ].filter(Boolean);
+  return falta.length === 0 ? null : `Falta preencher ${falta.join(" e ")}. Se não teve entrega, coloque 0.`;
+}
+
 /** `null` quando as entregas podem ser salvas; senão a mensagem para a tela. Na
  * edição, campo ausente (tela aberta antes da atualização) não apaga nada e passa. */
 export function bloqueioEntregasDia(entregas: Partial<EntregasDia>, antes: EntregasDia | null): string | null {
@@ -62,10 +71,7 @@ export function bloqueioEntregasDia(entregas: Partial<EntregasDia>, antes: Entre
   if (entregasQuantidade === undefined || entregasValorPago === undefined) {
     return antes === null ? "O fechamento agora pede as entregas do dia. Atualize a página para preencher." : null;
   }
-  if (entregasObrigatorias(antes) && (entregasQuantidade === null || entregasValorPago === null)) {
-    return "Preencha a quantidade de entregas e o valor pago aos motoboys. Se não teve entrega, coloque 0.";
-  }
-  return null;
+  return entregasObrigatorias(antes) ? faltaNasEntregas({ entregasQuantidade, entregasValorPago }) : null;
 }
 
 export const EXPLICACAO_VALOR_PAGO_ENTREGAS =

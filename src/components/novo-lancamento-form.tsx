@@ -17,6 +17,7 @@ import {
   bloqueioQuantidadeEntregas,
   custoMedioEntrega,
   entregasObrigatorias,
+  faltaNasEntregas,
   EXPLICACAO_CUSTO_MEDIO_ENTREGA,
 } from "@/lib/consolidado-entregas";
 import { DicaCalculo } from "@/components/dica-calculo";
@@ -148,6 +149,8 @@ export function NovoLancamentoForm({
   } | null>(null);
   const [jaExiste, setJaExiste] = useState<{ idExistente: string; podeEditar: boolean } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // Tentou salvar sem as entregas: o quadro diz o que falta, pelo nome.
+  const [tentouSemEntregas, setTentouSemEntregas] = useState(false);
   const [isPending, startTransition] = useTransition();
   const { ativar, desativar } = useGuardaEdicao();
   // Chave em que ESTA tela guardou o rascunho: ao trocar a data, os valores
@@ -198,6 +201,7 @@ export function NovoLancamentoForm({
   const faturamentoTotal = totalCanais + totalMarketplaces;
   const custoMedio = custoMedioEntrega(campos);
   const exigeEntregas = entregasObrigatorias(existente ?? null);
+  const faltaEntregas = tentouSemEntregas && exigeEntregas ? faltaNasEntregas(campos) : null;
   const bloqueioEntregas = comEntregas ? bloqueioQuantidadeEntregas(campos.entregasQuantidade) : null;
 
   function atualizarCampo(campo: keyof Campos, valor: number | null) {
@@ -478,7 +482,10 @@ export function NovoLancamentoForm({
         </div>
 
         {comEntregas && (
-          <div className="rounded-lg border border-cinza-claro bg-branco p-4">
+          <div
+            className="rounded-lg border border-cinza-claro bg-branco p-4"
+            onInvalidCapture={() => setTentouSemEntregas(true)}
+          >
             <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-cinza-medio">
               Entregas do dia{" "}
               {/* No título, e não ao lado do custo médio: ali o Tab do último campo abria o balão em cima do Salvar. */}
@@ -510,7 +517,11 @@ export function NovoLancamentoForm({
                 obrigatorio={exigeEntregas}
               />
             </div>
-            {bloqueioEntregas && <p className="mt-2 text-xs font-semibold text-vermelho">{bloqueioEntregas}</p>}
+            {(bloqueioEntregas ?? faltaEntregas) && (
+              <p role="alert" className="mt-2 text-xs font-semibold text-vermelho">
+                {bloqueioEntregas ?? faltaEntregas}
+              </p>
+            )}
             <div className="mt-3 flex items-center justify-between border-t border-cinza-claro pt-3">
               <span className="text-sm font-semibold text-cinza-medio">Custo médio por entrega</span>
               <span className="font-display text-lg font-bold text-azul-noite">
