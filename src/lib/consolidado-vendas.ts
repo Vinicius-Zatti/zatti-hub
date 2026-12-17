@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
 import type { ConsolidadoVenda } from "@/lib/types";
+import type { Role } from "@/lib/acesso";
+import { janelaLancamento, type JanelaLancamento } from "@/lib/consolidado-data";
+import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 
 export type EntradaConsolidado = {
   credito: number;
@@ -140,6 +143,39 @@ function valoresToRow(valores: EntradaConsolidado, totais: TotaisConsolidado) {
     diferenca: totais.diferenca,
     status: totais.status,
   };
+}
+
+/** Datas que a pessoa pode lançar agora. O mês fechado vem da função do banco
+ * (`periodo_financeiro_fechado`) e não de `fin_fechamentos`, que o acesso sem
+ * Financeiro não lê. `get: true`: é só leitura, e assim o cliente tenta de novo
+ * sozinho numa queda passageira. */
+export async function carregarJanelaLancamento(unidadeId: string, role: Role): Promise<JanelaLancamento> {
+  const hoje = hojeIsoBrasil();
+  if (role === "master") return janelaLancamento(role, hoje, new Set());
+  const supabase = await createClient();
+  const [ano, mes] = hoje.split("-").map(Number);
+  const mesAnterior = mes === 1 ? `${ano - 1}-12` : `${ano}-${String(mes - 1).padStart(2, "0")}`;
+  const meses = [mesAnterior, hoje.slice(0, 7)];
+  const respostas = await Promise.all(
+    meses.map((m) =>
+      supabase.rpc("periodo_financeiro_fechado", { p_unidade_id: unidadeId, p_data: `${m}-01` }, { get: true }),
+    ),
+  );
+  const falha = respostas.find((r) => r.error);
+  if (falha?.error) throw new Error(falha.error.message);
+  return janelaLancamento(role, hoje, new Set(meses.filter((_, i) => respostas[i].data === true)));
+}
+
+/** Dias já lançados (data -> id) a partir de `de`, para a tela avisar antes de
+ * a pessoa digitar os valores. */
+export async function listDiasLancados(unidadeId: string, de: string | null): Promise<Record<string, string>> {
+  const supabase = await createClient();
+  const linhas = await buscarTudo<{ id: string; data: string }>((inicio, fim) => {
+    let query = supabase.from("consolidados_vendas").select("id, data").eq("unidade_id", unidadeId);
+    if (de) query = query.gte("data", de);
+    return query.order("data", { ascending: false }).order("id").range(inicio, fim);
+  });
+  return Object.fromEntries(linhas.map((l) => [l.data, l.id]));
 }
 
 /** Lançamento já salvo pra essa data, se existir - base do aviso de "já

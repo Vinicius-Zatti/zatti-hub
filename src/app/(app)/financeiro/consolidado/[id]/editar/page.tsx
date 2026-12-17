@@ -1,6 +1,7 @@
 import { requireGestaoConsolidado } from "@/lib/acesso";
 import { getConsolidadoPorId } from "@/lib/consolidado-vendas";
-import { podeEscolherDataConsolidado } from "@/lib/consolidado-data";
+import { podeTrocarDataLancada } from "@/lib/consolidado-data";
+import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { NovoLancamentoForm } from "@/components/novo-lancamento-form";
 
 export const dynamic = "force-dynamic";
@@ -18,5 +19,10 @@ export default async function EditarConsolidadoPage({ params }: { params: Promis
     );
   }
 
-  return <NovoLancamentoForm existente={consolidado} podeEscolherData={podeEscolherDataConsolidado(acesso.role)} />;
+  return (
+    <NovoLancamentoForm
+      existente={consolidado}
+      janela={podeTrocarDataLancada(acesso.role) ? { de: null, ate: hojeIsoBrasil() } : undefined}
+    />
+  );
 }
