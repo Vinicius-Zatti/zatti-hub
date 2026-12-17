@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { IconePlay, useAbrirVideoAjuda, VideosAjudaProvider } from "@/components/videos-ajuda";
+import { IconePlay, useAbrirVideoAjuda, useCatalogoVideos, VideosAjudaProvider } from "@/components/videos-ajuda";
 import { agruparVideosPorSecao, ehVideoDeitado } from "@/lib/videos-ajuda/central";
-import { VIDEOS_AJUDA, type IdVideoAjuda, type VideoAjuda } from "@/lib/videos-ajuda/regras";
+import type { IdVideoAjuda, VideoAjuda } from "@/lib/videos-ajuda/regras";
 
 // Central de Vídeos explicativos (26/10/2026): todos os vídeos de
 // `VIDEOS_AJUDA`, por seção, abrindo no mesmo player do resto do app. No menu
@@ -25,9 +25,10 @@ function ListaComPlayerProprio() {
 }
 
 function ListaVideos({ abrir }: { abrir: (id: IdVideoAjuda) => void }) {
+  const catalogo = useCatalogoVideos();
   return (
     <div className="flex flex-col gap-6">
-      {agruparVideosPorSecao(VIDEOS_AJUDA).map((grupo) => (
+      {agruparVideosPorSecao(catalogo).map((grupo) => (
         <section key={grupo.secao} aria-labelledby={`videos-${grupo.secao}`}>
           <h2 id={`videos-${grupo.secao}`} className="mb-2 text-sm font-bold uppercase tracking-wide text-cinza-medio">
             {grupo.secao}

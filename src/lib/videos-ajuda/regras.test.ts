@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ehModuloTour } from "@/lib/tour/passos";
 import {
@@ -7,6 +8,7 @@ import {
   proximoAvisoPrimeiroAcesso,
   videoDaTela,
   VIDEOS_AJUDA,
+  videosDaUnidade,
 } from "./regras";
 
 describe("deveOferecerBoasVindas", () => {
@@ -60,6 +62,18 @@ describe("proximoAvisoPrimeiroAcesso: tour, boas-vindas, instalar, um de cada ve
     expect(proximoAvisoPrimeiroAcesso({ tourPendente: false, boasVindasPendente: false, conviteElegivel: false })).toBe(
       null,
     );
+  });
+});
+
+describe("vídeo de Novo lançamento por unidade", () => {
+  it("só a unidade com o quadro de entregas vê o vídeo novo; o resto do catálogo é igual", () => {
+    expect(videosDaUnidade(false)).toBe(VIDEOS_AJUDA);
+    const comEntregas = videosDaUnidade(true);
+    expect(comEntregas["vendas-novo"].src).toBe("/videos/zatti-hub-vendas-novo-entregas.mp4");
+    expect({ ...comEntregas, "vendas-novo": null }).toEqual({ ...VIDEOS_AJUDA, "vendas-novo": null });
+    for (const arquivo of [comEntregas["vendas-novo"].src, comEntregas["vendas-novo"].capa]) {
+      expect(existsSync(`public${arquivo}`)).toBe(true);
+    }
   });
 });
 

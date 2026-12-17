@@ -333,6 +333,23 @@ export const VIDEOS_AJUDA: Readonly<Record<IdVideoAjuda, VideoAjuda>> = {
   },
 };
 
+export type CatalogoVideos = Readonly<Record<IdVideoAjuda, VideoAjuda>>;
+
+/** "Novo lançamento" com o quadro Entregas do dia (17/12/2026). Mesmo id do vídeo
+ * atual: troca só o arquivo, na unidade com o quadro ligado. */
+const CATALOGO_COM_ENTREGAS: CatalogoVideos = {
+  ...VIDEOS_AJUDA,
+  "vendas-novo": {
+    ...VIDEOS_AJUDA["vendas-novo"],
+    src: "/videos/zatti-hub-vendas-novo-entregas.mp4",
+    capa: "/videos/zatti-hub-vendas-novo-entregas-capa.jpg",
+  },
+};
+
+export function videosDaUnidade(comEntregas: boolean): CatalogoVideos {
+  return comEntregas ? CATALOGO_COM_ENTREGAS : VIDEOS_AJUDA;
+}
+
 /** Telas com vídeo próprio: nelas o (?) do cabeçalho abre o vídeo em vez de
  * reabrir o tour (pedido de Vinícius em 26/10/2026). Rota exata, sem `?data=`. */
 const VIDEO_DA_TELA: Readonly<Record<string, IdVideoAjuda>> = {

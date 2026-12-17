@@ -46,6 +46,8 @@ type Props = {
   unidadeNome: string;
   /** Módulos com tour já visto (fase 4); null = leitura falhou e o tour não abre sozinho. */
   toursVistos: string[] | null;
+  /** Unidade com o quadro Entregas do dia: o vídeo de "Novo lançamento" é outro. */
+  comEntregas?: boolean;
   organizacaoAtual: string;
   organizacaoNome: string;
   organizacoes: { id: string; nome: string }[];
@@ -66,6 +68,7 @@ export function EstruturaAplicativoV2({
   entradasBusca,
   unidadeNome,
   toursVistos,
+  comEntregas = false,
   organizacaoAtual,
   organizacaoNome,
   organizacoes,
@@ -255,7 +258,7 @@ export function EstruturaAplicativoV2({
   return (
     // `data-tema-piloto`: só com este shell na tela o tema escuro vale (globals.css).
     // Vídeos explicativos (26/10/2026): um player só, aberto pelo menu, pelo cartão de boas-vindas e pela Contagem.
-    <VideosAjudaProvider>
+    <VideosAjudaProvider comEntregas={comEntregas}>
     <div data-tema-piloto="" className="group/app min-h-dvh">
       <a
         href="#conteudo-principal"
