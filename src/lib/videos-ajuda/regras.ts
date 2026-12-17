@@ -343,6 +343,7 @@ const CATALOGO_COM_ENTREGAS: CatalogoVideos = {
     ...VIDEOS_AJUDA["vendas-novo"],
     src: "/videos/zatti-hub-vendas-novo-entregas.mp4",
     capa: "/videos/zatti-hub-vendas-novo-entregas-capa.jpg",
+    duracao: "2 min",
   },
 };
 
