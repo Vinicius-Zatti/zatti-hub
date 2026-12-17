@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { ModalFlutuante } from "@/components/modal-flutuante";
 import { ehVideoHorizontal, VIDEOS_AJUDA, videosDaUnidade, type CatalogoVideos, type IdVideoAjuda } from "@/lib/videos-ajuda/regras";
 
@@ -28,12 +28,11 @@ export function useAbrirVideoAjuda() {
 export function VideosAjudaProvider({ children, comEntregas = false }: { children: React.ReactNode; comEntregas?: boolean }) {
   const catalogo = videosDaUnidade(comEntregas);
   const [aberto, setAberto] = useState<IdVideoAjuda | null>(null);
-  const abrir = useCallback((id: IdVideoAjuda) => setAberto(id), []);
   const video = aberto ? catalogo[aberto] : null;
   const horizontal = video !== null && ehVideoHorizontal(video);
 
   return (
-    <AbrirVideoContexto.Provider value={abrir}>
+    <AbrirVideoContexto.Provider value={setAberto}>
       <CatalogoContexto.Provider value={catalogo}>{children}</CatalogoContexto.Provider>
       {/* Vídeo deitado (Criar cotação, Editor de espelhos): caixa larga no desktop e
           no celular deitado; com o celular em pé ele ocupa a largura e fica pequeno,
