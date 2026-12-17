@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(15);
+select plan(18);
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, aud, role) values
   ('00000000-0000-0000-0000-00000000da01', 'cda-master@teste.local', 'x', now(), 'authenticated', 'authenticated'),
@@ -14,12 +14,14 @@ insert into auth.users (id, email, encrypted_password, email_confirmed_at, aud, 
 
 insert into organizacoes (id, nome, tipo_cliente, ativo) values
   ('org-cda', 'Cliente CDA', 'saas', true),
+  ('org-cda-outra', 'Outro cliente CDA', 'saas', true),
   ('org-cda-master', 'Zatti CDA', 'saas', true);
 
 insert into unidades (id, organizacao_id, nome, fonte_dados_estoque, ativo, consolidado_vendas_habilitado) values
   ('cda-1', 'org-cda', 'Loja CDA 1', 'banco', true, true),
   ('cda-2', 'org-cda', 'Loja CDA 2', 'banco', true, true),
-  ('cda-3', 'org-cda', 'Loja CDA 3', 'banco', true, true);
+  ('cda-3', 'org-cda', 'Loja CDA 3', 'banco', true, true),
+  ('cda-outra', 'org-cda-outra', 'Loja de outro', 'banco', true, true);
 
 insert into vinculos (id, user_id, organizacao_id, unidade_id, role, status) values
   ('00000000-0000-0000-0000-0000000daa01', '00000000-0000-0000-0000-00000000da01', 'org-cda-master', null, 'master', 'ativo'),
@@ -63,6 +65,11 @@ select throws_ok($$select pg_temp.lancar('cda-2', pg_temp.mes_anterior() + 9)$$,
 select lives_ok($$select pg_temp.lancar('cda-2', pg_temp.hoje())$$, 'com o mês anterior fechado, hoje continua entrando');
 select lives_ok($$select pg_temp.lancar('cda-3', pg_temp.hoje())$$, 'com o mês corrente fechado, hoje continua entrando');
 select throws_ok($$select pg_temp.lancar('cda-3', pg_temp.mes_anterior() + 9)$$, '42501', null, 'com o mês corrente fechado, dia anterior não entra');
+
+-- Leitura do mês fechado sem ter o Financeiro liberado.
+select is(public.consolidado_mes_fechado('cda-2', pg_temp.mes_anterior()), true, 'loja sem Financeiro sabe que o mês fechou');
+select is(public.consolidado_mes_fechado('cda-1', pg_temp.mes_anterior()), false, 'mês aberto responde falso');
+select throws_ok($$select public.consolidado_mes_fechado('cda-outra', pg_temp.hoje())$$, '42501', null, 'unidade de outro cliente é recusada');
 
 -- Master com segundo fator.
 select pg_temp.como('00000000-0000-0000-0000-00000000da01', 'aal2');

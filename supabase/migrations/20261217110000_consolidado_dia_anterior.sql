@@ -16,7 +16,36 @@
 -- Vale para todas as unidades com o Consolidado ligado. Não altera nenhum dado.
 -- Corpo idêntico ao de 20261106120000, mais a conferência da data.
 --
--- Desfazer: rodar de novo o `create or replace` de 20261106120000.
+-- Desfazer: rodar de novo o `create or replace` de 20261106120000 e
+-- `drop function public.consolidado_mes_fechado(text, date)`.
+
+begin;
+
+-- Mês fechado para quem usa o Consolidado. `periodo_financeiro_fechado` recusa quem
+-- não tem o Financeiro liberado (20260930092000), que é o caso das lojas; esta responde
+-- só sim ou não, e só a quem usa o Consolidado daquela unidade.
+create or replace function public.consolidado_mes_fechado(p_unidade_id text, p_data date)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.usuario_pode_usar_consolidado(p_unidade_id, null) then
+    raise exception 'Consolidado nao habilitado para esta unidade' using errcode = '42501';
+  end if;
+  return exists (
+    select 1 from public.fin_fechamentos f
+     where f.unidade_id = p_unidade_id
+       and f.competencia = date_trunc('month', p_data::timestamp)::date
+       and f.fechado
+  );
+end;
+$$;
+
+revoke all on function public.consolidado_mes_fechado(text, date) from public, anon, vini_operador;
+grant execute on function public.consolidado_mes_fechado(text, date) to authenticated;
 
 create or replace function public.proteger_escrita_consolidado()
 returns trigger
@@ -40,8 +69,8 @@ begin
           raise exception 'Data antiga demais para este acesso' using errcode = '42501';
         end if;
         -- Mês corrente fechado também fecha o anterior para a loja (igual ao app).
-        if public.periodo_financeiro_fechado(new.unidade_id, new.data)
-           or public.periodo_financeiro_fechado(new.unidade_id, v_hoje) then
+        if public.consolidado_mes_fechado(new.unidade_id, new.data)
+           or public.consolidado_mes_fechado(new.unidade_id, v_hoje) then
           raise exception 'Mes fechado: a loja nao lanca dia anterior' using errcode = '42501';
         end if;
       end if;
@@ -79,3 +108,7 @@ end;
 $$;
 
 revoke all on function public.proteger_escrita_consolidado() from public, anon, authenticated;
+
+commit;
+
+notify pgrst, 'reload schema';

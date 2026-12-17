@@ -146,8 +146,9 @@ function valoresToRow(valores: EntradaConsolidado, totais: TotaisConsolidado) {
 }
 
 /** Datas que a pessoa pode lançar agora. O mês fechado vem da função do banco
- * (`periodo_financeiro_fechado`) e não de `fin_fechamentos`, que o acesso sem
- * Financeiro não lê. `get: true`: é só leitura, e assim o cliente tenta de novo
+ * (`consolidado_mes_fechado`) e não de `fin_fechamentos`, que o acesso sem
+ * Financeiro não lê. Enquanto a migração 20261217110000 não rodar, a função não
+ * existe e os dois meses contam como abertos. `get: true`: é só leitura, e assim o cliente tenta de novo
  * sozinho numa queda passageira. */
 export async function carregarJanelaLancamento(unidadeId: string, role: Role): Promise<JanelaLancamento> {
   const hoje = hojeIsoBrasil();
@@ -158,10 +159,10 @@ export async function carregarJanelaLancamento(unidadeId: string, role: Role): P
   const meses = [mesAnterior, hoje.slice(0, 7)];
   const respostas = await Promise.all(
     meses.map((m) =>
-      supabase.rpc("periodo_financeiro_fechado", { p_unidade_id: unidadeId, p_data: `${m}-01` }, { get: true }),
+      supabase.rpc("consolidado_mes_fechado", { p_unidade_id: unidadeId, p_data: `${m}-01` }, { get: true }),
     ),
   );
-  const falha = respostas.find((r) => r.error);
+  const falha = respostas.find((r) => r.error && r.error.code !== "PGRST202" && r.error.code !== "42883");
   if (falha?.error) throw new Error(falha.error.message);
   return janelaLancamento(role, hoje, new Set(meses.filter((_, i) => respostas[i].data === true)));
 }
