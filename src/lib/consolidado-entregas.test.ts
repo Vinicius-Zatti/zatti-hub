@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bloqueioQuantidadeEntregas, custoMedioEntrega, resumirEntregas } from "./consolidado-entregas";
-import { calcularTotais } from "./consolidado-vendas";
 import { consolidadoSchema } from "./validacao";
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+const { calcularTotais } = await import("./consolidado-vendas");
 
 const dia = (entregasQuantidade: number | null, entregasValorPago: number | null) => ({ entregasQuantidade, entregasValorPago });
 
