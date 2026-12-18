@@ -29,6 +29,14 @@ export type ResumoAlerta = {
   linkReceber?: string;
 };
 
+/** Primeiro dia da janela do alerta: `desde` válido entre 10 dias atrás e hoje; senão, hoje. */
+export function inicioDaJanela(desde: string | null, hoje: string): string {
+  if (!desde || !/^\d{4}-\d{2}-\d{2}$/.test(desde) || desde > hoje) return hoje;
+  const limite = new Date(`${hoje}T12:00:00Z`);
+  limite.setUTCDate(limite.getUTCDate() - 10);
+  return desde < limite.toISOString().slice(0, 10) ? hoje : desde;
+}
+
 export function reais(centavos: number): string {
   return (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }

@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
 import { tokenValido } from "@/lib/integracao/token";
-import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
-import { CATEGORIAS_DE_EVENTO, linkContasDoDia, montarAlertaDiario, type ContaDoDia } from "@/lib/financeiro-gerencial/alerta-diario";
+import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
+import { CATEGORIAS_DE_EVENTO, inicioDaJanela, linkContasDoDia, montarAlertaDiario, type ContaDoDia } from "@/lib/financeiro-gerencial/alerta-diario";
 import {
   faturasDoDia,
   VALOR_SIMBOLICO_CENTAVOS,
@@ -19,6 +19,9 @@ import {
 // conciliação parada e mês aberto não entram mais (o cliente dá baixa no ritmo dele).
 // Recebimentos do dia (Vinícius, 14/12/2026 11h47, Betones): as contas a receber que vencem hoje
 // entram na mesma mensagem, com link para Contas a receber filtradas no dia.
+// Dia útil certo para pagar (Vinícius, 18/12/2026 11h53, PED-062): o Vini não manda alerta em fim de semana
+// nem feriado, então manda `?desde=` com o dia seguinte ao último dia útil. O que venceu nesse intervalo
+// (sábado, domingo, feriado) entra no alerta do dia útil, com a data ao lado. Sem `desde`, só hoje.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -36,6 +39,7 @@ type Parcela = {
 export async function GET(request: NextRequest) {
   if (!(await tokenValido(request, "alertas"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
   const hoje = hojeIsoBrasil();
+  const desde = inicioDaJanela(request.nextUrl.searchParams.get("desde"), hoje);
   const admin = createAdminClient();
 
   const [destinatarios, enviados] = await Promise.all([
@@ -87,7 +91,7 @@ export async function GET(request: NextRequest) {
       const evento = !!l.categoria_id && CATEGORIAS_DE_EVENTO.has(l.categoria_id);
       const chave = p.fatura_id ? `fatura:${p.fatura_id}` : l.documento_id ? `${l.documento_id}:${p.vencimento_documento}:${evento}` : p.id;
       const simbolico = !!l.recorrencia_id && Math.round(Number(p.valor) * 100) < VALOR_SIMBOLICO_CENTAVOS;
-      if (p.data_prevista !== hoje || p.fatura_id) continue;
+      if (p.data_prevista < desde || p.data_prevista > hoje || p.fatura_id) continue;
       const atual = hojeAgrupado.get(chave);
       if (atual) atual.saldoCentavos = simbolico || atual.saldoCentavos === null ? null : atual.saldoCentavos + saldo;
       else
@@ -97,6 +101,7 @@ export async function GET(request: NextRequest) {
           numero: l.fin_documentos?.numero ?? null,
           saldoCentavos: simbolico ? null : saldo,
           evento,
+          observacao: p.data_prevista === hoje ? null : `venceu ${formatarDataBr(p.data_prevista).slice(0, 5)}`,
         });
     }
     const mensagem = montarAlertaDiario({
