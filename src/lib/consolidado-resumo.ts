@@ -117,3 +117,48 @@ export function resumirVendasDashboard(lista: readonly ConsolidadoVenda[], hoje:
     folgas,
   };
 }
+
+export type PontoSerieMes = {
+  /** Dia do mês (1 a 31). */
+  dia: number;
+  data: string;
+  /** Faturamento do dia; `null` quando o dia não tem lançamento (folga, sem lançamento ou ainda não chegou). */
+  valorDia: number | null;
+  situacao: "lancado" | "folga" | "sem_lancamento" | "futuro";
+  /** Acumulado do mês até o dia; `null` depois de ontem. */
+  acumulado: number | null;
+  /** Acumulado do mês anterior até o mesmo dia (limitado ao fim dele); `null` se o mês anterior não tem esse dia. */
+  acumuladoAnterior: number | null;
+};
+
+/** Série do gráfico do Dashboard (18/12/2026): acumulado do mês até ontem
+ * contra o mês anterior nos mesmos dias, um ponto por dia até o fim do mês.
+ * O último acumulado é igual a `resumo.mes.soma.faturamentoTotal`. */
+export function serieAcumuladaDoMes(lista: readonly ConsolidadoVenda[], resumo: ResumoVendasDashboard): PontoSerieMes[] {
+  const porDia = new Map<string, number>();
+  for (const l of lista) porDia.set(l.data, (porDia.get(l.data) ?? 0) + l.faturamentoTotal);
+  const [ano, mes] = resumo.mes.de.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const [anoAnt, mesAnt] = resumo.mesAnterior.de.split("-").map(Number);
+  const ultimoDiaAnt = new Date(Date.UTC(anoAnt, mesAnt, 0)).getUTCDate();
+  const semLanc = new Set(resumo.diasSemLancamento);
+  const pontos: PontoSerieMes[] = [];
+  let acumulado = 0;
+  let acumuladoAnt = 0;
+  for (let dia = 1; dia <= ultimoDia; dia++) {
+    const data = `${resumo.mes.de.slice(0, 8)}${String(dia).padStart(2, "0")}`;
+    const futuro = data > resumo.mes.ate;
+    const valor = porDia.get(data);
+    if (!futuro && valor !== undefined) acumulado += valor;
+    if (dia <= ultimoDiaAnt) acumuladoAnt += porDia.get(`${resumo.mesAnterior.de.slice(0, 8)}${String(dia).padStart(2, "0")}`) ?? 0;
+    pontos.push({
+      dia,
+      data,
+      valorDia: futuro ? null : (valor ?? null),
+      situacao: futuro ? "futuro" : valor !== undefined ? "lancado" : semLanc.has(data) ? "sem_lancamento" : "folga",
+      acumulado: futuro ? null : acumulado,
+      acumuladoAnterior: dia <= ultimoDiaAnt ? acumuladoAnt : null,
+    });
+  }
+  return pontos;
+}
