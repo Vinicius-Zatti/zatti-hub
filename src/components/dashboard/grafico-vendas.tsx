@@ -150,7 +150,7 @@ export function GraficoVendas(p: { serie: PontoSerieMes[]; nomeMes: string; nome
         </span>
         <span className="flex items-center gap-1.5">
           <i className="inline-block w-4 border-t-2 border-dashed border-[#9aa3a8]" />
-          {capitalizar(p.nomeMesAnterior)}, mesmos dias
+          {capitalizar(p.nomeMesAnterior)}, mês inteiro
         </span>
         {p.serie.some((x) => x.situacao === "sem_lancamento") && (
           <span className="flex items-center gap-1.5">
