@@ -96,12 +96,12 @@ export function CartaoFinanceiro({ d, className }: { d: DadosFinanceiro; classNa
       {d.fracaoCmv !== null && (
         <div className="mt-3.5" aria-hidden="true">
           <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-[5px]">
-            <span className="bg-azul-petroleo" style={{ width: `${Math.min(1, Math.max(0, d.fracaoCmv)) * 100}%` }} />
+            <span className={d.fracaoCmv > 1 ? "bg-vermelho" : "bg-azul-petroleo"} style={{ width: `${Math.min(1, Math.max(0, d.fracaoCmv)) * 100}%` }} />
             <span className="flex-1 bg-[#e9e2d4]" />
           </div>
           <div className="mt-1 flex justify-between text-[11.5px] text-cinza-medio">
-            <span>{d.rotuloCmv}</span>
-            <span>Restante</span>
+            <span className={d.fracaoCmv > 1 ? "font-semibold text-vermelho" : ""}>{d.rotuloCmv}</span>
+            {d.fracaoCmv <= 1 && <span>Restante</span>}
           </div>
         </div>
       )}

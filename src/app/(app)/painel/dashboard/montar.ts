@@ -183,7 +183,10 @@ export function montarFinanceiro(r: PainelRecente, hoje: string): Montado<DadosF
             },
       // Mesmo % do Painel (a base dele é a receita de vendas de produtos, não o faturamento todo).
       fracaoCmv: p.cmvPercentual.valor,
-      rotuloCmv: `${rotuloCmv} ${pctSemSinal(p.cmvPercentual.valor)}`,
+      rotuloCmv:
+        p.cmvPercentual.valor !== null && p.cmvPercentual.valor > 1
+          ? `${rotuloCmv} ${pctSemSinal(p.cmvPercentual.valor)}: acima do faturamento`
+          : `${rotuloCmv} ${pctSemSinal(p.cmvPercentual.valor)}`,
       cmv: {
         rotulo: cmvFechado ? "% CMV" : "% CMC (provisório)",
         valor: pctSemSinal(p.cmvPercentual.valor),
@@ -206,7 +209,7 @@ export function montarFinanceiro(r: PainelRecente, hoje: string): Montado<DadosF
       },
       aviso: mesAtual
         ? null
-        : `${maiuscula(nome)} é o último mês com receita na DRE. ${maiuscula(nomeMes(hoje))} entra quando o extrato do mês for lançado.`,
+        : `${maiuscula(nome)} é o último mês fechado com receita na DRE. ${maiuscula(nomeMes(hoje))} entra depois que o mês fechar e o extrato for lançado.`,
     },
   };
 }
