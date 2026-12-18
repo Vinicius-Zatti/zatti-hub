@@ -7,7 +7,10 @@ import { IconeNavegacao, type NomeIconeNavegacao } from "@/components/icones-nav
 // em outra tela (mesma função, mesmo número) e o "i" com a fórmula. Área sem
 // dado não aparece: nada de cartão "proposta" (Vinícius, 18/12/2026).
 
-export type NumeroArea = { rotulo: string; valor: string; dica: string; alerta?: boolean };
+/** `valor` é o número principal (grande); `complemento`, o par pequeno embaixo
+ * (CMV: % e R$; resultado: R$ e %; faturamento: R$ e % contra o mês anterior).
+ * Regra de Vinícius, 18/12/2026: nenhum indicador fica com um número só. */
+export type NumeroArea = { rotulo: string; valor: string; complemento?: string; dica: string; alerta?: boolean };
 
 export type AreaDashboard = {
   area: string;
@@ -64,6 +67,7 @@ function CartaoArea({ area }: { area: AreaDashboard }) {
               <dd className={`break-words text-lg font-extrabold sm:text-xl ${numero.alerta ? "text-ambar" : "text-azul-noite"}`}>
                 {numero.valor}
               </dd>
+              {numero.complemento && <dd className="text-[12px] font-semibold leading-snug text-cinza-medio">{numero.complemento}</dd>}
             </div>
           ))}
         </dl>

@@ -144,6 +144,8 @@ function semContasRemovidasZeradas(linhas: LinhaDreAnual[], arquivadas: Set<stri
 
 // Nomes dos percentuais da Planilha Financeiro da Zatti (V1, 25/09).
 const ROTULOS_PERCENTUAL: Record<string, string> = {
+  // % Deduções logo abaixo das Deduções (Vinícius, 18/12/2026).
+  deducoes: "% Deduções",
   margem: "% Margem de Contribuição",
   custos_fixos: "% Custos Fixos",
   cmo: "% Custo com Mão de Obra (CMO)",
@@ -271,6 +273,7 @@ export function montarDreAnual(
   const receitaBruta = absoluto.find((l) => l.id === "receita_bruta")!;
   const cmvProvisorioPorMes = dresPorMes.map((dre) => dre.cmv.provisorio);
   const linhas = comPercentuais(absoluto, {
+    deducoes: receitaBruta,
     margem: receitaBruta,
     custos_fixos: receitaBruta,
     cmo: receitaBruta,

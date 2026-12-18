@@ -13,6 +13,7 @@ export const EXPLICACAO_CALCULO: Record<string, string> = {
     "% CMV = CMV ÷ Venda de Produtos, quando o estoque final e a Venda de Produtos do mês estão informados. " +
     "Enquanto não estão, aparece o % CMC provisório = CMC ÷ (Receita Operacional Bruta - receitas de entrega).",
   margem: "Resultado Operacional Bruto = Receita Operacional Líquida - CMV. É a margem de contribuição em reais.",
+  deducoes_percentual: "% Deduções = Deduções ÷ Receita Operacional Bruta.",
   margem_percentual: "% Margem de Contribuição = Resultado Operacional Bruto ÷ Receita Operacional Bruta.",
   custos_fixos: "Custos Fixos = Custo com Mão de Obra (CMO) + Custos Operacionais.",
   custos_fixos_percentual: "% Custos Fixos = Custos Fixos ÷ Receita Operacional Bruta.",

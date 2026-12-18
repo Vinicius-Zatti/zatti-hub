@@ -14,6 +14,7 @@ const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL
 const brl = (v: number) => moeda.format(v);
 const pct = (v: number) =>
   `${v > 0 ? "+" : ""}${v.toLocaleString("pt-BR", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+const pctSemSinal = (v: number) => v.toLocaleString("pt-BR", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const ddmm = (iso: string) => formatarDataBr(iso).slice(0, 5);
 const nomeMes = (iso: string) => MESES_POR_EXTENSO[Number(iso.slice(5, 7)) - 1];
 
@@ -27,18 +28,23 @@ const ORIGEM_VENDAS = "Mesmo número do Dashboard de Vendas filtrado nesse perí
 export function cartaoVendas(lista: ConsolidadoVenda[], hoje: string): AreaDashboard | undefined {
   const r = resumirVendasDashboard(lista, hoje);
   if (!r || (r.mes.soma.dias === 0 && r.mesAnterior.soma.dias === 0)) return undefined;
-  const { mes, mesAnterior, semana } = r;
+  const { mes, mesAnterior, semana, semanaAnterior } = r;
   const periodoMes = `${ddmm(mes.de)} a ${ddmm(mes.ate)}`;
   const periodoAnt = `${ddmm(mesAnterior.de)} a ${ddmm(mesAnterior.ate)}`;
   const periodoSemana = `${ddmm(semana.de)} a ${ddmm(semana.ate)}`;
+  const periodoSemanaAnt = `${ddmm(semanaAnterior.de)} a ${ddmm(semanaAnterior.ate)}`;
+  const variacaoSemana =
+    semanaAnterior.soma.faturamentoTotal > 0 ? semana.soma.faturamentoTotal / semanaAnterior.soma.faturamentoTotal - 1 : null;
   const folgas = r.folgas.map((i) => NOMES_DIA_SEMANA[i]);
   const textoFolga = folgas.length
     ? ` Não entra ${folgas.join(", ")}: a loja não lançou nenhum dia assim nas últimas 8 semanas, então conta como folga.`
     : "";
+  const totalSemana = semana.soma.faturamentoTotal;
   const canal = (rotulo: string, valor: number): NumeroArea => ({
     rotulo: `${rotulo} (7 dias)`,
     valor: brl(valor),
-    dica: `Soma do ${rotulo} lançado no Consolidado de vendas de ${periodoSemana}. ${ORIGEM_VENDAS}`,
+    complemento: totalSemana > 0 ? `${pctSemSinal(valor / totalSemana)} do faturamento dos 7 dias` : undefined,
+    dica: `Soma do ${rotulo} lançado no Consolidado de vendas de ${periodoSemana}. A porcentagem é esse valor dividido pelo faturamento total dos mesmos 7 dias (${brl(totalSemana)}). ${ORIGEM_VENDAS}`,
   });
 
   return {
@@ -52,20 +58,19 @@ export function cartaoVendas(lista: ConsolidadoVenda[], hoje: string): AreaDashb
       {
         rotulo: "Faturamento do mês",
         valor: brl(mes.soma.faturamentoTotal),
-        dica: `Faturamento total (Salão + Delivery próprio + iFood + 99Food) lançado de ${periodoMes}, ${mes.soma.dias} dias com lançamento. Hoje fica de fora porque o dia ainda não fechou. ${ORIGEM_VENDAS}`,
-      },
-      {
-        rotulo: `Comparado a ${nomeMes(mesAnterior.de)}`,
-        valor: r.variacao === null ? "-" : pct(r.variacao),
+        complemento: r.variacao === null ? `sem venda de ${periodoAnt} para comparar` : `${pct(r.variacao)} contra ${periodoAnt}`,
         dica:
-          r.variacao === null
-            ? `Sem venda lançada de ${periodoAnt} para comparar.`
-            : `Faturamento de ${periodoMes} (${brl(mes.soma.faturamentoTotal)}) dividido pelo de ${periodoAnt} (${brl(mesAnterior.soma.faturamentoTotal)}), menos 1. Mesmos dias do mês, não o mês inteiro.`,
+          `Faturamento total (Salão + Delivery próprio + iFood + 99Food) lançado de ${periodoMes}, ${mes.soma.dias} dias com lançamento. Hoje fica de fora porque o dia ainda não fechou. ` +
+          (r.variacao === null
+            ? ""
+            : `A porcentagem compara com os mesmos dias de ${nomeMes(mesAnterior.de)} (${brl(mesAnterior.soma.faturamentoTotal)}): este mês dividido pelo anterior, menos 1. `) +
+          ORIGEM_VENDAS,
         alerta: r.variacao !== null && r.variacao < 0,
       },
       {
         rotulo: "Dias sem lançamento no mês",
         valor: String(r.diasSemLancamento.length),
+        complemento: r.diasSemLancamento.length ? listar(r.diasSemLancamento.map(ddmm), 5).replace(/;/g, ",").replace(/\.$/, "") : folgas.length ? `${folgas.join(", ")} é folga` : undefined,
         dica:
           (r.diasSemLancamento.length
             ? `Dias de ${periodoMes} sem venda lançada: ${listar(r.diasSemLancamento.map(ddmm), 31)}`
@@ -74,8 +79,15 @@ export function cartaoVendas(lista: ConsolidadoVenda[], hoje: string): AreaDashb
       },
       {
         rotulo: "Faturamento 7 dias",
-        valor: brl(semana.soma.faturamentoTotal),
-        dica: `Faturamento total lançado de ${periodoSemana} (os 7 dias até ontem). ${ORIGEM_VENDAS}`,
+        valor: brl(totalSemana),
+        complemento: variacaoSemana === null ? undefined : `${pct(variacaoSemana)} contra os 7 dias anteriores`,
+        dica:
+          `Faturamento total lançado de ${periodoSemana} (os 7 dias até ontem). ` +
+          (variacaoSemana === null
+            ? ""
+            : `A porcentagem compara com ${periodoSemanaAnt} (${brl(semanaAnterior.soma.faturamentoTotal)}): estes 7 dias divididos pelos anteriores, menos 1. `) +
+          ORIGEM_VENDAS,
+        alerta: variacaoSemana !== null && variacaoSemana < 0,
       },
       canal("Salão", semana.soma.salao),
       canal("Delivery próprio", semana.soma.deliveryProprio),
@@ -108,7 +120,8 @@ export function cartaoCardapio(params: {
   if (abaixo)
     numeros.push({
       rotulo: "Fichas abaixo da Margem Ideal",
-      valor: `${abaixo.length} de ${ativasVenda}`,
+      valor: String(abaixo.length),
+      complemento: `${pctSemSinal(abaixo.length / ativasVenda)} das ${ativasVenda} fichas de venda ativas`,
       dica:
         `Fichas de venda ativas com algum canal em "Abaixo do Lucro" ou "Prejuízo" na Tabela de Precificação: preço praticado menos custo dos insumos e deduções, comparado à Margem Ideal. ` +
         (abaixo.length ? listar(abaixo.map((f) => `${f.nome} (${f.canais.join(", ")})`)) : "Nenhuma."),
@@ -120,7 +133,8 @@ export function cartaoCardapio(params: {
   if (consideradas > 0)
     numeros.push({
       rotulo: "Fichas com insumo sem preço",
-      valor: `${semPreco.length} de ${consideradas}`,
+      valor: String(semPreco.length),
+      complemento: `${pctSemSinal(semPreco.length / consideradas)} das ${consideradas} fichas`,
       dica:
         `Fichas (rascunho ou ativa) com algum insumo sem preço cadastrado: o custo delas fica incompleto e a margem não fecha. ` +
         (semPreco.length ? listar(semPreco) : "Nenhuma."),
@@ -132,6 +146,7 @@ export function cartaoCardapio(params: {
     numeros.push({
       rotulo: "Insumos que subiram na última cotação",
       valor: String(subiram.length),
+      complemento: subiram.length ? `maior alta: ${subiram[0].nome} ${pct(subiram[0].variacao)}` : undefined,
       dica:
         `Insumos cujo preço confirmado na cotação mais recente ficou acima do preço anterior. ` +
         (subiram.length
