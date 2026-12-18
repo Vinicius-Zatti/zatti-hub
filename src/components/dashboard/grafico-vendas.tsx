@@ -74,8 +74,8 @@ export function GraficoVendas(p: { serie: PontoSerieMes[]; nomeMes: string; nome
         >
           {linhasGrade.map((v) => (
             <g key={v}>
-              <line x1={pl} x2={W - pr} y1={Y(v)} y2={Y(v)} stroke="#ece6da" />
-              <text x={pl - 8} y={Y(v) + 4} textAnchor="end" fontSize="10.5" fill="#6b6f72">
+              <line x1={pl} x2={W - pr} y1={Y(v)} y2={Y(v)} style={{ stroke: "var(--dash-grade)" }} />
+              <text x={pl - 8} y={Y(v) + 4} textAnchor="end" fontSize="10.5" style={{ fill: "var(--dash-eixo)" }}>
                 {rotuloMil(v)}
               </text>
             </g>
@@ -85,33 +85,33 @@ export function GraficoVendas(p: { serie: PontoSerieMes[]; nomeMes: string; nome
             .map((x) => (
               <g key={x.dia}>
                 <rect x={X(x.dia) - 5} y={pt} width="10" height={H - pt - pb} fill="#c9882a" opacity=".13" />
-                <text x={X(x.dia)} y={pt + 11} textAnchor="middle" fontSize="11" fontWeight="800" fill="#8a5a14">
+                <text x={X(x.dia)} y={pt + 11} textAnchor="middle" fontSize="11" fontWeight="800" style={{ fill: "var(--dash-ambar-texto)" }}>
                   !
                 </text>
               </g>
             ))}
           {eixo.map((d) => (
-            <text key={d} x={X(d)} y={H - 8} textAnchor="middle" fontSize="10.5" fill="#6b6f72">
+            <text key={d} x={X(d)} y={H - 8} textAnchor="middle" fontSize="10.5" style={{ fill: "var(--dash-eixo)" }}>
               {dd(d)}/{p.mesAbrev}
             </text>
           ))}
-          {area && <path d={area} fill="#1a3a52" opacity=".07" />}
-          <path d={linhaAnt} fill="none" stroke="#9aa3a8" strokeWidth="2" strokeDasharray="5 4" />
-          <path d={linhaAtual} fill="none" stroke="#1a3a52" strokeWidth="2.5" strokeLinejoin="round" />
+          {area && <path d={area} style={{ fill: "var(--dash-serie-area)" }} />}
+          <path d={linhaAnt} fill="none" style={{ stroke: "var(--dash-serie-anterior)" }} strokeWidth="2" strokeDasharray="5 4" />
+          <path d={linhaAtual} fill="none" style={{ stroke: "var(--dash-serie)" }} strokeWidth="2.5" strokeLinejoin="round" />
           {ultimo && (
             <>
-              <circle cx={X(ultimo.dia)} cy={Y(ultimo.acumulado!)} r="5" fill="#1a3a52" stroke="#fff" strokeWidth="2" />
-              <text x={X(ultimo.dia) + 9} y={Y(ultimo.acumulado!) - 8} fontSize="11.5" fontWeight="700" fill="#0d1f2d">
+              <circle cx={X(ultimo.dia)} cy={Y(ultimo.acumulado!)} r="5" style={{ fill: "var(--dash-serie)", stroke: "var(--branco)" }} strokeWidth="2" />
+              <text x={X(ultimo.dia) + 9} y={Y(ultimo.acumulado!) - 8} fontSize="11.5" fontWeight="700" style={{ fill: "var(--dash-texto-forte)" }}>
                 {capitalizar(p.nomeMes)}
               </text>
               {ultimoAnt && (
-                <text x={X(ultimo.dia) + 9} y={Y(ultimoAnt.acumuladoAnterior!) + 14} fontSize="11.5" fill="#6b6f72">
+                <text x={X(ultimo.dia) + 9} y={Y(ultimoAnt.acumuladoAnterior!) + 14} fontSize="11.5" style={{ fill: "var(--dash-eixo)" }}>
                   {capitalizar(p.nomeMesAnterior)}
                 </text>
               )}
             </>
           )}
-          {foco !== null && <line x1={X(foco)} x2={X(foco)} y1={pt} y2={H - pb} stroke="#0d1f2d" strokeWidth="1" opacity=".35" />}
+          {foco !== null && <line x1={X(foco)} x2={X(foco)} y1={pt} y2={H - pb} style={{ stroke: "var(--dash-texto-forte)" }} strokeWidth="1" opacity=".35" />}
           <rect
             x={pl}
             y={pt}
@@ -145,11 +145,11 @@ export function GraficoVendas(p: { serie: PontoSerieMes[]; nomeMes: string; nome
       </div>
       <div className="mt-1.5 flex flex-wrap gap-3.5 text-xs text-cinza-medio">
         <span className="flex items-center gap-1.5">
-          <i className="inline-block w-4 border-t-[2.5px] border-azul-petroleo" />
+          <i className="inline-block w-4 border-t-[2.5px] border-[var(--dash-serie)]" />
           {capitalizar(p.nomeMes)}, acumulado
         </span>
         <span className="flex items-center gap-1.5">
-          <i className="inline-block w-4 border-t-2 border-dashed border-[#9aa3a8]" />
+          <i className="inline-block w-4 border-t-2 border-dashed border-[var(--dash-serie-anterior)]" />
           {capitalizar(p.nomeMesAnterior)}, mês inteiro
         </span>
         {p.serie.some((x) => x.situacao === "sem_lancamento") && (
@@ -171,7 +171,7 @@ export function GraficoVendas(p: { serie: PontoSerieMes[]; nomeMes: string; nome
           </thead>
           <tbody>
             {atual.map((x) => (
-              <tr key={x.dia} className={`border-b border-[#eee7da] ${x.situacao === "sem_lancamento" ? "font-semibold text-[#8a5a14]" : ""}`}>
+              <tr key={x.dia} className={`border-b border-[var(--dash-linha)] ${x.situacao === "sem_lancamento" ? "font-semibold text-[var(--dash-ambar-texto)]" : ""}`}>
                 <td className="px-2 py-1">
                   {dd(x.dia)}/{p.mesAbrev}
                 </td>

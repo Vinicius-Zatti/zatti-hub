@@ -6,14 +6,14 @@ import { Cabecalho, Cartao, COR_TOM, Divisoria, Numero, PilulaVariacao, Rotulo, 
 import type { DadosAvaliacoes, DadosCardapio, DadosEstoque, DadosFinanceiro, DadosGarante, DadosVendas } from "./tipos";
 
 // Cores dos canais: as mesmas do Dashboard de Vendas (iFood e 99Food são as das marcas).
-const COR_CANAL = { salao: "#1a3a52", deliveryProprio: "#C9882A", ifood: "#EA1D2C", food99: "#FFDD00" } as const;
+const COR_CANAL = { salao: "var(--dash-salao)", deliveryProprio: "#C9882A", ifood: "#EA1D2C", food99: "#FFDD00" } as const;
 const LINK = "font-semibold text-azul-petroleo hover:text-ambar";
 
 export function CartaoErro(p: { titulo: string; icone: NomeIconeNavegacao; href: string; rotuloLink: string; className: string }) {
   return (
     <Cartao rotulo={p.titulo} className={p.className}>
       <Cabecalho icone={p.icone} titulo={p.titulo} href={p.href} rotuloLink={p.rotuloLink} />
-      <p className="border-t border-[#eee7da] pt-3 text-[13px] text-cinza-medio">
+      <p className="border-t border-[var(--dash-linha)] pt-3 text-[13px] text-cinza-medio">
         Não foi possível carregar agora. Os números continuam na tela de origem.
       </p>
     </Cartao>
@@ -97,7 +97,7 @@ export function CartaoFinanceiro({ d, className }: { d: DadosFinanceiro; classNa
         <div className="mt-3.5" aria-hidden="true">
           <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-[5px]">
             <span className={d.fracaoCmv > 1 ? "bg-vermelho" : "bg-azul-petroleo"} style={{ width: `${Math.min(1, Math.max(0, d.fracaoCmv)) * 100}%` }} />
-            <span className="flex-1 bg-[#e9e2d4]" />
+            <span className="flex-1 bg-[var(--dash-cmv-resto)]" />
           </div>
           <div className="mt-1 flex justify-between text-[11.5px] text-cinza-medio">
             <span className={d.fracaoCmv > 1 ? "font-semibold text-vermelho" : ""}>{d.rotuloCmv}</span>
@@ -131,12 +131,12 @@ export function CartaoCardapio({ d, className }: { d: DadosCardapio; className: 
                 <h3 className="mt-1.5 text-[13px] font-bold text-azul-noite">Maiores altas</h3>
                 <ol className="mt-1">
                   {d.altas.lista.map((a) => (
-                    <li key={a.nome} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 border-t border-[#ead9bd] py-2 first:border-t-0">
+                    <li key={a.nome} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 border-t border-[var(--dash-linha-ambar)] py-2 first:border-t-0">
                       <span className="truncate text-[13px] font-semibold text-azul-noite" title={a.nome}>
                         {a.nome}
                       </span>
                       <span className="col-start-1 text-xs text-cinza-medio tabular-nums">
-                        <s className="decoration-[#b9b3a7]">{a.antes}</s> → <b className="text-azul-noite">{a.depois}</b>
+                        <s className="decoration-[var(--dash-eixo)]">{a.antes}</s> → <b className="text-azul-noite">{a.depois}</b>
                       </span>
                       <span className="col-start-2 row-span-2 row-start-1 self-center text-right text-sm font-extrabold text-vermelho tabular-nums">{a.variacao}</span>
                     </li>
@@ -187,12 +187,12 @@ export function CartaoAvaliacoes({ d, className }: { d: DadosAvaliacoes; classNa
           )}
           <div className="mt-3.5 flex h-2.5 gap-0.5 overflow-hidden rounded-[5px]" aria-hidden="true">
             <span className="bg-verde" style={{ width: `${(pr / total) * 100}%` }} />
-            <span className="bg-[#b9b3a7]" style={{ width: `${(ne / total) * 100}%` }} />
+            <span className="bg-[var(--dash-nps-neutro)]" style={{ width: `${(ne / total) * 100}%` }} />
             <span className="bg-vermelho" style={{ width: `${(de / total) * 100}%` }} />
           </div>
           <div className="mt-1.5 flex flex-wrap gap-3 text-xs text-cinza-medio tabular-nums">
             <span><i className="mr-1 inline-block h-[9px] w-[9px] rounded-[2px] bg-verde" />{pr} promotores</span>
-            <span><i className="mr-1 inline-block h-[9px] w-[9px] rounded-[2px] bg-[#b9b3a7]" />{ne} neutros</span>
+            <span><i className="mr-1 inline-block h-[9px] w-[9px] rounded-[2px] bg-[var(--dash-nps-neutro)]" />{ne} neutros</span>
             <span><i className="mr-1 inline-block h-[9px] w-[9px] rounded-[2px] bg-vermelho" />{de} detratores</span>
           </div>
         </div>
@@ -244,14 +244,14 @@ export function CartaoGarante({ d, className }: { d: DadosGarante; className: st
       <Cabecalho icone="tarefas" titulo="Garante" contexto="Rotina da unidade: últimos 7 dias e hoje" href="/garante/quadro" rotuloLink="Abrir Quadro do dia" />
       <div className="flex items-center gap-4">
         <svg className="h-[66px] w-[66px] shrink-0 @min-[620px]:h-[76px] @min-[620px]:w-[76px]" viewBox="0 0 76 76" aria-hidden="true">
-          <circle cx="38" cy="38" r="30" fill="none" stroke="#efe9de" strokeWidth="8" />
+          <circle cx="38" cy="38" r="30" fill="none" style={{ stroke: "var(--dash-trilho)" }} strokeWidth="8" />
           {d.notaNumero !== null && d.notaNumero > 0 && (
             <circle
               cx="38"
               cy="38"
               r="30"
               fill="none"
-              stroke="#1a3a52"
+              style={{ stroke: "var(--dash-serie)" }}
               strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={`${(c * Math.max(0, Math.min(100, d.notaNumero))) / 100} ${c}`}

@@ -71,6 +71,28 @@ body {
   border-width: 0;
 }
 
+/* Dashboard (visual A da Helena, 18/12/2026): cores próprias com par no tema
+   escuro. Nunca cor fixa nos componentes do Dashboard: sempre estes tokens. */
+:root {
+  --dash-trilho: #efe9de;
+  --dash-linha: #eee7da;
+  --dash-linha-ambar: #ead9bd;
+  --dash-grade: #ece6da;
+  --dash-eixo: #6b6f72;
+  --dash-serie: #1a3a52;
+  --dash-serie-anterior: #9aa3a8;
+  --dash-serie-area: rgb(26 58 82 / 0.07);
+  --dash-texto-forte: #0d1f2d;
+  --dash-ambar-texto: #8a5a14;
+  --dash-alerta-fundo: #f6ead6;
+  --dash-alerta-borda: #ead2ab;
+  --dash-serio-fundo: #f6e1e1;
+  --dash-serio-borda: #e7bcbc;
+  --dash-cmv-resto: #e9e2d4;
+  --dash-nps-neutro: #b9b3a7;
+  --dash-salao: #1a3a52;
+}
+
 /* Só na tela: impressão e PDF saem sempre no tema claro. */
 @media screen {
   /* Tema escuro (Navegação V2, fase 7, 25/10/2026). Só vale com o shell V2 na
@@ -95,6 +117,23 @@ body {
     --azul-petroleo: #93bddb;
     --verde: #63c58f;
     --vermelho: #f08a8a;
+    --dash-trilho: #24435a;
+    --dash-linha: #24435a;
+    --dash-linha-ambar: rgb(201 136 42 / 0.3);
+    --dash-grade: #1e384c;
+    --dash-eixo: #a4b3bf;
+    --dash-serie: #93bddb;
+    --dash-serie-anterior: #7d909e;
+    --dash-serie-area: rgb(147 189 219 / 0.1);
+    --dash-texto-forte: #f5f0e8;
+    --dash-ambar-texto: #e3ad5c;
+    --dash-alerta-fundo: rgb(201 136 42 / 0.16);
+    --dash-alerta-borda: rgb(201 136 42 / 0.45);
+    --dash-serio-fundo: rgb(240 138 138 / 0.14);
+    --dash-serio-borda: rgb(240 138 138 / 0.45);
+    --dash-cmv-resto: #24435a;
+    --dash-nps-neutro: #7d909e;
+    --dash-salao: #93bddb;
   }
 
   /* Superfícies sólidas da marca: mesmos tokens do tema claro. `:where` deixa
