@@ -61,8 +61,12 @@ async function carregarPainelMegaRecente(acesso: AcessoAtual, hoje: string) {
   ]);
   const caixaProjetado30Dias = caixaProjetadoEmDias({ hoje, dias: 30, lancamentos: todosLancamentos, baixas, contas });
   const drePorAno = new Map<number, ReturnType<typeof montarDreAnualDaUnidade>>();
+  // DRE só de mês fechado (regra de Vinícius, 09/11): começa no mês anterior ao
+  // de hoje. O mês aberto comparava meio mês com o mês anterior inteiro.
   let [ano, mes] = hoje.slice(0, 7).split("-").map(Number);
-  for (let volta = 0; volta < 12; volta++) {
+  mes -= 1;
+  if (mes === 0) [ano, mes] = [ano - 1, 12];
+  for (let volta = 1; volta <= 12; volta++) {
     if (!drePorAno.has(ano))
       drePorAno.set(ano, montarDreAnualDaUnidade({ ano, todosLancamentos, categorias, estoques, parametros, reversoes }));
     const { dreAnual, receitaVendasProdutosPorMes } = drePorAno.get(ano)!;
@@ -84,7 +88,7 @@ async function carregarPainelMegaRecente(acesso: AcessoAtual, hoje: string) {
       if (!drePorAno.has(anoAnt))
         drePorAno.set(anoAnt, montarDreAnualDaUnidade({ ano: anoAnt, todosLancamentos, categorias, estoques, parametros, reversoes }));
       const faturamentoAnterior = linha("receita_bruta", drePorAno.get(anoAnt)!.dreAnual, mesAnt - 1);
-      return { painel, ano, mes, mesAtual: volta === 0, cmvValor: linha("cmv", dreAnual, mes - 1), faturamentoAnterior, mesAnterior: mesAnt };
+      return { painel, ano, mes, mesAtual: false, cmvValor: linha("cmv", dreAnual, mes - 1), faturamentoAnterior, mesAnterior: mesAnt };
     }
     mes -= 1;
     if (mes === 0) [ano, mes] = [ano - 1, 12];
