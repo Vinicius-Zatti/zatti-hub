@@ -7,7 +7,7 @@ import { listarCategorias, listarContasFinanceiras, listarEstoqueMensal } from "
 import { carregarBaseFinanceira, listarParametrosProvisao, listarReversoesProvisao } from "@/lib/banco/financeiro-gerencial-v1";
 import { listarMetasUnidade } from "@/lib/banco/financeiro-metas";
 import { DICA_PEDIDOS_PENDENTES, resumirEstoque } from "@/lib/estoque/resumo";
-import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
+import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { MESES_POR_EXTENSO } from "@/lib/financeiro-gerencial/dre-avisos";
 import { montarDreAnualDaUnidade } from "@/lib/financeiro-gerencial/dre-unidade";
 import { EXPLICACAO_CALCULO } from "@/lib/financeiro-gerencial/explicacoes-dre";
@@ -88,7 +88,16 @@ async function carregarPainelMegaRecente(acesso: AcessoAtual, hoje: string) {
       lancamentos: todosLancamentos,
       categorias,
     });
-    if ((painel.faturamento.valor ?? 0) > 0) return { painel, ano, mes, mesAtual: volta === 0 };
+    if ((painel.faturamento.valor ?? 0) > 0) {
+      // Complementos (Vinícius, 18/12): CMV em R$ e faturamento do mês anterior,
+      // lidos das mesmas linhas da DRE que o Painel usa.
+      const linha = (id: string, dre: typeof dreAnual, indice: number) => dre.linhas.find((l) => l.id === id)?.valoresPorMes[indice] ?? null;
+      const [anoAnt, mesAnt] = mes === 1 ? [ano - 1, 12] : [ano, mes - 1];
+      if (!drePorAno.has(anoAnt))
+        drePorAno.set(anoAnt, montarDreAnualDaUnidade({ ano: anoAnt, todosLancamentos, categorias, estoques, parametros, reversoes }));
+      const faturamentoAnterior = linha("receita_bruta", drePorAno.get(anoAnt)!.dreAnual, mesAnt - 1);
+      return { painel, ano, mes, mesAtual: volta === 0, cmvValor: linha("cmv", dreAnual, mes - 1), faturamentoAnterior, mesAnterior: mesAnt };
+    }
     mes -= 1;
     if (mes === 0) [ano, mes] = [ano - 1, 12];
   }
@@ -145,7 +154,11 @@ export default async function DashboardPage() {
   };
   if (painel === null) areas.push({ ...baseFinanceiro, tipo: "erro" });
   else if (painel) {
-    const { painel: p, ano, mes, mesAtual } = painel;
+    const { painel: p, ano, mes, mesAtual, cmvValor, faturamentoAnterior, mesAnterior } = painel;
+    const nomeAnterior = MESES_POR_EXTENSO[mesAnterior - 1];
+    const variacaoFaturamento =
+      faturamentoAnterior && faturamentoAnterior > 0 && p.faturamento.valor !== null ? p.faturamento.valor / faturamentoAnterior - 1 : null;
+    const sinal = (v: number) => `${v > 0 ? "+" : ""}${formatarPercentual(v)}`;
     const competencia = `${ano}-${String(mes).padStart(2, "0")}`;
     const mesDoPainel = `${MESES_POR_EXTENSO[mes - 1]}/${ano}`;
     const cmvFechado = p.cmvPercentual.percentualCmvFechado;
@@ -159,16 +172,33 @@ export default async function DashboardPage() {
         : `Painel M.E.G.A. de ${mesDoPainel}, último mês com receita na DRE. ${nomeMes.charAt(0).toUpperCase()}${nomeMes.slice(1)} entra quando o extrato do mês for lançado.`,
       // Sem cor: o Painel M.E.G.A. só colore pelo farol da meta, que fica na tela de origem.
       numeros: [
-        { rotulo: `Faturamento de ${MESES_POR_EXTENSO[mes - 1]}`, valor: formatarMoeda(p.faturamento.valor), dica: EXPLICACAO_CALCULO.painel_faturamento },
+        {
+          rotulo: `Faturamento de ${MESES_POR_EXTENSO[mes - 1]}`,
+          valor: formatarMoeda(p.faturamento.valor),
+          complemento: variacaoFaturamento === null ? undefined : `${sinal(variacaoFaturamento)} contra ${nomeAnterior}`,
+          dica:
+            EXPLICACAO_CALCULO.painel_faturamento +
+            (variacaoFaturamento === null
+              ? ""
+              : ` A porcentagem compara com o faturamento de ${nomeAnterior} na DRE (${formatarMoeda(faturamentoAnterior)}): este mês dividido pelo anterior, menos 1.`),
+          alerta: variacaoFaturamento !== null && variacaoFaturamento < 0,
+        },
         {
           rotulo: cmvFechado ? "% CMV" : "% CMC (provisório)",
           valor: formatarPercentual(p.cmvPercentual.valor),
-          dica: EXPLICACAO_CALCULO.painel_cmv_percentual,
+          complemento: cmvValor === null ? undefined : formatarMoeda(Math.abs(cmvValor)),
+          dica: `${EXPLICACAO_CALCULO.painel_cmv_percentual} O valor embaixo é o ${cmvFechado ? "CMV" : "CMC"} do mês em reais, na DRE.`,
         },
-        { rotulo: "Resultado", valor: formatarMoeda(p.resultado.valor), dica: EXPLICACAO_CALCULO.painel_resultado },
+        {
+          rotulo: "Resultado",
+          valor: formatarMoeda(p.resultado.valor),
+          complemento: p.resultado.percentual === null ? undefined : `${formatarPercentual(p.resultado.percentual)} do faturamento`,
+          dica: `${EXPLICACAO_CALCULO.painel_resultado} A porcentagem embaixo é o resultado dividido pelo faturamento do mês (linha % Resultado Líquido da DRE).`,
+        },
         {
           rotulo: "Caixa projetado em 30 dias (a partir de hoje)",
           valor: formatarMoeda(p.caixaProjetado30Dias.saldo),
+          complemento: `saldo previsto em ${formatarDataBr(p.caixaProjetado30Dias.data)}`,
           dica: EXPLICACAO_CALCULO.painel_caixa_30,
         },
       ],
@@ -187,10 +217,16 @@ export default async function DashboardPage() {
       tipo: "dados",
       contexto: estoque.ultimaContagem ? `Última contagem em ${estoque.ultimaContagem}` : "Ainda sem contagem",
       numeros: [
-        { rotulo: "Valor em estoque", valor: formatarMoeda(estoque.ultimaContagem ? estoque.valorEstoque : null), dica: DICAS_BLOCO_CONTAGEM.valor },
+        {
+          rotulo: "Valor em estoque",
+          valor: formatarMoeda(estoque.ultimaContagem ? estoque.valorEstoque : null),
+          complemento: estoque.ultimaContagem ? `${estoque.itensContados} itens contados em ${estoque.ultimaContagem}` : undefined,
+          dica: DICAS_BLOCO_CONTAGEM.valor,
+        },
         {
           rotulo: "Itens que pedem compra",
           valor: String(estoque.alertasCompra),
+          complemento: estoque.itensContados > 0 ? `${formatarPercentual(estoque.alertasCompra / estoque.itensContados)} dos itens contados` : undefined,
           dica: DICAS_BLOCO_CONTAGEM.compra,
           alerta: estoque.alertasCompra > 0,
         },
@@ -198,6 +234,7 @@ export default async function DashboardPage() {
         {
           rotulo: "Pedidos aguardando receber",
           valor: String(estoque.pedidosPendentes),
+          complemento: estoque.pedidosPendentes === 0 ? "nenhum em aberto" : undefined,
           dica: DICA_PEDIDOS_PENDENTES,
           alerta: estoque.pedidosPendentes > 0,
         },
@@ -214,7 +251,7 @@ export default async function DashboardPage() {
         contexto: "Rotina da unidade: últimos 7 dias e hoje",
         numeros: [
           { rotulo: "Nota 7 dias", valor: textoNota(garante.nota), dica: DICA_CARD_GARANTE.nota },
-          { rotulo: "Atrasados hoje", valor: String(garante.atrasadosHoje), dica: DICA_CARD_GARANTE.atrasados, alerta: garante.atrasadosHoje > 0 },
+          { rotulo: "Atrasados hoje", valor: String(garante.atrasadosHoje), complemento: "no Quadro do dia", dica: DICA_CARD_GARANTE.atrasados, alerta: garante.atrasadosHoje > 0 },
           {
             rotulo: "Críticos fora da meta (7 dias)",
             valor: String(garante.criticosFora),
@@ -222,8 +259,9 @@ export default async function DashboardPage() {
             alerta: garante.criticosFora > 0,
           },
           {
-            rotulo: garante.planosAtrasados > 0 ? `Planos abertos (${garante.planosAtrasados} atrasados)` : "Planos abertos",
+            rotulo: "Planos abertos",
             valor: String(garante.planosAbertos),
+            complemento: garante.planosAtrasados > 0 ? `${garante.planosAtrasados} atrasados` : "nenhum atrasado",
             dica: DICA_CARD_GARANTE.planos,
             alerta: garante.planosAtrasados > 0,
           },

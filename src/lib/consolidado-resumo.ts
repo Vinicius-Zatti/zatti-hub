@@ -66,6 +66,8 @@ export type ResumoVendasDashboard = {
   variacao: number | null;
   /** Últimos 7 dias até ontem. */
   semana: { de: string; ate: string; soma: SomaConsolidado };
+  /** Os 7 dias antes desses, para a comparação. */
+  semanaAnterior: { de: string; ate: string; soma: SomaConsolidado };
   /** Dias do mês até ontem sem lançamento, fora as folgas. */
   diasSemLancamento: string[];
   /** Dias da semana tratados como folga (0 = segunda). */
@@ -106,6 +108,11 @@ export function resumirVendasDashboard(lista: readonly ConsolidadoVenda[], hoje:
     mesAnterior: { de: inicioAnterior, ate: fimAnterior, soma: anterior },
     variacao: anterior.faturamentoTotal > 0 ? mes.faturamentoTotal / anterior.faturamentoTotal - 1 : null,
     semana: { de: inicioSemana, ate: ontem, soma: somarConsolidados(noPeriodo(lista, inicioSemana, ontem)) },
+    semanaAnterior: {
+      de: somarDiasIso(inicioSemana, -7),
+      ate: somarDiasIso(inicioSemana, -1),
+      soma: somarConsolidados(noPeriodo(lista, somarDiasIso(inicioSemana, -7), somarDiasIso(inicioSemana, -1))),
+    },
     diasSemLancamento: diasEntre(inicioMes, ontem).filter((d) => !lancados.has(d) && !folgas.includes(diaDaSemana(d))),
     folgas,
   };
