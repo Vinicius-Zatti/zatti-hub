@@ -17,6 +17,10 @@ import { textoNota } from "@/lib/garante/nota";
 import { usaNavegacaoV2 } from "@/lib/navegacao/piloto";
 import { listPedidosFeitos } from "@/lib/pedidos";
 import { listInventario } from "@/lib/sheets/inventario";
+import { listConsolidados } from "@/lib/consolidado-vendas";
+import { somarDiasIso } from "@/lib/consolidado-resumo";
+import { getConfiguracaoFinanceira, listarFichasTecnicas } from "@/lib/banco/fichas-tecnicas";
+import { cartaoCardapio, cartaoVendas } from "./cartoes";
 import { listProdutos } from "@/lib/sheets/produtos";
 import type { AcessoAtual } from "@/lib/acesso";
 
@@ -52,9 +56,12 @@ async function carregarEstoque(acesso: AcessoAtual) {
   return resumirEstoque(produtos, inventario, pedidos);
 }
 
-/** Exatamente o cálculo da página do Painel M.E.G.A. para o mês atual. */
-async function carregarPainelMega(acesso: AcessoAtual, hoje: string) {
-  const [ano, mes] = hoje.slice(0, 7).split("-").map(Number);
+/** Exatamente o cálculo da página do Painel M.E.G.A. (`?mes=AAAA-MM`), no mês
+ * mais recente cuja DRE já tem receita (18/12/2026). A receita do mês só entra
+ * na DRE com o extrato, no mês seguinte: mostrar o mês aberto dava Faturamento
+ * R$ 0,00 e Resultado só com despesa. Volta até 12 meses; sem receita nenhuma,
+ * devolve `undefined` e o cartão não aparece. */
+async function carregarPainelMegaRecente(acesso: AcessoAtual, hoje: string) {
   const [{ lancamentos: todosLancamentos, baixas }, categorias, contas, estoques, parametros, reversoes, metas] = await Promise.all([
     carregarBaseFinanceira(acesso.unidadeId),
     listarCategorias(acesso.unidadeId),
@@ -64,26 +71,48 @@ async function carregarPainelMega(acesso: AcessoAtual, hoje: string) {
     listarReversoesProvisao(acesso.unidadeId),
     listarMetasUnidade(acesso.unidadeId),
   ]);
-  const { dreAnual, receitaVendasProdutosPorMes } = montarDreAnualDaUnidade({ ano, todosLancamentos, categorias, estoques, parametros, reversoes });
-  return montarPainelMega({
-    dreAnual,
-    mesIndice: mes - 1,
-    receitaVendasProdutosPorMes,
-    metas,
-    caixaProjetado30Dias: caixaProjetadoEmDias({ hoje, dias: 30, lancamentos: todosLancamentos, baixas, contas }),
-    hoje,
-    lancamentos: todosLancamentos,
-    categorias,
-  });
+  const caixaProjetado30Dias = caixaProjetadoEmDias({ hoje, dias: 30, lancamentos: todosLancamentos, baixas, contas });
+  const drePorAno = new Map<number, ReturnType<typeof montarDreAnualDaUnidade>>();
+  let [ano, mes] = hoje.slice(0, 7).split("-").map(Number);
+  for (let volta = 0; volta < 12; volta++) {
+    if (!drePorAno.has(ano))
+      drePorAno.set(ano, montarDreAnualDaUnidade({ ano, todosLancamentos, categorias, estoques, parametros, reversoes }));
+    const { dreAnual, receitaVendasProdutosPorMes } = drePorAno.get(ano)!;
+    const painel = montarPainelMega({
+      dreAnual,
+      mesIndice: mes - 1,
+      receitaVendasProdutosPorMes,
+      metas,
+      caixaProjetado30Dias,
+      hoje,
+      lancamentos: todosLancamentos,
+      categorias,
+    });
+    if ((painel.faturamento.valor ?? 0) > 0) return { painel, ano, mes, mesAtual: volta === 0 };
+    mes -= 1;
+    if (mes === 0) [ano, mes] = [ano - 1, 12];
+  }
+  return undefined;
+}
+
+async function carregarCardapio(acesso: AcessoAtual) {
+  const [fichas, configuracao, pedidos] = await Promise.all([
+    listarFichasTecnicas(acesso.unidadeId),
+    getConfiguracaoFinanceira(acesso.unidadeId),
+    // Cotação fora do ar não derruba o cartão: só some a linha das altas.
+    listPedidosFeitos(acesso.unidadeId).catch(() => null),
+  ]);
+  return cartaoCardapio({ fichas, configuracao, pedidos });
 }
 
 /** Dashboard por área (Navegação V2, fase 3, 24/10/2026): aba do Início do
  * piloto, só gestão/master (`requireGestao`, que aceita os dois). Usa só
- * números que o app já calcula: Estoque (`resumirEstoque`, o do Painel geral
- * e da Visão geral), Financeiro (`montarPainelMega`, o do Painel M.E.G.A.) e
- * Garante (`carregarResumoGarantePainel`, o do Painel geral). Vendas e
- * Cardápio não têm resumo pronto: entram como proposta, sem número. Fora do
- * piloto a rota volta para o Painel geral. */
+ * números que o app já calcula: Vendas (`somarConsolidados`, o do Dashboard de
+ * Vendas), Financeiro (`montarPainelMega`, o do Painel M.E.G.A.), Cardápio
+ * (`montarPrecosPorCanal`, o da Precificação), Estoque (`resumirEstoque`, o do
+ * Painel geral) e Garante (`carregarResumoGarantePainel`). Área sem dado não
+ * aparece; nada de "proposta" (Vinícius, 18/12/2026). Fora do piloto a rota
+ * volta para o Painel geral. */
 export default async function DashboardPage() {
   const acesso = await requireGestao();
   if (!usaNavegacaoV2(acesso)) redirect("/painel");
@@ -92,13 +121,63 @@ export default async function DashboardPage() {
 
   // Área com "sem acesso" nas permissões por módulo não entra no Dashboard.
   const ve = (m: keyof typeof acesso.permissoes) => acesso.permissoes[m] !== "sem_acesso";
-  const [estoque, painel, garante] = await Promise.all([
+  const [vendas, estoque, painel, cardapio, garante] = await Promise.all([
+    acesso.consolidadoVendasHabilitado
+      ? ouNull("vendas", listConsolidados(acesso.unidadeId, { de: somarDiasIso(hoje, -70) }).then((l) => cartaoVendas(l, hoje)))
+      : undefined,
     ve("estoque") ? ouNull("estoque", carregarEstoque(acesso)) : undefined,
-    acesso.financeiroGerencialHabilitado && ve("financeiro") ? ouNull("financeiro", carregarPainelMega(acesso, hoje)) : undefined,
+    acesso.financeiroGerencialHabilitado && ve("financeiro") ? ouNull("financeiro", carregarPainelMegaRecente(acesso, hoje)) : undefined,
+    acesso.fichasTecnicasHabilitado ? ouNull("cardápio", carregarCardapio(acesso)) : undefined,
     acesso.garanteHabilitado && ve("garante") ? ouNull("garante", carregarResumoGarantePainel(acesso)) : undefined,
   ]);
 
   const areas: AreaDashboard[] = [];
+
+  const baseVendas = { area: "Vendas", icone: "financeiro" as const, href: "/financeiro/consolidado/dashboard", rotuloLink: "Abrir Dashboard de Vendas" };
+  if (vendas === null) areas.push({ ...baseVendas, tipo: "erro" });
+  else if (vendas) areas.push(vendas);
+
+  const baseFinanceiro = {
+    area: "Financeiro",
+    icone: "financeiroGerencial" as const,
+    href: "/financeiro-gerencial/painel-mega",
+    rotuloLink: "Abrir Painel M.E.G.A.",
+  };
+  if (painel === null) areas.push({ ...baseFinanceiro, tipo: "erro" });
+  else if (painel) {
+    const { painel: p, ano, mes, mesAtual } = painel;
+    const competencia = `${ano}-${String(mes).padStart(2, "0")}`;
+    const mesDoPainel = `${MESES_POR_EXTENSO[mes - 1]}/${ano}`;
+    const cmvFechado = p.cmvPercentual.percentualCmvFechado;
+    areas.push({
+      ...baseFinanceiro,
+      href: mesAtual ? baseFinanceiro.href : `${baseFinanceiro.href}?mes=${competencia}`,
+      rotuloLink: `Abrir Painel M.E.G.A. de ${MESES_POR_EXTENSO[mes - 1]}`,
+      tipo: "dados",
+      contexto: mesAtual
+        ? `Painel M.E.G.A. de ${mesDoPainel}${cmvFechado ? "" : " (CMV provisório)"}`
+        : `Painel M.E.G.A. de ${mesDoPainel}, último mês com receita na DRE. ${nomeMes.charAt(0).toUpperCase()}${nomeMes.slice(1)} entra quando o extrato do mês for lançado.`,
+      // Sem cor: o Painel M.E.G.A. só colore pelo farol da meta, que fica na tela de origem.
+      numeros: [
+        { rotulo: `Faturamento de ${MESES_POR_EXTENSO[mes - 1]}`, valor: formatarMoeda(p.faturamento.valor), dica: EXPLICACAO_CALCULO.painel_faturamento },
+        {
+          rotulo: cmvFechado ? "% CMV" : "% CMC (provisório)",
+          valor: formatarPercentual(p.cmvPercentual.valor),
+          dica: EXPLICACAO_CALCULO.painel_cmv_percentual,
+        },
+        { rotulo: "Resultado", valor: formatarMoeda(p.resultado.valor), dica: EXPLICACAO_CALCULO.painel_resultado },
+        {
+          rotulo: "Caixa projetado em 30 dias (a partir de hoje)",
+          valor: formatarMoeda(p.caixaProjetado30Dias.saldo),
+          dica: EXPLICACAO_CALCULO.painel_caixa_30,
+        },
+      ],
+    });
+  }
+
+  const baseCardapio = { area: "Cardápio", icone: "fichas" as const, href: "/fichas-tecnicas/precificacao", rotuloLink: "Abrir Precificação" };
+  if (cardapio === null) areas.push({ ...baseCardapio, tipo: "erro" });
+  else if (cardapio) areas.push(cardapio);
 
   const baseEstoque = { area: "Estoque", icone: "estoque" as const, href: "/estoque/visao-geral", rotuloLink: "Abrir Estoque" };
   if (estoque === null) areas.push({ ...baseEstoque, tipo: "erro" });
@@ -124,43 +203,6 @@ export default async function DashboardPage() {
         },
       ],
     });
-
-  if (painel !== undefined) {
-    const baseFinanceiro = {
-      area: "Financeiro",
-      icone: "financeiroGerencial" as const,
-      href: "/financeiro-gerencial/painel-mega",
-      rotuloLink: "Abrir Painel M.E.G.A.",
-    };
-    if (!painel) areas.push({ ...baseFinanceiro, tipo: "erro" });
-    else {
-      const cmvFechado = painel.cmvPercentual.percentualCmvFechado;
-      areas.push({
-        ...baseFinanceiro,
-        tipo: "dados",
-        contexto: `Painel M.E.G.A. de ${nomeMes}${cmvFechado ? "" : " (CMV provisório)"}`,
-        // Sem cor: o Painel M.E.G.A. só colore pelo farol da meta, que fica na tela de origem.
-        numeros: [
-          { rotulo: "Faturamento", valor: formatarMoeda(painel.faturamento.valor), dica: EXPLICACAO_CALCULO.painel_faturamento },
-          {
-            rotulo: cmvFechado ? "% CMV" : "% CMC (provisório)",
-            valor: formatarPercentual(painel.cmvPercentual.valor),
-            dica: EXPLICACAO_CALCULO.painel_cmv_percentual,
-          },
-          {
-            rotulo: "Resultado",
-            valor: formatarMoeda(painel.resultado.valor),
-            dica: EXPLICACAO_CALCULO.painel_resultado,
-          },
-          {
-            rotulo: "Caixa projetado em 30 dias",
-            valor: formatarMoeda(painel.caixaProjetado30Dias.saldo),
-            dica: EXPLICACAO_CALCULO.painel_caixa_30,
-          },
-        ],
-      });
-    }
-  }
 
   if (garante !== undefined) {
     const baseGarante = { area: "Garante", icone: "tarefas" as const, href: "/garante/quadro", rotuloLink: "Abrir Quadro do dia" };
@@ -188,34 +230,6 @@ export default async function DashboardPage() {
         ],
       });
   }
-
-  if (acesso.consolidadoVendasHabilitado && ve("vendas"))
-    areas.push({
-      area: "Vendas",
-      icone: "financeiro",
-      href: "/financeiro/consolidado/dashboard",
-      rotuloLink: "Abrir Painel de vendas",
-      tipo: "proposta",
-      itens: [
-        "Faturamento da semana por canal: Salão, Delivery próprio, iFood e 99Food",
-        "Comparação com a mesma semana do mês anterior",
-        "Dias sem lançamento no Consolidado de vendas",
-      ],
-    });
-
-  if (acesso.fichasTecnicasHabilitado)
-    areas.push({
-      area: "Cardápio",
-      icone: "fichas",
-      href: "/fichas-tecnicas",
-      rotuloLink: "Abrir Fichas técnicas",
-      tipo: "proposta",
-      itens: [
-        "Fichas com margem abaixo da Margem Ideal",
-        "Fichas com insumo sem preço (custo incompleto)",
-        "Insumos que mais subiram de preço na última cotação",
-      ],
-    });
 
   return <DashboardAreas areas={areas} mes={nomeMes} />;
 }
