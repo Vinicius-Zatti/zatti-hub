@@ -12,6 +12,7 @@ import { NovoProdutoModal } from "@/components/novo-produto-modal";
 import { useArrastarParaRolar } from "@/components/use-arrastar-para-rolar";
 import { useTabelaExpansivel } from "@/components/use-tabela-expansivel";
 import { ControlesTabela } from "@/components/tabela-rolavel";
+import { AvisoErroSalvar } from "@/components/aviso-erro-salvar";
 import { DicaVirarCelular } from "@/components/dica-virar-celular";
 import { StatCard } from "@/components/stat-card";
 import { InfoIcon } from "@/components/info-icon";
@@ -450,6 +451,7 @@ function CadastroSection({
             <ControlesTabela scrollRef={scrollRef} expandido={expandido} onAlternarExpandir={alternar} />
           </div>
         </div>
+        <AvisoErroSalvar status={statusPorSku} rotulo={(sku) => (estado[sku]?.nome ? `${estado[sku].nome} (${sku})` : sku)} />
         {recalculados !== null && (
           <p className="text-xs font-semibold text-ambar">
             {recalculados > 0

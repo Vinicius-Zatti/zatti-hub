@@ -6,6 +6,7 @@ import type { ItemInventario } from "@/lib/types";
 import { LinkVideoAjuda } from "@/components/videos-ajuda";
 import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
+import { AvisoErroSalvar } from "@/components/aviso-erro-salvar";
 import { DicaVirarCelular } from "@/components/dica-virar-celular";
 import { CampoBusca } from "@/components/campo-busca";
 import { filtrarPorNomeOuSku } from "@/lib/busca-lista";
@@ -364,6 +365,8 @@ export function VisualizacaoContagens({
       )}
 
       <DicaVirarCelular />
+
+      <AvisoErroSalvar status={statusPorItem} rotulo={(chave) => filtrados.find((it) => chaveItem(it) === chave)?.nome ?? chave} />
 
       {visao === "setor" && (
       <TabelaRolavel className="max-h-[70vh] rounded-lg border border-cinza-claro bg-branco" ariaLabel="Conferência de contagens">
