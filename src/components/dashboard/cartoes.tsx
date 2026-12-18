@@ -245,7 +245,7 @@ export function CartaoGarante({ d, className }: { d: DadosGarante; className: st
       <div className="flex items-center gap-4">
         <svg className="h-[66px] w-[66px] shrink-0 @min-[620px]:h-[76px] @min-[620px]:w-[76px]" viewBox="0 0 76 76" aria-hidden="true">
           <circle cx="38" cy="38" r="30" fill="none" stroke="#efe9de" strokeWidth="8" />
-          {d.notaNumero !== null && (
+          {d.notaNumero !== null && d.notaNumero > 0 && (
             <circle
               cx="38"
               cy="38"
