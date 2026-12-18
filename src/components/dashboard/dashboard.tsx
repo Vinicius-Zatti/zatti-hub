@@ -40,8 +40,8 @@ export function Dashboard({ d }: { d: DadosDashboard }) {
                 <Link
                   key={a.texto}
                   href={a.href}
-                  className={`flex items-center gap-2 rounded-xl border py-2 pr-3 pl-2.5 text-[13px] font-semibold text-azul-noite hover:brightness-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar ${
-                    a.serio ? "border-[#e7bcbc] bg-[#f6e1e1]" : "border-[#ead2ab] bg-[#f6ead6]"
+                  className={`flex items-center gap-2 rounded-xl border py-2 pr-3 pl-2.5 text-[13px] font-semibold text-[var(--dash-texto-forte)] hover:brightness-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ambar ${
+                    a.serio ? "border-[var(--dash-serio-borda)] bg-[var(--dash-serio-fundo)]" : "border-[var(--dash-alerta-borda)] bg-[var(--dash-alerta-fundo)]"
                   }`}
                 >
                   <span

@@ -10,7 +10,7 @@ import type { Indicador, Tom, Variacao } from "./tipos";
 
 export const COR_TOM: Record<Tom, string> = {
   neutro: "text-azul-noite",
-  alerta: "text-[#8a5a14]",
+  alerta: "text-[var(--dash-ambar-texto)]",
   positivo: "text-verde",
   negativo: "text-vermelho",
 };
@@ -87,15 +87,15 @@ export function Numero({ i, tamanho = "medio" }: { i: Indicador; tamanho?: "hero
 
 export function Trilho({ fracao, cor, contorno = false, className = "" }: { fracao: number; cor: string; contorno?: boolean; className?: string }) {
   return (
-    <div className={`h-2 overflow-hidden rounded bg-[#efe9de] ${className}`} aria-hidden="true">
+    <div className={`h-2 overflow-hidden rounded bg-[var(--dash-trilho)] ${className}`} aria-hidden="true">
       <span
         className="block h-full rounded"
-        style={{ width: `${Math.max(0, Math.min(1, fracao)) * 100}%`, background: cor, boxShadow: contorno ? "inset 0 0 0 1px #0d1f2d55" : undefined }}
+        style={{ width: `${Math.max(0, Math.min(1, fracao)) * 100}%`, background: cor, boxShadow: contorno ? "inset 0 0 0 1px rgb(13 31 45 / 0.35)" : undefined }}
       />
     </div>
   );
 }
 
 export function Divisoria({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`mt-4 grid grid-cols-2 gap-x-3.5 gap-y-4 border-t border-[#eee7da] pt-3.5 ${className}`}>{children}</div>;
+  return <div className={`mt-4 grid grid-cols-2 gap-x-3.5 gap-y-4 border-t border-[var(--dash-linha)] pt-3.5 ${className}`}>{children}</div>;
 }
