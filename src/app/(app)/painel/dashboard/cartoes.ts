@@ -7,7 +7,8 @@ import type { FichaTecnicaResumo, ConfiguracaoFinanceira, ConsolidadoVenda, Pedi
 import { calcularMargemContribuicao } from "@/lib/fichas-tecnicas";
 
 /** Cartões Vendas e Cardápio do Dashboard (18/12/2026): números de verdade,
- * nunca "proposta". Área sem dado devolve `null` e não aparece. */
+ * nunca "proposta". Área sem dado devolve `undefined` e não aparece (`null`
+ * no Dashboard quer dizer falha ao carregar). */
 
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const brl = (v: number) => moeda.format(v);
@@ -23,9 +24,9 @@ function listar(nomes: string[], max = 8): string {
 
 const ORIGEM_VENDAS = "Mesmo número do Dashboard de Vendas filtrado nesse período.";
 
-export function cartaoVendas(lista: ConsolidadoVenda[], hoje: string): AreaDashboard | null {
+export function cartaoVendas(lista: ConsolidadoVenda[], hoje: string): AreaDashboard | undefined {
   const r = resumirVendasDashboard(lista, hoje);
-  if (!r || (r.mes.soma.dias === 0 && r.mesAnterior.soma.dias === 0)) return null;
+  if (!r || (r.mes.soma.dias === 0 && r.mesAnterior.soma.dias === 0)) return undefined;
   const { mes, mesAnterior, semana } = r;
   const periodoMes = `${ddmm(mes.de)} a ${ddmm(mes.ate)}`;
   const periodoAnt = `${ddmm(mesAnterior.de)} a ${ddmm(mesAnterior.ate)}`;
@@ -88,7 +89,7 @@ export function cartaoCardapio(params: {
   fichas: FichaTecnicaResumo[];
   configuracao: ConfiguracaoFinanceira;
   pedidos: Pedido[] | null;
-}): AreaDashboard | null {
+}): AreaDashboard | undefined {
   const { fichas, configuracao, pedidos } = params;
   const margem = calcularMargemContribuicao(configuracao);
   const numeros: NumeroArea[] = [];
@@ -139,7 +140,7 @@ export function cartaoCardapio(params: {
       alerta: subiram.length > 0,
     });
 
-  if (numeros.length === 0) return null;
+  if (numeros.length === 0) return undefined;
   return {
     area: "Cardápio",
     icone: "fichas",
