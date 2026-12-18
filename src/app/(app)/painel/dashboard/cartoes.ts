@@ -5,6 +5,7 @@ import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { MESES_POR_EXTENSO } from "@/lib/financeiro-gerencial/dre-avisos";
 import type { FichaTecnicaResumo, ConfiguracaoFinanceira, ConsolidadoVenda, Pedido } from "@/lib/types";
 import { calcularMargemContribuicao } from "@/lib/fichas-tecnicas";
+import { DICAS, textoMedia, textoNps, type ResumoAvaliacoes } from "@/lib/avaliacoes/painel";
 
 /** Cartões Vendas e Cardápio do Dashboard (18/12/2026): números de verdade,
  * nunca "proposta". Área sem dado devolve `undefined` e não aparece (`null`
@@ -163,6 +164,67 @@ export function cartaoCardapio(params: {
     rotuloLink: "Abrir Precificação",
     tipo: "dados",
     contexto: "Fichas técnicas, Margem Ideal e cotações",
+    numeros,
+  };
+}
+
+/** Cartão Avaliações (Vinícius, 18/12/2026 17h20): últimos 30 dias, todas as
+ * origens, pela mesma conta da tela Avaliações (`resumir`, período de 30 dias).
+ * `undefined` sem avaliação no período. */
+export function cartaoAvaliacoes(atual: ResumoAvaliacoes, anterior: ResumoAvaliacoes | null): AreaDashboard | undefined {
+  if (atual.total === 0) return undefined;
+  const pontos = (v: number) => `${v > 0 ? "+" : ""}${v} ${Math.abs(v) === 1 ? "ponto" : "pontos"}`;
+  const difNps = atual.nps.nps !== null && anterior?.nps.nps != null ? atual.nps.nps - anterior.nps.nps : null;
+  const numeros: NumeroArea[] = [
+    {
+      rotulo: "NPS (30 dias)",
+      valor: textoNps(atual.nps.nps),
+      complemento:
+        difNps !== null
+          ? `${pontos(difNps)} contra os 30 dias anteriores`
+          : `${atual.nps.promotores} promotores, ${atual.nps.neutros} neutros, ${atual.nps.detratores} detratores`,
+      dica: `${DICAS.nps} Agora: ${atual.nps.promotores} promotores, ${atual.nps.neutros} neutros e ${atual.nps.detratores} detratores.${
+        difNps !== null ? ` Nos 30 dias anteriores o NPS foi ${anterior!.nps.nps}.` : ""
+      } Mesmo número da tela Avaliações em "Últimos 30 dias", todas as origens.`,
+      alerta: difNps !== null && difNps < 0,
+    },
+    {
+      rotulo: "Avaliações (30 dias)",
+      valor: String(atual.total),
+      complemento: `${atual.porOrigem.salao} salão · ${atual.porOrigem.delivery} delivery · ${atual.porOrigem.app} apps`,
+      dica: DICAS.total,
+    },
+  ];
+  if (atual.pedidoCerto.total > 0)
+    numeros.push({
+      rotulo: "Pedido certo",
+      valor: `${Math.round((atual.pedidoCerto.certos / atual.pedidoCerto.total) * 100)}%`,
+      complemento: `${atual.pedidoCerto.total - atual.pedidoCerto.certos} vieram errados ou faltando`,
+      dica: DICAS.pedidoCerto,
+      alerta: atual.pedidoCerto.certos < atual.pedidoCerto.total,
+    });
+  numeros.push({
+    rotulo: "Notas baixas",
+    valor: String(atual.notasBaixas),
+    complemento: `${pctSemSinal(atual.notasBaixas / atual.total)} das avaliações`,
+    dica: DICAS.notasBaixas,
+    alerta: atual.notasBaixas > 0,
+  });
+  for (const m of atual.medias)
+    if (m.media !== null)
+      numeros.push({
+        rotulo: m.nome,
+        valor: `${textoMedia(m.media)} de 5`,
+        complemento: `${m.respostas} ${m.respostas === 1 ? "resposta" : "respostas"}`,
+        dica: DICAS.media,
+      });
+  return {
+    area: "Avaliações",
+    icone: "avaliacoes",
+    href: "/avaliacoes?periodo=30",
+    rotuloLink: "Abrir Avaliações",
+    tipo: "dados",
+    contexto: "Últimos 30 dias, salão, delivery e apps",
     numeros,
   };
 }

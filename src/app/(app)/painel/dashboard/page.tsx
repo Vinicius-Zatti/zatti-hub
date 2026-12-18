@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { DICAS_BLOCO_CONTAGEM } from "@/components/navegacao-v2/bloco-contagem";
 import { DashboardAreas, type AreaDashboard } from "@/components/navegacao-v2/dashboard-areas";
 import { carregarResumoGarantePainel } from "@/app/(app)/garante/dados";
-import { requireGestao } from "@/lib/acesso";
+import { requireGestao, temPermissao } from "@/lib/acesso";
 import { listarCategorias, listarContasFinanceiras, listarEstoqueMensal } from "@/lib/banco/financeiro-gerencial";
 import { carregarBaseFinanceira, listarParametrosProvisao, listarReversoesProvisao } from "@/lib/banco/financeiro-gerencial-v1";
 import { listarMetasUnidade } from "@/lib/banco/financeiro-metas";
@@ -20,7 +20,9 @@ import { listInventario } from "@/lib/sheets/inventario";
 import { listConsolidados } from "@/lib/consolidado-vendas";
 import { somarDiasIso } from "@/lib/consolidado-resumo";
 import { getConfiguracaoFinanceira, listarFichasTecnicas } from "@/lib/banco/fichas-tecnicas";
-import { cartaoCardapio, cartaoVendas } from "./cartoes";
+import { cartaoAvaliacoes, cartaoCardapio, cartaoVendas } from "./cartoes";
+import { carregarPesquisa, carregarRespostas, lerAvaliacoesHabilitado } from "@/lib/avaliacoes/servidor";
+import { inicioAnterior, intervaloPeriodo, resumir } from "@/lib/avaliacoes/painel";
 import { listProdutos } from "@/lib/sheets/produtos";
 import type { AcessoAtual } from "@/lib/acesso";
 
@@ -104,6 +106,20 @@ async function carregarPainelMegaRecente(acesso: AcessoAtual, hoje: string) {
   return undefined;
 }
 
+/** Mesma barreira de `requireAvaliacoes`, sem redirecionar: módulo ligado e permissão de ver. */
+async function carregarAvaliacoes(acesso: AcessoAtual) {
+  if (acesso.areaInterna || !temPermissao(acesso, "avaliacoes", "ver")) return undefined;
+  if (!(await lerAvaliacoesHabilitado(acesso.unidadeId))) return undefined;
+  if (!(await carregarPesquisa(acesso))) return undefined;
+  // Igual à tela Avaliações em "Últimos 30 dias", todas as origens.
+  const { de, desdeIso } = intervaloPeriodo("30");
+  const { respostas, cortado } = await carregarRespostas(acesso, inicioAnterior("30", de));
+  const desde = new Date(desdeIso).getTime();
+  const atual = resumir(respostas.filter((x) => new Date(x.criadoEm).getTime() >= desde));
+  const anterior = cortado ? null : resumir(respostas.filter((x) => new Date(x.criadoEm).getTime() < desde));
+  return cartaoAvaliacoes(atual, anterior);
+}
+
 async function carregarCardapio(acesso: AcessoAtual) {
   const [fichas, configuracao, pedidos] = await Promise.all([
     listarFichasTecnicas(acesso.unidadeId),
@@ -130,7 +146,7 @@ export default async function DashboardPage() {
 
   // Área com "sem acesso" nas permissões por módulo não entra no Dashboard.
   const ve = (m: keyof typeof acesso.permissoes) => acesso.permissoes[m] !== "sem_acesso";
-  const [vendas, estoque, painel, cardapio, garante] = await Promise.all([
+  const [vendas, estoque, painel, cardapio, garante, avaliacoes] = await Promise.all([
     acesso.consolidadoVendasHabilitado
       ? ouNull("vendas", listConsolidados(acesso.unidadeId, { de: somarDiasIso(hoje, -70) }).then((l) => cartaoVendas(l, hoje)))
       : undefined,
@@ -138,6 +154,7 @@ export default async function DashboardPage() {
     acesso.financeiroGerencialHabilitado && ve("financeiro") ? ouNull("financeiro", carregarPainelMegaRecente(acesso, hoje)) : undefined,
     acesso.fichasTecnicasHabilitado ? ouNull("cardápio", carregarCardapio(acesso)) : undefined,
     acesso.garanteHabilitado && ve("garante") ? ouNull("garante", carregarResumoGarantePainel(acesso)) : undefined,
+    ouNull("avaliações", carregarAvaliacoes(acesso)),
   ]);
 
   const areas: AreaDashboard[] = [];
@@ -208,6 +225,10 @@ export default async function DashboardPage() {
   const baseCardapio = { area: "Cardápio", icone: "fichas" as const, href: "/fichas-tecnicas/precificacao", rotuloLink: "Abrir Precificação" };
   if (cardapio === null) areas.push({ ...baseCardapio, tipo: "erro" });
   else if (cardapio) areas.push(cardapio);
+
+  const baseAvaliacoes = { area: "Avaliações", icone: "avaliacoes" as const, href: "/avaliacoes?periodo=30", rotuloLink: "Abrir Avaliações" };
+  if (avaliacoes === null) areas.push({ ...baseAvaliacoes, tipo: "erro" });
+  else if (avaliacoes) areas.push(avaliacoes);
 
   const baseEstoque = { area: "Estoque", icone: "estoque" as const, href: "/estoque/visao-geral", rotuloLink: "Abrir Estoque" };
   if (estoque === null) areas.push({ ...baseEstoque, tipo: "erro" });
