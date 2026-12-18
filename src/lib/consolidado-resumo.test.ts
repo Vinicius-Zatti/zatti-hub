@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConsolidadoVenda } from "@/lib/types";
-import { resumirVendasDashboard, somarConsolidados, somarDiasIso } from "./consolidado-resumo";
+import { resumirVendasDashboard, serieAcumuladaDoMes, somarConsolidados, somarDiasIso } from "./consolidado-resumo";
 
 const dia = (data: string, salao = 100, deliveryProprio = 50, ifood = 30, food99 = 20) =>
   ({ data, salao, deliveryProprio, ifood, food99, faturamentoTotal: salao + deliveryProprio + ifood + food99 }) as ConsolidadoVenda;
@@ -62,5 +62,20 @@ describe("resumirVendasDashboard", () => {
 
   it("sem venda no mês anterior: variação nula", () => {
     expect(resumirVendasDashboard(periodo("2026-12-01", "2026-12-17"), "2026-12-18")!.variacao).toBeNull();
+  });
+});
+
+describe("serieAcumuladaDoMes", () => {
+  it("acumula até ontem, marca folga e dia sem lançamento e vai até o fim do mês", () => {
+    const lista = periodo("2026-10-01", "2026-12-17", (d) => segunda(d) || d === "2026-12-09");
+    const r = resumirVendasDashboard(lista, "2026-12-18")!;
+    const s = serieAcumuladaDoMes(lista, r);
+    expect(s).toHaveLength(31);
+    expect(s[16].acumulado).toBe(r.mes.soma.faturamentoTotal);
+    expect(s[17]).toMatchObject({ situacao: "futuro", acumulado: null });
+    expect(s[6]).toMatchObject({ data: "2026-12-07", situacao: "folga" });
+    expect(s[8]).toMatchObject({ data: "2026-12-09", situacao: "sem_lancamento", valorDia: null });
+    expect(s[16].acumuladoAnterior).toBe(r.mesAnterior.soma.faturamentoTotal);
+    expect(s[30].acumuladoAnterior).toBeNull();
   });
 });
