@@ -5,6 +5,7 @@ import type { ConsolidadoVenda } from "@/lib/types";
 import { StatCard } from "@/components/stat-card";
 import { FiltroPeriodo, type PeriodoAplicado } from "@/components/filtro-periodo";
 import { DicaCalculo } from "@/components/dica-calculo";
+import { somarConsolidados } from "@/lib/consolidado-resumo";
 import {
   divergenciasDoAviso,
   EXPLICACAO_AVISO_DIVERGENCIA,
@@ -50,7 +51,9 @@ export function DashboardVendas({
     [lancamentos, periodo]
   );
 
-  const faturamentoTotal = dados.reduce((s, l) => s + l.faturamentoTotal, 0);
+  // Mesma soma do cartão Vendas do Dashboard do Início (`somarConsolidados`).
+  const soma = somarConsolidados(dados);
+  const faturamentoTotal = soma.faturamentoTotal;
   const totalFormasPagamento = dados.reduce((s, l) => s + l.totalFormasPagamento, 0);
   const mediaPorDia = dados.length > 0 ? faturamentoTotal / dados.length : 0;
   const melhorDia = dados.reduce<ConsolidadoVenda | null>(
@@ -113,10 +116,7 @@ export function DashboardVendas({
     ].sort((a, b) => b.valor - a.valor);
   }, [dados]);
 
-  const totalSalao = dados.reduce((s, l) => s + l.salao, 0);
-  const totalDelivery = dados.reduce((s, l) => s + l.deliveryProprio, 0);
-  const totalIfood = dados.reduce((s, l) => s + l.ifood, 0);
-  const totalFood99 = dados.reduce((s, l) => s + l.food99, 0);
+  const { salao: totalSalao, deliveryProprio: totalDelivery, ifood: totalIfood, food99: totalFood99 } = soma;
   const totalMarketplaces = totalIfood + totalFood99;
   const totalVendasDelivery = totalDelivery + totalMarketplaces;
   const totalCanaisPeriodo = totalSalao + totalVendasDelivery;

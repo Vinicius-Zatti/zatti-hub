@@ -2,11 +2,10 @@ import Link from "next/link";
 import { DicaCalculo } from "@/components/dica-calculo";
 import { IconeNavegacao, type NomeIconeNavegacao } from "@/components/icones-navegacao";
 
-// Dashboard por área do piloto (Navegação V2, fase 3, 24/10/2026): proposta
-// pedida por Vinícius ao dono, separada do Início de atalhos. Cada área é um
-// cartão com os números que o app JÁ calcula em outra tela (mesma função, mesmo
-// número) e o "i" com a fórmula. Área sem número pronto aparece como
-// "Proposta", só com o que mostraria: nunca número inventado.
+// Dashboard por área do piloto (Navegação V2, fase 3, 24/10/2026), separado do
+// Início de atalhos. Cada área é um cartão com os números que o app JÁ calcula
+// em outra tela (mesma função, mesmo número) e o "i" com a fórmula. Área sem
+// dado não aparece: nada de cartão "proposta" (Vinícius, 18/12/2026).
 
 export type NumeroArea = { rotulo: string; valor: string; dica: string; alerta?: boolean };
 
@@ -19,7 +18,6 @@ export type AreaDashboard = {
 } & (
   | { tipo: "dados"; contexto: string; numeros: NumeroArea[] }
   | { tipo: "erro" }
-  | { tipo: "proposta"; itens: string[] }
 );
 
 export function DashboardAreas({ areas, mes }: { areas: AreaDashboard[]; mes: string }) {
@@ -40,27 +38,16 @@ export function DashboardAreas({ areas, mes }: { areas: AreaDashboard[]; mes: st
 }
 
 function CartaoArea({ area }: { area: AreaDashboard }) {
-  const proposta = area.tipo === "proposta";
   return (
-    <section
-      aria-label={area.area}
-      className={`flex flex-col rounded-2xl border bg-branco p-4 sm:p-5 ${
-        proposta ? "border-dashed border-cinza-medio/50 bg-off-white" : "border-cinza-claro"
-      }`}
-    >
+    <section aria-label={area.area} className="flex flex-col rounded-2xl border border-cinza-claro bg-branco p-4 sm:p-5">
       <div className="flex items-center gap-2.5">
         <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-ambar/15 text-azul-noite">
           <IconeNavegacao nome={area.icone} className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="font-bold text-azul-noite">{area.area}</h2>
-          {area.tipo === "dados" && <p className="truncate text-[12.5px] text-cinza-medio">{area.contexto}</p>}
+          {area.tipo === "dados" && <p className="text-[12.5px] leading-snug text-cinza-medio">{area.contexto}</p>}
         </div>
-        {proposta && (
-          <span className="shrink-0 rounded-full border border-dashed border-ambar px-2 py-0.5 text-[11px] font-bold text-azul-noite">
-            Proposta
-          </span>
-        )}
       </div>
 
       {area.tipo === "dados" && (
@@ -86,17 +73,6 @@ function CartaoArea({ area }: { area: AreaDashboard }) {
         <p className="mt-3 border-t border-cinza-claro pt-3 text-sm text-cinza-medio">
           Não foi possível carregar agora. Os números continuam na tela de origem.
         </p>
-      )}
-
-      {area.tipo === "proposta" && (
-        <div className="mt-3 border-t border-dashed border-cinza-medio/40 pt-3">
-          <p className="text-[12.5px] font-semibold text-azul-noite">O que este bloco mostraria (ainda sem cálculo pronto no app):</p>
-          <ul className="mt-1.5 list-disc pl-5 text-[12.5px] text-cinza-medio">
-            {area.itens.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
       )}
 
       <Link

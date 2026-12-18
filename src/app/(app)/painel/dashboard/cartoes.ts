@@ -1,0 +1,152 @@
+import type { AreaDashboard, NumeroArea } from "@/components/navegacao-v2/dashboard-areas";
+import { fichasAbaixoDaMargem, fichasComInsumoSemPreco, insumosQueSubiram } from "@/lib/cardapio-resumo";
+import { NOMES_DIA_SEMANA, resumirVendasDashboard } from "@/lib/consolidado-resumo";
+import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
+import { MESES_POR_EXTENSO } from "@/lib/financeiro-gerencial/dre-avisos";
+import type { FichaTecnicaResumo, ConfiguracaoFinanceira, ConsolidadoVenda, Pedido } from "@/lib/types";
+import { calcularMargemContribuicao } from "@/lib/fichas-tecnicas";
+
+/** Cartões Vendas e Cardápio do Dashboard (18/12/2026): números de verdade,
+ * nunca "proposta". Área sem dado devolve `null` e não aparece. */
+
+const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const brl = (v: number) => moeda.format(v);
+const pct = (v: number) =>
+  `${v > 0 ? "+" : ""}${v.toLocaleString("pt-BR", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+const ddmm = (iso: string) => formatarDataBr(iso).slice(0, 5);
+const nomeMes = (iso: string) => MESES_POR_EXTENSO[Number(iso.slice(5, 7)) - 1];
+
+function listar(nomes: string[], max = 8): string {
+  const parte = nomes.slice(0, max).join("; ");
+  return nomes.length > max ? `${parte}; e mais ${nomes.length - max}.` : `${parte}.`;
+}
+
+const ORIGEM_VENDAS = "Mesmo número do Dashboard de Vendas filtrado nesse período.";
+
+export function cartaoVendas(lista: ConsolidadoVenda[], hoje: string): AreaDashboard | null {
+  const r = resumirVendasDashboard(lista, hoje);
+  if (!r || (r.mes.soma.dias === 0 && r.mesAnterior.soma.dias === 0)) return null;
+  const { mes, mesAnterior, semana } = r;
+  const periodoMes = `${ddmm(mes.de)} a ${ddmm(mes.ate)}`;
+  const periodoAnt = `${ddmm(mesAnterior.de)} a ${ddmm(mesAnterior.ate)}`;
+  const periodoSemana = `${ddmm(semana.de)} a ${ddmm(semana.ate)}`;
+  const folgas = r.folgas.map((i) => NOMES_DIA_SEMANA[i]);
+  const textoFolga = folgas.length
+    ? ` Não entra ${folgas.join(", ")}: a loja não lançou nenhum dia assim nas últimas 8 semanas, então conta como folga.`
+    : "";
+  const canal = (rotulo: string, valor: number): NumeroArea => ({
+    rotulo: `${rotulo} (7 dias)`,
+    valor: brl(valor),
+    dica: `Soma do ${rotulo} lançado no Consolidado de vendas de ${periodoSemana}. ${ORIGEM_VENDAS}`,
+  });
+
+  return {
+    area: "Vendas",
+    icone: "financeiro",
+    href: "/financeiro/consolidado/dashboard",
+    rotuloLink: "Abrir Dashboard de Vendas",
+    tipo: "dados",
+    contexto: `Consolidado de vendas: ${nomeMes(mes.de)} até ${ddmm(mes.ate)} (hoje ainda não fechou)`,
+    numeros: [
+      {
+        rotulo: "Faturamento do mês",
+        valor: brl(mes.soma.faturamentoTotal),
+        dica: `Faturamento total (Salão + Delivery próprio + iFood + 99Food) lançado de ${periodoMes}, ${mes.soma.dias} dias com lançamento. Hoje fica de fora porque o dia ainda não fechou. ${ORIGEM_VENDAS}`,
+      },
+      {
+        rotulo: `Comparado a ${nomeMes(mesAnterior.de)}`,
+        valor: r.variacao === null ? "-" : pct(r.variacao),
+        dica:
+          r.variacao === null
+            ? `Sem venda lançada de ${periodoAnt} para comparar.`
+            : `Faturamento de ${periodoMes} (${brl(mes.soma.faturamentoTotal)}) dividido pelo de ${periodoAnt} (${brl(mesAnterior.soma.faturamentoTotal)}), menos 1. Mesmos dias do mês, não o mês inteiro.`,
+        alerta: r.variacao !== null && r.variacao < 0,
+      },
+      {
+        rotulo: "Dias sem lançamento no mês",
+        valor: String(r.diasSemLancamento.length),
+        dica:
+          (r.diasSemLancamento.length
+            ? `Dias de ${periodoMes} sem venda lançada: ${listar(r.diasSemLancamento.map(ddmm), 31)}`
+            : `Todos os dias de ${periodoMes} têm venda lançada.`) + textoFolga,
+        alerta: r.diasSemLancamento.length > 0,
+      },
+      {
+        rotulo: "Faturamento 7 dias",
+        valor: brl(semana.soma.faturamentoTotal),
+        dica: `Faturamento total lançado de ${periodoSemana} (os 7 dias até ontem). ${ORIGEM_VENDAS}`,
+      },
+      canal("Salão", semana.soma.salao),
+      canal("Delivery próprio", semana.soma.deliveryProprio),
+      canal("iFood", semana.soma.ifood),
+      canal("99Food", semana.soma.food99),
+    ],
+  };
+}
+
+export function cartaoCardapio(params: {
+  fichas: FichaTecnicaResumo[];
+  configuracao: ConfiguracaoFinanceira;
+  pedidos: Pedido[] | null;
+}): AreaDashboard | null {
+  const { fichas, configuracao, pedidos } = params;
+  const margem = calcularMargemContribuicao(configuracao);
+  const numeros: NumeroArea[] = [];
+
+  const ativasVenda = fichas.filter((f) => f.camada === "VEN" && f.status === "ativa").length;
+  const abaixo =
+    ativasVenda > 0
+      ? fichasAbaixoDaMargem(fichas, {
+          margemNecessaria: margem.margemNecessaria,
+          margemPontoEquilibrio: margem.margemPontoEquilibrio,
+          deducoesSalao: margem.deducoesTotal,
+          deducoesIfood: configuracao.comissaoIfood + configuracao.aliquotaImposto,
+          deducoes99Food: configuracao.comissao99Food + configuracao.aliquotaImposto,
+        })
+      : null;
+  if (abaixo)
+    numeros.push({
+      rotulo: "Fichas abaixo da Margem Ideal",
+      valor: `${abaixo.length} de ${ativasVenda}`,
+      dica:
+        `Fichas de venda ativas com algum canal em "Abaixo do Lucro" ou "Prejuízo" na Tabela de Precificação: preço praticado menos custo dos insumos e deduções, comparado à Margem Ideal. ` +
+        (abaixo.length ? listar(abaixo.map((f) => `${f.nome} (${f.canais.join(", ")})`)) : "Nenhuma."),
+      alerta: abaixo.length > 0,
+    });
+
+  const semPreco = fichasComInsumoSemPreco(fichas);
+  const consideradas = fichas.filter((f) => f.status !== "inativa").length;
+  if (consideradas > 0)
+    numeros.push({
+      rotulo: "Fichas com insumo sem preço",
+      valor: `${semPreco.length} de ${consideradas}`,
+      dica:
+        `Fichas (rascunho ou ativa) com algum insumo sem preço cadastrado: o custo delas fica incompleto e a margem não fecha. ` +
+        (semPreco.length ? listar(semPreco) : "Nenhuma."),
+      alerta: semPreco.length > 0,
+    });
+
+  const subiram = pedidos ? insumosQueSubiram(pedidos) : null;
+  if (subiram)
+    numeros.push({
+      rotulo: "Insumos que subiram na última cotação",
+      valor: String(subiram.length),
+      dica:
+        `Insumos cujo preço confirmado na cotação mais recente ficou acima do preço anterior. ` +
+        (subiram.length
+          ? `Maiores altas: ${listar(subiram.map((i) => `${i.nome}: ${brl(i.precoAntigo)} para ${brl(i.precoNovo)} (${pct(i.variacao)})`), 5)}`
+          : "Nenhum subiu."),
+      alerta: subiram.length > 0,
+    });
+
+  if (numeros.length === 0) return null;
+  return {
+    area: "Cardápio",
+    icone: "fichas",
+    href: "/fichas-tecnicas/precificacao",
+    rotuloLink: "Abrir Precificação",
+    tipo: "dados",
+    contexto: "Fichas técnicas, Margem Ideal e cotações",
+    numeros,
+  };
+}
