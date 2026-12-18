@@ -11,6 +11,7 @@ import { GRUPO_OPCOES } from "@/lib/grupos";
 import { useTabelaExpansivel } from "@/components/use-tabela-expansivel";
 import { useArrastarParaRolar } from "@/components/use-arrastar-para-rolar";
 import { ControlesTabela } from "@/components/tabela-rolavel";
+import { AvisoErroSalvar } from "@/components/aviso-erro-salvar";
 import { DicaVirarCelular } from "@/components/dica-virar-celular";
 import { useGuardaEdicao } from "@/components/guarda-edicao";
 import { NovoFornecedorModal } from "@/components/novo-fornecedor-modal";
@@ -204,6 +205,7 @@ export function EdicaoFornecedoresGrid({ fornecedores }: { fornecedores: Fornece
             <ControlesTabela scrollRef={scrollRef} expandido={expandido} onAlternarExpandir={alternar} />
           </div>
         </div>
+        <AvisoErroSalvar status={statusPorCodigo} rotulo={(codigo) => estado[codigo]?.nomeFantasia || codigo} />
         <p className={`text-xs text-cinza-medio ${expandido ? "deitado:hidden" : ""}`}>
           Células em destaque estão vazias e são obrigatórias (Nome Fantasia, Vendedor, WhatsApp).
         </p>
