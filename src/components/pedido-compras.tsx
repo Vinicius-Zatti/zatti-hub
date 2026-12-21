@@ -118,6 +118,8 @@ export function PedidoCompras({
   // Produto cadastrado pelo atalho: entra na lista local sem recarregar, então
   // quantidade já digitada e edição aberta em outras linhas continuam onde estavam.
   const [itensNovos, setItensNovos] = useState<SugestaoCompra[]>([]);
+  // Fornecedores que cada SKU ganhou pelo "+ Adicionar item" nesta tela.
+  const [incluidos, setIncluidos] = useState<Record<string, string[]>>({});
   const [novoProdutoAberto, setNovoProdutoAberto] = useState(false);
   const [avisoNovoProduto, setAvisoNovoProduto] = useState<string | null>(null);
   // Trocar de contagem (router.push não remonta este componente) zera as
@@ -133,9 +135,6 @@ export function PedidoCompras({
   const itensTela = useMemo(() => mesclarItensNovos(itens, itensNovos), [itens, itensNovos]);
   const skusNovos = useMemo(() => new Set(itensNovos.map((i) => i.sku)), [itensNovos]);
   const temForaDaContagem = itensTela.some((i) => skusNovos.has(i.sku) || i.alerta === ALERTA_FORA_DA_CONTAGEM);
-
-  // Fornecedores que cada SKU ganhou pelo "+ Adicionar item" nesta tela.
-  const [incluidos, setIncluidos] = useState<Record<string, string[]>>({});
 
   function valorAtual(item: SugestaoCompra): number {
     return overrides[item.sku] ?? item.quantidadeSugerida;
