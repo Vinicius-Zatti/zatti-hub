@@ -48,6 +48,8 @@ export function BlocoFornecedorCotacao({
   podeEditar,
   fornecedoresCadastro,
   onFornecedorAtribuido,
+  catalogo = [],
+  onAdicionarItem,
 }: {
   fornecedor: string;
   linhas: SugestaoCompra[];
@@ -64,6 +66,10 @@ export function BlocoFornecedorCotacao({
   podeEditar: boolean;
   fornecedoresCadastro: Fornecedor[];
   onFornecedorAtribuido: (sku: string, fornecedor: string) => void;
+  /** Cadastro inteiro, para trazer a este fornecedor um produto que no
+   * Cadastro está em outro (ou em nenhum). Vazio esconde o botão. */
+  catalogo?: SugestaoCompra[];
+  onAdicionarItem?: (item: SugestaoCompra) => void;
 }) {
   const [modo, setModo] = useState<Modo>("interno");
   const [editando, setEditando] = useState<Record<string, string>>({});
@@ -120,6 +126,21 @@ export function BlocoFornecedorCotacao({
       delete novo[item.sku];
       return novo;
     });
+  }
+
+  const skusDoBloco = new Set(linhas.map((i) => i.sku));
+  const opcoesAdicionar =
+    podeEditar && !ehSemFornecedor && onAdicionarItem ? catalogo.filter((i) => !skusDoBloco.has(i.sku)) : [];
+
+  function adicionarItem(sku: string) {
+    const item = opcoesAdicionar.find((i) => i.sku === sku);
+    if (!item || !onAdicionarItem) return;
+    onAdicionarItem(item);
+    // Sem embalagem cadastrada, o modo Nome Fornecedor não deixa digitar.
+    setModo("interno");
+    const atual = valorAtual(item);
+    setEditando({ [sku]: atual > 0 ? textoEdicaoQuantidade(atual, item.unidadeBase) : "" });
+    setStatus(`"${item.nome}" incluído. Digite a quantidade e clique em Confirmar para gravar.`);
   }
 
   const subtotal = linhas.reduce((soma, item) => {
@@ -347,6 +368,20 @@ export function BlocoFornecedorCotacao({
           </tbody>
         </table>
       </TabelaRolavel>
+      {opcoesAdicionar.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-cinza-claro px-4 py-2">
+          <span className="text-xs text-cinza-medio">Quer cotar mais algum item com esse fornecedor?</span>
+          <CodigoSelect
+            value=""
+            placeholder="+ Adicionar item"
+            opcoes={opcoesAdicionar.map((i) => ({ codigo: i.sku, descricao: i.nome }))}
+            onChange={adicionarItem}
+            busca
+            semResultado="Nenhum produto encontrado."
+            className="w-64"
+          />
+        </div>
+      )}
       {status && <div className="border-t border-cinza-claro px-4 py-2 text-xs text-cinza-medio">{status}</div>}
       {ehSemFornecedor && (
         <NovoFornecedorModal

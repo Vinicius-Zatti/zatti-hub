@@ -48,6 +48,7 @@ function listarDatas(datas: string[]): string {
 
 export function PedidoCompras({
   itens,
+  catalogo = [],
   dataUsada,
   datasUsadas,
   datasDisponiveis,
@@ -63,6 +64,8 @@ export function PedidoCompras({
   fornecedoresRecebidos = [],
 }: {
   itens: SugestaoCompra[];
+  /** Cadastro inteiro, para o "+ Adicionar item" dos blocos por fornecedor. */
+  catalogo?: SugestaoCompra[];
   /** Contagem base: a mais recente das marcadas, onde o pedido fica gravado. */
   dataUsada: string;
   /** Todas as contagens marcadas, mais recente primeiro (uma só é o padrão). */
@@ -124,11 +127,15 @@ export function PedidoCompras({
   if (chaveItensNovos !== chaveTela) {
     setChaveItensNovos(chaveTela);
     setItensNovos([]);
+    setIncluidos({});
     setAvisoNovoProduto(null);
   }
   const itensTela = useMemo(() => mesclarItensNovos(itens, itensNovos), [itens, itensNovos]);
   const skusNovos = useMemo(() => new Set(itensNovos.map((i) => i.sku)), [itensNovos]);
   const temForaDaContagem = itensTela.some((i) => skusNovos.has(i.sku) || i.alerta === ALERTA_FORA_DA_CONTAGEM);
+
+  // Fornecedores que cada SKU ganhou pelo "+ Adicionar item" nesta tela.
+  const [incluidos, setIncluidos] = useState<Record<string, string[]>>({});
 
   function valorAtual(item: SugestaoCompra): number {
     return overrides[item.sku] ?? item.quantidadeSugerida;
@@ -139,6 +146,9 @@ export function PedidoCompras({
   // Cadastro); a quantidade confirmada vale igual pra todos eles, então
   // grava em cada um. Item sem fornecedor cadastrado nenhum entra no bloco
   // avulso "Sem fornecedor cadastrado" (mesmo comportamento de sempre).
+  //
+  // Fornecedor incluído pelo "+ Adicionar item" ainda não está no Cadastro do
+  // produto: a gravação também liga os dois, na primeira vaga livre.
   async function confirmarValor(item: SugestaoCompra, valorBase: number) {
     setOverrides((o) => ({ ...o, [item.sku]: valorBase }));
     if (!podeEditar) return;
@@ -172,12 +182,18 @@ export function PedidoCompras({
             precoConfirmado: false,
           },
           atualizarPreco: false,
+          vincularFornecedor: (incluidos[item.sku] ?? []).includes(fornecedor),
         })
       )
     );
     setConfirmando((c) => ({ ...c, [item.sku]: false }));
     const comErro = resultados.find((r) => "erro" in r);
-    setErroConfirmar((e) => ({ ...e, [item.sku]: comErro && "erro" in comErro ? comErro.erro : "" }));
+    const comAviso = resultados.find((r) => "aviso" in r && r.aviso);
+    setErroConfirmar((e) => ({
+      ...e,
+      [item.sku]:
+        comErro && "erro" in comErro ? comErro.erro : comAviso && "aviso" in comAviso ? (comAviso.aviso ?? "") : "",
+    }));
     if (resultados.some((r) => !("erro" in r))) agendarSincronizacao();
   }
 
@@ -211,11 +227,14 @@ export function PedidoCompras({
         const quantidadeOverride = overrides[item.sku];
         return {
           ...item,
-          ...(fornecedorOverride ? { fornecedores: [fornecedorOverride] } : {}),
+          fornecedores: [
+            ...(fornecedorOverride ? [fornecedorOverride] : item.fornecedores),
+            ...(incluidos[item.sku] ?? []),
+          ],
           ...(quantidadeOverride !== undefined ? { precisaComprar: quantidadeOverride > 0 } : {}),
         };
       }),
-    [itensTela, fornecedorOverrides, overrides]
+    [itensTela, fornecedorOverrides, incluidos, overrides]
   );
 
   const porGrupo = useMemo(() => agruparPorGrupo(itensEfetivos), [itensEfetivos]);
@@ -250,6 +269,22 @@ export function PedidoCompras({
       ]),
     }))
     .filter((f) => !buscandoFornecedor || f.linhas.length > 0);
+
+  /** "+ Adicionar item" do bloco: o produto entra nesse fornecedor sem sair
+   * dos outros. Só grava (e liga no Cadastro) quando a quantidade é confirmada. */
+  function adicionarItemAoFornecedor(fornecedor: string, item: SugestaoCompra) {
+    if (!itensTela.some((i) => i.sku === item.sku)) setItensNovos((atual) => incluirPorSku(atual, item));
+    setIncluidos((m) => ({ ...m, [item.sku]: [...(m[item.sku] ?? []), fornecedor] }));
+  }
+
+  /** Atribuiu fornecedor a item que já tinha quantidade: grava no pedido dele
+   * na hora. Antes a quantidade ficava só em "Sem fornecedor cadastrado" e
+   * não chegava ao pedido do fornecedor escolhido (The House, 21/12/2026). */
+  function fornecedorAtribuido(sku: string, nome: string) {
+    setFornecedorOverrides((f) => ({ ...f, [sku]: nome }));
+    const item = itensTela.find((i) => i.sku === sku);
+    if (item && valorAtual(item) > 0) confirmarValor({ ...item, fornecedores: [nome] }, valorAtual(item));
+  }
 
   const contagemParcial = setoresPendentes.length > 0;
 
@@ -429,9 +464,9 @@ export function PedidoCompras({
                 erroConfirmar={erroConfirmar}
                 podeEditar={podeEditar}
                 fornecedoresCadastro={fornecedoresCadastro}
-                onFornecedorAtribuido={(sku, nome) =>
-                  setFornecedorOverrides((f) => ({ ...f, [sku]: nome }))
-                }
+                onFornecedorAtribuido={fornecedorAtribuido}
+                catalogo={fornecedorNaLista(fornecedor, fornecedoresRecebidos) ? [] : catalogo}
+                onAdicionarItem={(item) => adicionarItemAoFornecedor(fornecedor, item)}
               />
             ))}
           </div>
