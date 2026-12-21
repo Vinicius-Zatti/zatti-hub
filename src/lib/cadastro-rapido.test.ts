@@ -10,6 +10,8 @@ import {
   configCadastroRapidoFicha,
   mesclarItensNovos,
   ALERTA_CADASTRADO_AGORA,
+  ALERTA_INCLUIDO_AGORA,
+  catalogoParaCotacao,
   ALERTA_FORA_DA_CONTAGEM,
   completarComItensConfirmados,
   incluirPorSku,
@@ -209,5 +211,22 @@ describe("insumo pela ficha sem editar em Cadastros (30/10/2026)", () => {
     expect(
       configCadastroRapidoFicha({ ...base, role: "operacional", permissoes: { cardapio: "ver", cadastros: "ver" } }, true),
     ).toBeNull();
+  });
+});
+
+describe("catalogoParaCotacao", () => {
+  it("traz todo produto ativo, com a linha da contagem quando existe, em ordem alfabética", () => {
+    const contado = { ...produtoParaSugestaoCompra(produto({ sku: "B", nome: "banana" })), estoqueAtual: 3 };
+    const lista = catalogoParaCotacao(
+      [contado],
+      [
+        produto({ sku: "B", nome: "banana" }),
+        produto({ sku: "A", nome: "abacaxi", fornecedor1: "ceasa" }),
+        produto({ sku: "C", nome: "caju", ativo: false }),
+      ],
+    );
+    expect(lista.map((i) => i.sku)).toEqual(["A", "B"]);
+    expect(lista[1]).toBe(contado);
+    expect(lista[0]).toMatchObject({ fornecedores: ["ceasa"], quantidadeSugerida: 0, alerta: ALERTA_INCLUIDO_AGORA });
   });
 });

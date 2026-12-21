@@ -87,6 +87,19 @@ export function completarComItensConfirmados(
   return extras.length > 0 ? [...itens, ...extras] : itens;
 }
 
+export const ALERTA_INCLUIDO_AGORA = "Incluído agora, sem contagem";
+
+/** Cadastro inteiro (só ativos) para o "+ Adicionar item" dos blocos por
+ * fornecedor da Criar Cotação: a linha da contagem quando existe, senão o
+ * produto sem estoque contado. Em ordem alfabética, como no Editor de Espelhos. */
+export function catalogoParaCotacao(itens: SugestaoCompra[], produtos: Produto[]): SugestaoCompra[] {
+  const naTela = new Map(itens.map((i) => [i.sku, i]));
+  return produtos
+    .filter((p) => p.ativo)
+    .map((p) => naTela.get(p.sku) ?? produtoParaSugestaoCompra(p, ALERTA_INCLUIDO_AGORA))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
 /** Linhas cadastradas pelo atalho que entram na tela, sem duplicar SKU que já
  * veio do servidor. */
 export function mesclarItensNovos(itens: SugestaoCompra[], novos: SugestaoCompra[]): SugestaoCompra[] {

@@ -9,7 +9,7 @@ import { contagemPorSetorVale } from "@/lib/contagem/ativacao";
 import type { AndamentoSetor } from "@/lib/contagem/setor";
 import { datasComplementares, escolherDatasContagem } from "@/lib/contagem/varias-datas";
 import { usaNavegacaoV2 } from "@/lib/navegacao/piloto";
-import { completarComItensConfirmados, configCadastroRapido } from "@/lib/cadastro-rapido";
+import { catalogoParaCotacao, completarComItensConfirmados, configCadastroRapido } from "@/lib/cadastro-rapido";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +92,7 @@ export default async function PedidosPage({
   return (
     <PedidoCompras
       itens={itens}
+      catalogo={catalogoParaCotacao(itens, produtos)}
       dataUsada={resultado.dataUsada}
       datasUsadas={resultado.datasUsadas}
       datasDisponiveis={datas}

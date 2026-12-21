@@ -48,6 +48,7 @@ function listarDatas(datas: string[]): string {
 
 export function PedidoCompras({
   itens,
+  catalogo = [],
   dataUsada,
   datasUsadas,
   datasDisponiveis,
@@ -63,6 +64,8 @@ export function PedidoCompras({
   fornecedoresRecebidos = [],
 }: {
   itens: SugestaoCompra[];
+  /** Cadastro inteiro, para o "+ Adicionar item" dos blocos por fornecedor. */
+  catalogo?: SugestaoCompra[];
   /** Contagem base: a mais recente das marcadas, onde o pedido fica gravado. */
   dataUsada: string;
   /** Todas as contagens marcadas, mais recente primeiro (uma só é o padrão). */
@@ -77,8 +80,9 @@ export function PedidoCompras({
   fornecedoresCadastro: Fornecedor[];
   quantidadesSalvas: Record<string, number>;
   /** Setores que ainda não fecharam a contagem dessa data. Com gente aqui, o
-   * estoque atual é soma parcial e a tela exige confirmação explícita antes
-   * de deixar confirmar quantidade. */
+   * estoque atual é soma parcial e a tela avisa. Só avisa: antes escondia o
+   * "Editar" até um clique de liberação, e quem estava na cotação não achava
+   * como mudar a quantidade (The House, 21/12/2026). */
   setoresPendentes?: string[];
   /** Cadastro rápido no lugar onde se usa (Navegação V2, piloto): "+ Novo
    * produto" cadastra em modal e a linha nova já entra na conferência com o
@@ -114,6 +118,8 @@ export function PedidoCompras({
   // Produto cadastrado pelo atalho: entra na lista local sem recarregar, então
   // quantidade já digitada e edição aberta em outras linhas continuam onde estavam.
   const [itensNovos, setItensNovos] = useState<SugestaoCompra[]>([]);
+  // Fornecedores que cada SKU ganhou pelo "+ Adicionar item" nesta tela.
+  const [incluidos, setIncluidos] = useState<Record<string, string[]>>({});
   const [novoProdutoAberto, setNovoProdutoAberto] = useState(false);
   const [avisoNovoProduto, setAvisoNovoProduto] = useState<string | null>(null);
   // Trocar de contagem (router.push não remonta este componente) zera as
@@ -123,6 +129,7 @@ export function PedidoCompras({
   if (chaveItensNovos !== chaveTela) {
     setChaveItensNovos(chaveTela);
     setItensNovos([]);
+    setIncluidos({});
     setAvisoNovoProduto(null);
   }
   const itensTela = useMemo(() => mesclarItensNovos(itens, itensNovos), [itens, itensNovos]);
@@ -138,9 +145,12 @@ export function PedidoCompras({
   // Cadastro); a quantidade confirmada vale igual pra todos eles, então
   // grava em cada um. Item sem fornecedor cadastrado nenhum entra no bloco
   // avulso "Sem fornecedor cadastrado" (mesmo comportamento de sempre).
+  //
+  // Fornecedor incluído pelo "+ Adicionar item" ainda não está no Cadastro do
+  // produto: a gravação também liga os dois, na primeira vaga livre.
   async function confirmarValor(item: SugestaoCompra, valorBase: number) {
     setOverrides((o) => ({ ...o, [item.sku]: valorBase }));
-    if (!podeConfirmar) return;
+    if (!podeEditar) return;
 
     setConfirmando((c) => ({ ...c, [item.sku]: true }));
     setErroConfirmar((e) => ({ ...e, [item.sku]: "" }));
@@ -171,12 +181,18 @@ export function PedidoCompras({
             precoConfirmado: false,
           },
           atualizarPreco: false,
+          vincularFornecedor: (incluidos[item.sku] ?? []).includes(fornecedor),
         })
       )
     );
     setConfirmando((c) => ({ ...c, [item.sku]: false }));
     const comErro = resultados.find((r) => "erro" in r);
-    setErroConfirmar((e) => ({ ...e, [item.sku]: comErro && "erro" in comErro ? comErro.erro : "" }));
+    const comAviso = resultados.find((r) => "aviso" in r && r.aviso);
+    setErroConfirmar((e) => ({
+      ...e,
+      [item.sku]:
+        comErro && "erro" in comErro ? comErro.erro : comAviso && "aviso" in comAviso ? (comAviso.aviso ?? "") : "",
+    }));
     if (resultados.some((r) => !("erro" in r))) agendarSincronizacao();
   }
 
@@ -210,11 +226,14 @@ export function PedidoCompras({
         const quantidadeOverride = overrides[item.sku];
         return {
           ...item,
-          ...(fornecedorOverride ? { fornecedores: [fornecedorOverride] } : {}),
+          fornecedores: [
+            ...(fornecedorOverride ? [fornecedorOverride] : item.fornecedores),
+            ...(incluidos[item.sku] ?? []),
+          ],
           ...(quantidadeOverride !== undefined ? { precisaComprar: quantidadeOverride > 0 } : {}),
         };
       }),
-    [itensTela, fornecedorOverrides, overrides]
+    [itensTela, fornecedorOverrides, incluidos, overrides]
   );
 
   const porGrupo = useMemo(() => agruparPorGrupo(itensEfetivos), [itensEfetivos]);
@@ -250,20 +269,34 @@ export function PedidoCompras({
     }))
     .filter((f) => !buscandoFornecedor || f.linhas.length > 0);
 
-  const [parcialLiberada, setParcialLiberada] = useState(false);
+  /** "+ Adicionar item" do bloco: o produto entra nesse fornecedor sem sair
+   * dos outros. Só grava (e liga no Cadastro) quando a quantidade é confirmada. */
+  function adicionarItemAoFornecedor(fornecedor: string, item: SugestaoCompra) {
+    if (!itensTela.some((i) => i.sku === item.sku)) setItensNovos((atual) => incluirPorSku(atual, item));
+    setIncluidos((m) => ({ ...m, [item.sku]: [...(m[item.sku] ?? []), fornecedor] }));
+  }
+
+  /** Atribuiu fornecedor a item que já tinha quantidade: grava no pedido dele
+   * na hora. Antes a quantidade ficava só em "Sem fornecedor cadastrado" e
+   * não chegava ao pedido do fornecedor escolhido (The House, 21/12/2026). */
+  function fornecedorAtribuido(sku: string, nome: string) {
+    setFornecedorOverrides((f) => ({ ...f, [sku]: nome }));
+    const item = itensTela.find((i) => i.sku === sku);
+    if (item && valorAtual(item) > 0) confirmarValor({ ...item, fornecedores: [nome] }, valorAtual(item));
+  }
+
   const contagemParcial = setoresPendentes.length > 0;
-  const podeConfirmar = podeEditar && (!contagemParcial || parcialLiberada);
 
   function produtoCadastrado(produto: Produto) {
     setNovoProdutoAberto(false);
     const item = produtoParaSugestaoCompra(produto);
     setItensNovos((atual) => incluirPorSku(atual, item));
-    if (podeConfirmar) setEditando((e) => ({ ...e, [item.sku]: "" }));
+    if (podeEditar) setEditando((e) => ({ ...e, [item.sku]: "" }));
     setAvisoNovoProduto(
       avisoProdutoCotacao({
         nome: produto.nome,
         grupoNome: nomeGrupo(produto.grupo),
-        podeDigitar: podeConfirmar,
+        podeDigitar: podeEditar,
         avisarSetor: cadastroRapidoProduto?.avisarSetor ?? false,
       }),
     );
@@ -314,21 +347,9 @@ export function PedidoCompras({
           </p>
           <p className="mt-1 text-sm text-cinza">
             O estoque atual abaixo é a soma só dos setores que já fecharam. Comprar em cima disso
-            pode render pedido a mais, porque o que está no setor que faltou não aparece aqui.
+            pode render pedido a mais, porque o que está no setor que faltou não aparece aqui. Dá para
+            editar a quantidade normalmente na coluna Comprar.
           </p>
-          {!parcialLiberada ? (
-            <button
-              type="button"
-              onClick={() => setParcialLiberada(true)}
-              className="mt-3 rounded-md bg-azul-noite px-4 py-2 text-sm font-semibold text-branco"
-            >
-              Entendi, seguir com a contagem parcial
-            </button>
-          ) : (
-            <p className="mt-2 text-sm font-semibold text-ambar">
-              Você liberou a cotação parcial nesta tela.
-            </p>
-          )}
         </div>
       )}
 
@@ -395,7 +416,7 @@ export function PedidoCompras({
                 editando={editando}
                 confirmando={confirmando}
                 erroConfirmar={erroConfirmar}
-                podeEditar={podeConfirmar}
+                podeEditar={podeEditar}
                 mostrarDatas={variasContagens}
                 skusNovos={skusNovos}
                 onIniciarEdicao={iniciarEdicao}
@@ -440,11 +461,11 @@ export function PedidoCompras({
                 onConfirmarValor={confirmarValor}
                 confirmando={confirmando}
                 erroConfirmar={erroConfirmar}
-                podeEditar={podeConfirmar}
+                podeEditar={podeEditar}
                 fornecedoresCadastro={fornecedoresCadastro}
-                onFornecedorAtribuido={(sku, nome) =>
-                  setFornecedorOverrides((f) => ({ ...f, [sku]: nome }))
-                }
+                onFornecedorAtribuido={fornecedorAtribuido}
+                catalogo={fornecedorNaLista(fornecedor, fornecedoresRecebidos) ? [] : catalogo}
+                onAdicionarItem={(item) => adicionarItemAoFornecedor(fornecedor, item)}
               />
             ))}
           </div>
