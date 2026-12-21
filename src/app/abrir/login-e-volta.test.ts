@@ -9,7 +9,9 @@ vi.mock("@supabase/ssr", () => ({ createServerClient: () => ({ auth: { getClaims
 const ID = "11111111-2222-4333-8444-555555555555";
 
 describe("Abrir documento sem sessão", () => {
-  beforeEach(() => getClaims.mockReset());
+  beforeEach(() => {
+    getClaims.mockReset();
+  });
 
   it.each([`/abrir/documento/${ID}`, `/abrir/documento?conta=${ID}`])("%s vai ao login e volta para o mesmo lugar", async (caminho) => {
     getClaims.mockResolvedValue({ data: null });

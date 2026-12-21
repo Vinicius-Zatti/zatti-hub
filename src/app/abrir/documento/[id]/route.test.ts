@@ -9,7 +9,10 @@ const ID = "11111111-2222-4333-8444-555555555555";
 const abrir = (id: string) => GET(new NextRequest(`https://hub.exemplo/abrir/documento/${id}`), { params: Promise.resolve({ id }) });
 
 describe("link que abre o documento", () => {
-  beforeEach(() => vi.mocked(linkDoDocumento).mockReset());
+  beforeEach(() => {
+    // Com chaves: devolver o mock faria o Vitest chamá-lo de novo como limpeza.
+    vi.mocked(linkDoDocumento).mockReset();
+  });
 
   it("manda para o link temporário, sem guardar em cache nem trocar a empresa aberta", async () => {
     vi.mocked(linkDoDocumento).mockResolvedValue("https://exemplo.supabase.co/storage/v1/object/sign/x?token=t");
