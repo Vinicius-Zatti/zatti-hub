@@ -3,11 +3,13 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { responderItemPainelAction } from "@/app/(app)/agenda/painel/actions";
+import { abrirDocumentoPainelAction, responderItemPainelAction } from "@/app/(app)/agenda/painel/actions";
 import { SECOES_PAINEL, type ItemPainel } from "@/lib/agenda/painel";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { ambienteDoNavegador } from "@/lib/agenda/ambiente";
 import { ehConversaWhatsapp, linkDiretoDoWhatsapp } from "@/lib/agenda/link-conversa";
+import { separarDocumentos, idDoDocumento, type DocumentoPainel } from "@/lib/agenda/documentos";
+import { BotaoAbrirDocumento } from "@/components/botao-abrir-documento";
 import { BotaoDitado } from "./botao-ditado";
 
 /** Painel diário da Agenda: a sessão de Agenda preenche, Vinícius responde.
@@ -58,6 +60,32 @@ function LinkDoItem({ item }: { item: ItemPainel }) {
   );
 }
 
+/** Um botão por documento (Vinícius, 21/12/2026: "tem que vir no botão abrir documento"). O arquivo do Hub abre
+ * pelo link temporário: assim funciona também no app da tela de início do iPhone, sem pedir login de novo. */
+function DocumentosDoItem({ documentos }: { documentos: DocumentoPainel[] }) {
+  if (documentos.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {documentos.map((d) => {
+        const id = idDoDocumento(d.link);
+        return id ? (
+          <BotaoAbrirDocumento key={d.link} rotulo={d.rotulo} obterLink={() => abrirDocumentoPainelAction(id)} />
+        ) : (
+          <a
+            key={d.link}
+            href={d.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center self-start rounded-md bg-azul-petroleo px-3 py-1.5 text-xs font-bold text-branco hover:brightness-110"
+          >
+            {d.rotulo}
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
 function CartaoItem({
   item,
   rascunho,
@@ -74,6 +102,7 @@ function CartaoItem({
   aoEnviar: () => void;
 }) {
   const pendente = mudou(item, rascunho);
+  const { texto, documentos } = separarDocumentos(item.contexto);
   const [ouvindo, setOuvindo] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
   const fundo = !item.respondivel
@@ -98,9 +127,10 @@ function CartaoItem({
         )}
         <div className="min-w-0 flex-1">
           <p className="break-words font-semibold text-azul-noite">{item.titulo}</p>
-          {item.contexto && <p className="mt-0.5 whitespace-pre-line break-words text-sm text-cinza-medio">{item.contexto}</p>}
+          {texto && <p className="mt-0.5 whitespace-pre-line break-words text-sm text-cinza-medio">{texto}</p>}
         </div>
       </div>
+      <DocumentosDoItem documentos={documentos} />
       <LinkDoItem item={item} />
       {item.respondivel && (
         <>

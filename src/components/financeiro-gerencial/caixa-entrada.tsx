@@ -28,7 +28,8 @@ import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-b
 import { RateioPlanoContas } from "@/components/financeiro-gerencial/rateio-plano-contas";
 import { problemaDoRateio, type LinhaRateio } from "@/lib/financeiro-gerencial/recorrencia-rateio";
 import { FormularioTransferencia } from "@/components/financeiro-gerencial/transferencia-modal";
-import { BotaoAbrirDocumento, EditarNotaLancada } from "@/components/financeiro-gerencial/nota-lancada";
+import { BotaoAbrirDocumento } from "@/components/botao-abrir-documento";
+import { EditarNotaLancada } from "@/components/financeiro-gerencial/nota-lancada";
 import { EdicaoLancamento } from "@/components/financeiro-gerencial/lancamentos-gerenciador";
 import { obterLancamentoAction } from "@/app/(app)/financeiro-gerencial/lancamentos/documentos-actions";
 import { ConciliarFatura } from "@/components/financeiro-gerencial/conciliar-fatura-modal";

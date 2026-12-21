@@ -37,7 +37,7 @@ import { ConciliarMovimento } from "@/components/financeiro-gerencial/conciliaca
 import { FilaLote } from "@/components/financeiro-gerencial/conciliacao/fila-lote";
 import { Conciliados } from "@/components/financeiro-gerencial/conciliacao/conciliados";
 import type { Aviso, ContextoDecisao } from "@/components/financeiro-gerencial/conciliacao/comum";
-import { abrirEmNovaAba } from "@/components/financeiro-gerencial/nota-lancada";
+import { abrirEmNovaAba } from "@/components/botao-abrir-documento";
 import {
   CONTA_NAO_CONFERIDA,
   CONTA_NAO_CONFERIDA_PADRAO,

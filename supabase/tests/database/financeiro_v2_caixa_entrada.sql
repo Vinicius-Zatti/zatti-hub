@@ -3,19 +3,26 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(21);
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, aud, role) values
   ('00000000-0000-0000-0000-0000000e4001', 'gestao.cx@teste.local', 'x', now(), 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000e4002', 'oper.cx@teste.local', 'x', now(), 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-0000000e4003', 'fora.cx@teste.local', 'x', now(), 'authenticated', 'authenticated');
+  ('00000000-0000-0000-0000-0000000e4003', 'fora.cx@teste.local', 'x', now(), 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000e4004', 'vizinha.cx@teste.local', 'x', now(), 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000e4005', 'bloqueada.cx@teste.local', 'x', now(), 'authenticated', 'authenticated');
 insert into organizacoes (id, nome, tipo_cliente, ativo) values ('org-cx', 'Org CX', 'saas', true), ('org-cx-fora', 'Fora', 'saas', true);
 insert into unidades (id, organizacao_id, nome, fonte_dados_estoque, ativo, financeiro_gerencial_habilitado, financeiro_liberado_equipe) values
-  ('uni-cx', 'org-cx', 'CX', 'banco', true, true, true);
+  ('uni-cx', 'org-cx', 'CX', 'banco', true, true, true),
+  ('uni-cx2', 'org-cx', 'CX 2', 'banco', true, true, true);
 insert into vinculos (user_id, organizacao_id, unidade_id, role, status) values
   ('00000000-0000-0000-0000-0000000e4001', 'org-cx', null, 'gestao', 'ativo'),
   ('00000000-0000-0000-0000-0000000e4002', 'org-cx', 'uni-cx', 'operacional', 'ativo'),
-  ('00000000-0000-0000-0000-0000000e4003', 'org-cx-fora', null, 'gestao', 'ativo');
+  ('00000000-0000-0000-0000-0000000e4003', 'org-cx-fora', null, 'gestao', 'ativo'),
+  ('00000000-0000-0000-0000-0000000e4004', 'org-cx', 'uni-cx2', 'operacional', 'ativo'),
+  ('00000000-0000-0000-0000-0000000e4005', 'org-cx', 'uni-cx', 'operacional', 'ativo');
+insert into permissoes_modulo (vinculo_id, modulo, nivel)
+  select id, 'financeiro', 'sem_acesso' from vinculos where user_id = '00000000-0000-0000-0000-0000000e4005';
 select public.semear_categorias_financeiras('uni-cx');
 insert into fin_integracao_tokens (escopo, versao, hash) values
   ('caixa_entrada', 1, encode(extensions.digest('token-caixa-0123456789abcdef0123456789', 'sha256'), 'hex'));
@@ -83,6 +90,17 @@ select lives_ok($$ select public.fin_alerta_configurar('uni-cx', '{"acao":"adici
 select pg_temp.como('00000000-0000-0000-0000-0000000e4003');
 select is((select count(*)::int from fin_caixa_entrada) + (select count(*)::int from fin_alerta_destinatarios), 0,
   'outra organização não vê entradas nem destinatários');
+
+-- Link "Abrir documento" (21/12/2026): a rota só confia nesta leitura, sem fixar a unidade aberta.
+select pg_temp.como('00000000-0000-0000-0000-0000000e4002');
+select is((select count(*)::int from fin_caixa_entrada where id = (select (r->>'id')::uuid from e1)), 1,
+  'pessoa da unidade abre o documento');
+select pg_temp.como('00000000-0000-0000-0000-0000000e4004');
+select is((select count(*)::int from fin_caixa_entrada where id = (select (r->>'id')::uuid from e1)), 0,
+  'pessoa de outra unidade da mesma organização não abre o documento');
+select pg_temp.como('00000000-0000-0000-0000-0000000e4005');
+select is((select count(*)::int from fin_caixa_entrada where id = (select (r->>'id')::uuid from e1)), 0,
+  'pessoa da unidade com o Financeiro bloqueado não abre o documento');
 
 select * from finish();
 rollback;

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { linkOriginalAction } from "@/app/(app)/financeiro-gerencial/caixa-entrada/actions";
 import { conciliarFaturaAction, prepararConciliacaoFaturaAction } from "@/app/(app)/financeiro-gerencial/caixa-entrada/fatura-actions";
 import { opcoesPlanoDeContas } from "@/components/financeiro-gerencial/documento-modal";
-import { BotaoAbrirDocumento } from "@/components/financeiro-gerencial/nota-lancada";
+import { BotaoAbrirDocumento } from "@/components/botao-abrir-documento";
 import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import type { EntradaCaixa } from "@/lib/banco/caixa-entrada";
