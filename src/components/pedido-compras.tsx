@@ -77,8 +77,9 @@ export function PedidoCompras({
   fornecedoresCadastro: Fornecedor[];
   quantidadesSalvas: Record<string, number>;
   /** Setores que ainda não fecharam a contagem dessa data. Com gente aqui, o
-   * estoque atual é soma parcial e a tela exige confirmação explícita antes
-   * de deixar confirmar quantidade. */
+   * estoque atual é soma parcial e a tela avisa. Só avisa: antes escondia o
+   * "Editar" até um clique de liberação, e quem estava na cotação não achava
+   * como mudar a quantidade (The House, 21/12/2026). */
   setoresPendentes?: string[];
   /** Cadastro rápido no lugar onde se usa (Navegação V2, piloto): "+ Novo
    * produto" cadastra em modal e a linha nova já entra na conferência com o
@@ -140,7 +141,7 @@ export function PedidoCompras({
   // avulso "Sem fornecedor cadastrado" (mesmo comportamento de sempre).
   async function confirmarValor(item: SugestaoCompra, valorBase: number) {
     setOverrides((o) => ({ ...o, [item.sku]: valorBase }));
-    if (!podeConfirmar) return;
+    if (!podeEditar) return;
 
     setConfirmando((c) => ({ ...c, [item.sku]: true }));
     setErroConfirmar((e) => ({ ...e, [item.sku]: "" }));
@@ -250,20 +251,18 @@ export function PedidoCompras({
     }))
     .filter((f) => !buscandoFornecedor || f.linhas.length > 0);
 
-  const [parcialLiberada, setParcialLiberada] = useState(false);
   const contagemParcial = setoresPendentes.length > 0;
-  const podeConfirmar = podeEditar && (!contagemParcial || parcialLiberada);
 
   function produtoCadastrado(produto: Produto) {
     setNovoProdutoAberto(false);
     const item = produtoParaSugestaoCompra(produto);
     setItensNovos((atual) => incluirPorSku(atual, item));
-    if (podeConfirmar) setEditando((e) => ({ ...e, [item.sku]: "" }));
+    if (podeEditar) setEditando((e) => ({ ...e, [item.sku]: "" }));
     setAvisoNovoProduto(
       avisoProdutoCotacao({
         nome: produto.nome,
         grupoNome: nomeGrupo(produto.grupo),
-        podeDigitar: podeConfirmar,
+        podeDigitar: podeEditar,
         avisarSetor: cadastroRapidoProduto?.avisarSetor ?? false,
       }),
     );
@@ -314,21 +313,9 @@ export function PedidoCompras({
           </p>
           <p className="mt-1 text-sm text-cinza">
             O estoque atual abaixo é a soma só dos setores que já fecharam. Comprar em cima disso
-            pode render pedido a mais, porque o que está no setor que faltou não aparece aqui.
+            pode render pedido a mais, porque o que está no setor que faltou não aparece aqui. Dá para
+            editar a quantidade normalmente na coluna Comprar.
           </p>
-          {!parcialLiberada ? (
-            <button
-              type="button"
-              onClick={() => setParcialLiberada(true)}
-              className="mt-3 rounded-md bg-azul-noite px-4 py-2 text-sm font-semibold text-branco"
-            >
-              Entendi, seguir com a contagem parcial
-            </button>
-          ) : (
-            <p className="mt-2 text-sm font-semibold text-ambar">
-              Você liberou a cotação parcial nesta tela.
-            </p>
-          )}
         </div>
       )}
 
@@ -395,7 +382,7 @@ export function PedidoCompras({
                 editando={editando}
                 confirmando={confirmando}
                 erroConfirmar={erroConfirmar}
-                podeEditar={podeConfirmar}
+                podeEditar={podeEditar}
                 mostrarDatas={variasContagens}
                 skusNovos={skusNovos}
                 onIniciarEdicao={iniciarEdicao}
@@ -440,7 +427,7 @@ export function PedidoCompras({
                 onConfirmarValor={confirmarValor}
                 confirmando={confirmando}
                 erroConfirmar={erroConfirmar}
-                podeEditar={podeConfirmar}
+                podeEditar={podeEditar}
                 fornecedoresCadastro={fornecedoresCadastro}
                 onFornecedorAtribuido={(sku, nome) =>
                   setFornecedorOverrides((f) => ({ ...f, [sku]: nome }))
