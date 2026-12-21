@@ -102,6 +102,7 @@ function CartaoItem({
   aoEnviar: () => void;
 }) {
   const pendente = mudou(item, rascunho);
+  const { texto, documentos } = separarDocumentos(item.contexto);
   const [ouvindo, setOuvindo] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
   const fundo = !item.respondivel
@@ -129,6 +130,7 @@ function CartaoItem({
           {texto && <p className="mt-0.5 whitespace-pre-line break-words text-sm text-cinza-medio">{texto}</p>}
         </div>
       </div>
+      <DocumentosDoItem documentos={documentos} />
       <LinkDoItem item={item} />
       {item.respondivel && (
         <>
