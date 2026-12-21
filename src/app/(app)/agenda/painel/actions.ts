@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAgenda } from "@/lib/acesso";
+import { linkDoDocumento } from "@/lib/banco/caixa-entrada";
 import { responderItemDoPainel } from "@/lib/banco/agenda-painel";
 import { mensagemErroPublica } from "@/lib/erros";
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
@@ -33,5 +34,15 @@ export async function responderItemPainelAction(input: unknown): Promise<Resulta
     return { ok: true, respondidoEm };
   } catch (err) {
     return { ok: false, mensagem: mensagemErroPublica(err, "Não foi possível enviar a resposta.") };
+  }
+}
+
+/** Link temporário (5 min) do documento de um item do painel. A permissão é a da pessoa (RLS). */
+export async function abrirDocumentoPainelAction(entradaId: string): Promise<{ ok: true; url: string } | { ok: false; mensagem: string }> {
+  await requireAgenda();
+  try {
+    return { ok: true, url: await linkDoDocumento(z.string().uuid().parse(entradaId)) };
+  } catch (erro) {
+    return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível abrir o documento agora. Tente de novo.") };
   }
 }

@@ -331,6 +331,16 @@ export async function arquivosDaConta(unidadeId: string, documentoId: string | n
   return ((data ?? []) as { id: string; nome_arquivo: string; mime: string }[]).map((a) => ({ entradaId: a.id, nome: a.nome_arquivo, mime: a.mime }));
 }
 
+/** Arquivos de uma conta só pelo id do lançamento, sem fixar a unidade aberta (link "Abrir documento",
+ * 21/12/2026). A RLS decide se a pessoa vê a conta. null = conta não encontrada para esta pessoa. */
+export async function arquivosDaContaPorLink(lancamentoId: string): Promise<DocumentoParaEdicao["arquivos"] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("fin_lancamentos").select("unidade_id, documento_id").eq("id", lancamentoId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const conta = data as { unidade_id: string; documento_id: string | null } | null;
+  return conta ? arquivosDaConta(conta.unidade_id, conta.documento_id, [lancamentoId]) : null;
+}
+
 /** Regrava a nota inteira (24/11/2026). Mesmo rateio de `criarDocumento`; só Gestão/master. */
 export async function editarDocumento(documentoId: string, entrada: Omit<DocumentoEntrada, "origem">): Promise<string> {
   const supabase = await createClient();

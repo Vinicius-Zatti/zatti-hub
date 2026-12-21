@@ -104,13 +104,20 @@ export async function ligarParcelasAConferir(unidadeId: string, ligado: boolean)
 }
 
 export async function linkDoOriginal(unidadeId: string, entradaId: string): Promise<string> {
+  return assinarOriginal(unidadeId, entradaId);
+}
+
+/** Mesmo link, sem fixar a unidade aberta (link "Abrir documento", 21/12/2026). A RLS só devolve a
+ * entrada de unidade em que a pessoa pode ver o Financeiro (`unidades_financeiro_acessiveis`). */
+export async function linkDoDocumento(entradaId: string): Promise<string> {
+  return assinarOriginal(null, entradaId);
+}
+
+async function assinarOriginal(unidadeId: string | null, entradaId: string): Promise<string> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("fin_caixa_entrada")
-    .select("caminho_arquivo")
-    .eq("unidade_id", unidadeId)
-    .eq("id", entradaId)
-    .maybeSingle();
+  let consulta = supabase.from("fin_caixa_entrada").select("caminho_arquivo").eq("id", entradaId);
+  if (unidadeId !== null) consulta = consulta.eq("unidade_id", unidadeId);
+  const { data } = await consulta.maybeSingle();
   const caminho = (data as { caminho_arquivo: string } | null)?.caminho_arquivo;
   if (!caminho) throw new ErroPublico("Documento não encontrado.");
   const { data: assinado, error } = await createAdminClient().storage.from(BUCKET_CAIXA_ENTRADA).createSignedUrl(caminho, 300);
