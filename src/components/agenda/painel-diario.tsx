@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { responderItemPainelAction } from "@/app/(app)/agenda/painel/actions";
 import { SECOES_PAINEL, type ItemPainel } from "@/lib/agenda/painel";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
+import { ambienteDoNavegador } from "@/lib/agenda/ambiente";
+import { ehConversaWhatsapp, linkDiretoDoWhatsapp } from "@/lib/agenda/link-conversa";
 import { BotaoDitado } from "./botao-ditado";
 
 /** Painel diário da Agenda: a sessão de Agenda preenche, Vinícius responde.
@@ -35,10 +37,20 @@ function mudou(item: ItemPainel, r: Rascunho): boolean {
   return r.marcado !== item.marcado || (r.escolha ?? null) !== (item.escolha ?? null) || r.comentario.trim() !== item.comentario;
 }
 
+const semAssinatura = () => () => {};
+const noAppDoIphone = () => {
+  const a = ambienteDoNavegador();
+  return a.plataforma === "ios" && a.instalado;
+};
+
 function LinkDoItem({ item }: { item: ItemPainel }) {
+  const appDoIphone = useSyncExternalStore(semAssinatura, noAppDoIphone, () => false);
   if (!item.link) return null;
-  const rotulo = item.linkRotulo || "Abrir";
+  const conversa = ehConversaWhatsapp(item.link);
+  const rotulo = item.linkRotulo || (conversa ? "Abrir a conversa no WhatsApp" : "Abrir");
   const classe = "inline-flex w-fit items-center rounded-lg border border-azul-petroleo px-3 py-1.5 text-sm font-semibold text-azul-petroleo";
+  const direto = appDoIphone && conversa ? linkDiretoDoWhatsapp(item.link) : item.link;
+  if (direto !== item.link) return <a href={direto} className={classe}>{rotulo}</a>;
   return item.link.startsWith("/") ? (
     <Link href={item.link} className={classe}>{rotulo}</Link>
   ) : (
@@ -63,6 +75,7 @@ function CartaoItem({
 }) {
   const pendente = mudou(item, rascunho);
   const [ouvindo, setOuvindo] = useState(false);
+  const campo = useRef<HTMLTextAreaElement>(null);
   const fundo = !item.respondivel
     ? "border-cinza-claro bg-branco"
     : ehNegativa(rascunho.escolha)
@@ -113,6 +126,7 @@ function CartaoItem({
           )}
           <div className="flex flex-wrap items-start gap-2">
             <textarea
+              ref={campo}
               rows={1}
               maxLength={4000}
               placeholder="Comentário (opcional): digite ou toque em Falar"
@@ -124,6 +138,7 @@ function CartaoItem({
               valor={rascunho.comentario}
               aoMudar={(comentario) => aoMudar({ ...rascunho, comentario: comentario.slice(0, 4000) })}
               aoMudarOuvindo={setOuvindo}
+              aoFocarCampo={() => campo.current?.focus()}
               desabilitado={enviando}
             />
             <button

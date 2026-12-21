@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { juntarTextoDitado, mensagemErroDitado } from "./ditado";
+import { falhaDoDitado, juntarTextoDitado, passosLiberarMicrofone } from "./ditado";
 
 describe("juntarTextoDitado", () => {
   it("campo vazio recebe a fala com maiúscula", () => {
@@ -23,16 +23,38 @@ describe("juntarTextoDitado", () => {
   });
 });
 
-describe("mensagemErroDitado", () => {
+const IPHONE_APP = { plataforma: "ios", instalado: true } as const;
+const ANDROID_APP = { plataforma: "android", instalado: true } as const;
+const COMPUTADOR = { plataforma: "computador", instalado: false } as const;
+
+describe("falhaDoDitado", () => {
   it("parada pelo próprio usuário não mostra erro", () => {
-    expect(mensagemErroDitado("aborted")).toBeNull();
+    expect(falhaDoDitado("aborted", IPHONE_APP)).toBeNull();
   });
 
-  it("microfone bloqueado explica como liberar", () => {
-    expect(mensagemErroDitado("not-allowed")).toMatch(/cadeado/);
+  it("bloqueado no app do iPhone: teclado, pedir de novo e passo sem cadeado, que lá não existe", () => {
+    const f = falhaDoDitado("not-allowed", IPHONE_APP);
+    expect(f).toMatchObject({ usarTeclado: true, podePedirDeNovo: true });
+    expect(f?.passos.join(" ")).toMatch(/Feche o Zatti Hub/);
+    expect(f?.passos.join(" ")).toMatch(/Ajustes do iPhone > Apps > Safari > Microfone/);
+    expect(f?.passos.join(" ")).not.toMatch(/endereço/);
+  });
+
+  it("ditado desligado no iPhone aponta o ajuste do teclado", () => {
+    expect(falhaDoDitado("service-not-allowed", IPHONE_APP)?.passos[0]).toMatch(/Ativar Ditado/);
+  });
+
+  it("microfone aberto sem fala (iOS 27) oferece o teclado, sem culpar a permissão", () => {
+    expect(falhaDoDitado("surdo", IPHONE_APP)).toMatchObject({ usarTeclado: true, podePedirDeNovo: false, passos: [] });
+  });
+
+  it("Android manda ao Chrome; computador não oferece teclado", () => {
+    expect(passosLiberarMicrofone(ANDROID_APP)[0]).toMatch(/Chrome/);
+    expect(falhaDoDitado("not-allowed", COMPUTADOR)?.usarTeclado).toBe(false);
+    expect(falhaDoDitado("service-not-allowed", COMPUTADOR)?.texto).toMatch(/bloqueado/);
   });
 
   it("erro desconhecido ainda dá saída", () => {
-    expect(mensagemErroDitado("qualquer")).toMatch(/digite/);
+    expect(falhaDoDitado("qualquer", COMPUTADOR)?.texto).toMatch(/digite/);
   });
 });
