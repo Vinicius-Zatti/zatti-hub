@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { fetchComRepeticao } from "./fetch-repeticao";
 
 /** Client Supabase com a service role - bypassa RLS por design (é o papel
  * de confiança administrativa da plataforma, nunca de um usuário comum).
@@ -27,5 +28,6 @@ export function createAdminClient() {
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: { fetch: fetchComRepeticao },
   });
 }

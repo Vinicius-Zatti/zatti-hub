@@ -1,7 +1,7 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { conferirToken, respostaDeRecusa } from "@/lib/integracao/token";
 import { lerEntrada, receberArquivo } from "@/lib/caixa-entrada/processar";
 import { chaveDaNfe } from "@/lib/caixa-entrada/nfe-xml";
 import { ErroPublico } from "@/lib/erros";
@@ -49,9 +49,12 @@ const entrada = z.discriminatedUnion("canal", [
 ]);
 
 export async function POST(request: NextRequest) {
-  const tokenCaixa = await tokenValido(request, "caixa_entrada");
-  const tokenSefaz = !tokenCaixa && (await tokenValido(request, "sefaz"));
-  if (!tokenCaixa && !tokenSefaz) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const caixa = await conferirToken(request, "caixa_entrada");
+  const sefaz = caixa === "valido" ? "negado" : await conferirToken(request, "sefaz");
+  if (caixa !== "valido" && sefaz !== "valido") {
+    return respostaDeRecusa(caixa === "indisponivel" || sefaz === "indisponivel" ? "indisponivel" : "negado");
+  }
+  const tokenSefaz = sefaz === "valido";
   let corpo: z.infer<typeof entrada>;
   try {
     corpo = entrada.parse(await request.json());

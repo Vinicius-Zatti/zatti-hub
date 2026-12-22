@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 import { validarPedido } from "@/lib/provisionamento/regras";
 import { executarProvisionamento, pedidoParaReserva, type Registro } from "@/lib/provisionamento/servidor";
 
@@ -19,9 +19,8 @@ export const maxDuration = 60;
 const LIMITE_CORPO = 4 * 1024;
 
 export async function POST(request: NextRequest) {
-  if (!(await tokenValido(request, "provisionamento"))) {
-    return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
-  }
+  const recusa = await recusaDoToken(request, "provisionamento");
+  if (recusa) return recusa;
   const bruto = await request.text();
   if (bruto.length > LIMITE_CORPO) return NextResponse.json({ erro: "corpo_grande" }, { status: 413 });
   let corpo: unknown;

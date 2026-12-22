@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 
 // Captura de NF-e pela SEFAZ (30/10/2026): o que o robô do Vini roda hoje. Só o token "sefaz".
 // O certificado sai daqui só no envelope cifrado, que o Hub não sabe abrir (a chave privada fica
@@ -15,7 +15,8 @@ type Rodada = { certificado_id: string; iniciado_em: string };
 type Cert = { id: string; unidade_id: string; criado_em: string; unidades: { nome: string } | null };
 
 export async function GET(request: NextRequest) {
-  if (!(await tokenValido(request, "sefaz"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "sefaz");
+  if (recusa) return recusa;
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("fin_sefaz_pendencias");
   if (error) {

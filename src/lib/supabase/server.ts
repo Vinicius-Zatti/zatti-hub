@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { fetchComRepeticao } from "./fetch-repeticao";
 import { tokenSessaoAgente } from "./sessao-agente";
 
 /** Client do Supabase pro servidor (Server Components, Server Actions,
@@ -10,7 +11,7 @@ export async function createClient() {
   const tokenAgente = tokenSessaoAgente();
   if (tokenAgente) {
     return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      global: { headers: { Authorization: `Bearer ${tokenAgente}` } },
+      global: { fetch: fetchComRepeticao, headers: { Authorization: `Bearer ${tokenAgente}` } },
       cookies: { getAll: () => [], setAll: () => {} },
     });
   }
@@ -21,6 +22,7 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: fetchComRepeticao },
       cookieOptions: {
         path: "/",
         sameSite: "lax",

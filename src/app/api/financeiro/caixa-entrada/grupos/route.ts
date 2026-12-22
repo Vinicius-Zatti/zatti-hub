@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 
 // O Vini manda a lista dos grupos de WhatsApp em que está (02/12/2026). A Gestão escolhe dela, em Caixa de
 // Entrada > Configurar, qual grupo pode mandar documentos para a unidade. A lista substitui a anterior.
@@ -24,7 +24,8 @@ const entrada = z
   .strict();
 
 export async function POST(request: NextRequest) {
-  if (!(await tokenValido(request, "caixa_entrada"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "caixa_entrada");
+  if (recusa) return recusa;
   let corpo: z.infer<typeof entrada>;
   try {
     corpo = entrada.parse(await request.json());

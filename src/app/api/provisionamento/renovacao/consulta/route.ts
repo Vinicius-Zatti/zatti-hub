@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 import { contaDoToken } from "@/lib/assinatura/servidor";
 
 // Vigência anual (15/10/2026). O Vini consulta a conta do link de renovação antes de abrir o
@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 const TOKEN_RENOVACAO = /^[A-Za-z0-9_-]{24,64}$/;
 
 export async function POST(request: NextRequest) {
-  if (!(await tokenValido(request, "provisionamento"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "provisionamento");
+  if (recusa) return recusa;
   const corpo = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const token = String(corpo?.token ?? "");
   if (!TOKEN_RENOVACAO.test(token)) return NextResponse.json({ erro: "token_invalido" }, { status: 400 });

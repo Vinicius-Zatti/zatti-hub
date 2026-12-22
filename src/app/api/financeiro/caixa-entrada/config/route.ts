@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 
 // O Vini lê aqui quais números e e-mails podem mandar documentos e quais pastas do Drive ler ou criar.
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  if (!(await tokenValido(request, "caixa_entrada"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "caixa_entrada");
+  if (recusa) return recusa;
   const admin = createAdminClient();
   const [rem, pastas, unidades, emails, enderecos, grupos] = await Promise.all([
     admin.from("fin_caixa_entrada_remetentes").select("telefone, unidade_id").eq("ativo", true),
