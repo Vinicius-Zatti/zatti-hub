@@ -7,6 +7,7 @@ import { listarItensDoPainel, responderItemDoPainel } from "@/lib/banco/agenda-p
 import { ErroPublico, mensagemErroPublica } from "@/lib/erros";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { OPCAO_AJUSTAR, RE_CODIGO_ATA } from "@/lib/operacao/atas";
+import { lerAta, type LeituraAta } from "@/lib/operacao/ler-ata";
 import { enviarAcaoOperacao } from "@/lib/operacao/vini";
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
 import { validarEntrada } from "@/lib/validacao";
@@ -15,6 +16,12 @@ export type ResultadoAta = { ok: true } | { ok: false; mensagem: string };
 
 const CONTROLES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 const codigo = z.string().trim().regex(RE_CODIGO_ATA);
+
+/** Lê a ata para abrir por cima do painel do dia (23/12/2026). Só leitura. */
+export async function lerAtaAction(input: unknown): Promise<LeituraAta> {
+  await requireEscritorio();
+  return lerAta(typeof input === "string" ? input : "");
+}
 
 const decisaoSchema = z
   .object({
