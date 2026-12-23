@@ -8,7 +8,10 @@ import { SECOES_PAINEL, type ItemPainel } from "@/lib/agenda/painel";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { ambienteDoNavegador } from "@/lib/agenda/ambiente";
 import { ehConversaWhatsapp, linkDiretoDoWhatsapp } from "@/lib/agenda/link-conversa";
+import { codigoDaAtaNoLink } from "@/lib/agenda/link-ata";
 import { separarDocumentos, idDoDocumento, type DocumentoPainel } from "@/lib/agenda/documentos";
+import { cliqueAbreOutraAba } from "@/lib/guarda-clique";
+import { AtaSobreposta, useAtaSobreposta } from "@/components/atas/ata-sobreposta";
 import { BotaoAbrirDocumento } from "@/components/botao-abrir-documento";
 import { BotaoDitado } from "./botao-ditado";
 
@@ -45,12 +48,31 @@ const noAppDoIphone = () => {
   return a.plataforma === "ios" && a.instalado;
 };
 
-function LinkDoItem({ item }: { item: ItemPainel }) {
+/** Continua sendo link de verdade: Ctrl+clique e segurar o dedo ainda abrem a página da ata em outra aba. */
+function LinkDaAta({ codigo, rotulo, classe, aoAbrir }: { codigo: string; rotulo: string; classe: string; aoAbrir: (codigo: string) => void }) {
+  return (
+    <a
+      href={`/escritorio/atas/${codigo}`}
+      className={classe}
+      onClick={(e) => {
+        if (cliqueAbreOutraAba(e, e.currentTarget)) return;
+        e.preventDefault();
+        aoAbrir(codigo);
+      }}
+    >
+      {rotulo}
+    </a>
+  );
+}
+
+function LinkDoItem({ item, aoAbrirAta }: { item: ItemPainel; aoAbrirAta: (codigo: string) => void }) {
   const appDoIphone = useSyncExternalStore(semAssinatura, noAppDoIphone, () => false);
   if (!item.link) return null;
   const conversa = ehConversaWhatsapp(item.link);
   const rotulo = item.linkRotulo || (conversa ? "Abrir a conversa no WhatsApp" : "Abrir");
   const classe = "inline-flex w-fit items-center rounded-lg border border-azul-petroleo px-3 py-1.5 text-sm font-semibold text-azul-petroleo";
+  const ata = codigoDaAtaNoLink(item.link);
+  if (ata) return <LinkDaAta codigo={ata} rotulo={rotulo} classe={classe} aoAbrir={aoAbrirAta} />;
   const direto = appDoIphone && conversa ? linkDiretoDoWhatsapp(item.link) : item.link;
   if (direto !== item.link) return <a href={direto} className={classe}>{rotulo}</a>;
   return item.link.startsWith("/") ? (
@@ -62,11 +84,15 @@ function LinkDoItem({ item }: { item: ItemPainel }) {
 
 /** Um botão por documento (Vinícius, 21/12/2026: "tem que vir no botão abrir documento"). O arquivo do Hub abre
  * pelo link temporário: assim funciona também no app da tela de início do iPhone, sem pedir login de novo. */
-function DocumentosDoItem({ documentos }: { documentos: DocumentoPainel[] }) {
+function DocumentosDoItem({ documentos, aoAbrirAta }: { documentos: DocumentoPainel[]; aoAbrirAta: (codigo: string) => void }) {
   if (documentos.length === 0) return null;
+  const classe =
+    "inline-flex items-center self-start rounded-md bg-azul-petroleo px-3 py-1.5 text-xs font-bold text-branco hover:brightness-110";
   return (
     <div className="flex flex-wrap gap-2">
       {documentos.map((d) => {
+        const ata = codigoDaAtaNoLink(d.link);
+        if (ata) return <LinkDaAta key={d.link} codigo={ata} rotulo={d.rotulo} classe={classe} aoAbrir={aoAbrirAta} />;
         const id = idDoDocumento(d.link);
         return id ? (
           <BotaoAbrirDocumento key={d.link} rotulo={d.rotulo} obterLink={() => abrirDocumentoPainelAction(id)} />
@@ -76,7 +102,7 @@ function DocumentosDoItem({ documentos }: { documentos: DocumentoPainel[] }) {
             href={d.link}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center self-start rounded-md bg-azul-petroleo px-3 py-1.5 text-xs font-bold text-branco hover:brightness-110"
+            className={classe}
           >
             {d.rotulo}
           </a>
@@ -93,6 +119,7 @@ function CartaoItem({
   erro,
   aoMudar,
   aoEnviar,
+  aoAbrirAta,
 }: {
   item: ItemPainel;
   rascunho: Rascunho;
@@ -100,6 +127,7 @@ function CartaoItem({
   erro: string | null;
   aoMudar: (r: Rascunho) => void;
   aoEnviar: () => void;
+  aoAbrirAta: (codigo: string) => void;
 }) {
   const pendente = mudou(item, rascunho);
   const { texto, documentos } = separarDocumentos(item.contexto);
@@ -130,8 +158,8 @@ function CartaoItem({
           {texto && <p className="mt-0.5 whitespace-pre-line break-words text-sm text-cinza-medio">{texto}</p>}
         </div>
       </div>
-      <DocumentosDoItem documentos={documentos} />
-      <LinkDoItem item={item} />
+      <DocumentosDoItem documentos={documentos} aoAbrirAta={aoAbrirAta} />
+      <LinkDoItem item={item} aoAbrirAta={aoAbrirAta} />
       {item.respondivel && (
         <>
           {item.opcoes.length > 0 && (
@@ -207,6 +235,7 @@ export function PainelDiarioAgenda({
   const [enviando, setEnviando] = useState<Record<string, boolean>>({});
   const [erros, setErros] = useState<Record<string, string | null>>({});
   const [enviandoTudo, setEnviandoTudo] = useState(false);
+  const ata = useAtaSobreposta();
 
   const rascunhoDe = (item: ItemPainel) => rascunhos[item.id] ?? rascunhoDo(item);
   const respondiveis = itens.filter((i) => i.respondivel);
@@ -291,6 +320,7 @@ export function PainelDiarioAgenda({
                   erro={erros[item.id] ?? null}
                   aoMudar={(r) => setRascunhos((atual) => ({ ...atual, [item.id]: r }))}
                   aoEnviar={() => enviarUm(item)}
+                  aoAbrirAta={ata.abrir}
                 />
               ))}
             </ul>
@@ -316,6 +346,8 @@ export function PainelDiarioAgenda({
           </div>
         </div>
       )}
+
+      <AtaSobreposta codigo={ata.codigo} onFechar={ata.fechar} />
     </div>
   );
 }

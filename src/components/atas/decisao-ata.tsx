@@ -14,6 +14,7 @@ export function DecisaoAta({
   podeEnviarDepois,
   canalNome,
   mensagem,
+  aoDecidir,
 }: {
   codigo: string;
   aberta: boolean;
@@ -21,6 +22,8 @@ export function DecisaoAta({
   podeEnviarDepois: boolean;
   canalNome: string | null;
   mensagem: string;
+  /** Quem abriu a ata por cima de outra tela relê a situação depois da decisão. */
+  aoDecidir?: () => void;
 }) {
   const { pendente, erro, executar } = useAcao();
   const [modo, setModo] = useState<"nada" | "enviar" | "ajustar">("nada");
@@ -37,10 +40,15 @@ export function DecisaoAta({
   }
   if (!aberta && !podeEnviarDepois) return null;
 
+  function concluir(texto: string) {
+    setFeito(texto);
+    aoDecidir?.();
+  }
+
   function enviar() {
     executar(
       () => decidirAtaAction({ codigo, decisao: "aprovar_enviar", ...(editado ? { texto: texto.trim() } : {}) }),
-      () => setFeito(`Ata aprovada e tarefas enviadas para ${destino}.`),
+      () => concluir(`Ata aprovada e tarefas enviadas para ${destino}.`),
     );
   }
 
@@ -60,7 +68,7 @@ export function DecisaoAta({
               type="button"
               className={classeBotao}
               disabled={pendente}
-              onClick={() => executar(() => decidirAtaAction({ codigo, decisao: "aprovar" }), () => setFeito("Ata aprovada. Nada foi ao cliente."))}
+              onClick={() => executar(() => decidirAtaAction({ codigo, decisao: "aprovar" }), () => concluir("Ata aprovada. Nada foi ao cliente."))}
             >
               {pendente ? "Aprovando..." : "Aprovar"}
             </button>
@@ -110,7 +118,7 @@ export function DecisaoAta({
               disabled={pendente || ajuste.trim().length < 3}
               onClick={() =>
                 executar(() => ajustarAtaAction({ codigo, comentario: ajuste.trim() }), () =>
-                  setFeito("Pedido de ajuste enviado à Agenda. Ela abre a sessão com você."),
+                  concluir("Pedido de ajuste enviado à Agenda. Ela abre a sessão com você."),
                 )
               }
             >
