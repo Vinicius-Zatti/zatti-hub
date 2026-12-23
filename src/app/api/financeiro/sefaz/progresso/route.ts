@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 
 // Captura de NF-e pela SEFAZ (30/10/2026): o robô conta cada lote lido, cada Ciência e o fim da
 // rodada. O NSU só anda para frente e só depois dos XMLs do lote gravados (regra no banco).
@@ -42,7 +42,8 @@ const progresso = z.object({
 }).strict();
 
 export async function POST(request: NextRequest) {
-  if (!(await tokenValido(request, "sefaz"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "sefaz");
+  if (recusa) return recusa;
   let corpo: z.infer<typeof progresso>;
   try {
     corpo = progresso.parse(await request.json());

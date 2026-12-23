@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 import { montarMensagemAlertas, telefoneParaEnvio, type AlertaParaEnvio } from "@/lib/avaliacoes/alertas";
 
 // Alerta de nota baixa das Avaliações pelo Vini (12/11/2026). Mesmo contrato e mesmo token (escopo
@@ -23,7 +23,8 @@ type Reserva = {
 };
 
 export async function GET(request: NextRequest) {
-  if (!(await tokenValido(request, "garante"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "garante");
+  if (recusa) return recusa;
   const { data, error } = await createAdminClient().rpc("avaliacoes_alertas_reservar");
   if (error) {
     console.error("avaliacoes_alertas_reservar_falhou", { codigo: error.code ?? null });

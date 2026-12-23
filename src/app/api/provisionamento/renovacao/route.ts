@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 import { contatoDaConta } from "@/lib/assinatura/servidor";
 
 // Vigência anual (15/10/2026). Só o Vini chama, depois de conferir o pagamento de renovação
@@ -12,7 +12,8 @@ import { contatoDaConta } from "@/lib/assinatura/servidor";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  if (!(await tokenValido(request, "provisionamento"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "provisionamento");
+  if (recusa) return recusa;
   const corpo = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const token = String(corpo?.token ?? "");
   const pagamentoId = String(corpo?.pagamento_id ?? "");

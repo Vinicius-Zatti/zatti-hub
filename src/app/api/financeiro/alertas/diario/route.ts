@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { CATEGORIAS_DE_EVENTO, inicioDaJanela, linkContasDoDia, montarAlertaDiario, type ContaDoDia } from "@/lib/financeiro-gerencial/alerta-diario";
 import {
@@ -37,7 +37,8 @@ type Parcela = {
 };
 
 export async function GET(request: NextRequest) {
-  if (!(await tokenValido(request, "alertas"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "alertas");
+  if (recusa) return recusa;
   const hoje = hojeIsoBrasil();
   const desde = inicioDaJanela(request.nextUrl.searchParams.get("desde"), hoje);
   const admin = createAdminClient();

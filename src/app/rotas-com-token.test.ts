@@ -11,7 +11,7 @@ function rotasComToken(pasta: string): string[] {
   return readdirSync(pasta, { withFileTypes: true }).flatMap((item) => {
     const caminho = join(pasta, item.name);
     if (item.isDirectory()) return rotasComToken(caminho);
-    if (item.name !== "route.ts" || !/tokenValido\(|tokenAtor\(|agenteDoToken\(/.test(readFileSync(caminho, "utf8"))) return [];
+    if (item.name !== "route.ts" || !/recusaDoToken\(|conferirToken\(|tokenAtor\(|agenteDoToken\(/.test(readFileSync(caminho, "utf8"))) return [];
     return ["/api/" + relative(API, pasta).split(sep).join("/")];
   });
 }

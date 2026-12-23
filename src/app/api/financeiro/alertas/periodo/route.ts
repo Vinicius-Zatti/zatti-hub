@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarTudo, buscarTudoEmLotes } from "@/lib/banco/paginacao";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 import { contasDoPeriodo, periodoValido, type ParcelaPeriodo } from "@/lib/financeiro-gerencial/alerta-periodo";
 
 // Contas a pagar de uma unidade num período curto, para o aviso de véspera da The House (Vinícius, 18/12/2026
@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
-  if (!(await tokenValido(request, "alertas"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "alertas");
+  if (recusa) return recusa;
   const q = request.nextUrl.searchParams;
   const unidade = q.get("unidade") ?? "";
   const de = q.get("de") ?? "";

@@ -66,13 +66,14 @@ function responder(corpo: Record<string, unknown>, status = 200) {
   return NextResponse.json(corpo, { status, ...SEM_CACHE });
 }
 
-async function agenteDoToken(admin: Admin, request: NextRequest): Promise<{ id: string; nome: string; token: string } | null> {
+async function agenteDoToken(admin: Admin, request: NextRequest): Promise<{ id: string; nome: string; token: string } | "indisponivel" | null> {
   const cabecalho = request.headers.get("authorization") ?? "";
   const token = cabecalho.startsWith("Bearer ") ? cabecalho.slice(7).trim() : "";
   if (token.length < 32 || token.length > 4096) return null;
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) return null;
-  const { data: agente } = await admin.from("fin_agentes").select("user_id, nome, ativo").eq("user_id", data.user.id).maybeSingle();
+  const { data: agente, error: erroAgente } = await admin.from("fin_agentes").select("user_id, nome, ativo").eq("user_id", data.user.id).maybeSingle();
+  if (erroAgente) return "indisponivel"; // falha do banco não é token errado (22/12/2026)
   if (!agente || !agente.ativo) return null;
   return { id: data.user.id, nome: agente.nome as string, token };
 }
@@ -305,6 +306,7 @@ async function importar(admin: Admin, agente: { id: string }, unidades: UnidadeL
 export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const agente = await agenteDoToken(admin, request);
+  if (agente === "indisponivel") return responder({ erro: "indisponivel" }, 503);
   if (!agente) return responder({ erro: "nao_autorizado" }, 401);
 
   let unidades: UnidadeLiberada[];

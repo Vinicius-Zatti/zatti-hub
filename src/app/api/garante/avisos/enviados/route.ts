@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { tokenValido } from "@/lib/integracao/token";
+import { recusaDoToken } from "@/lib/integracao/token";
 import { RESULTADOS_ENVIO } from "@/lib/garante/avisos";
 
 // O Vini confirma a tentativa de envio dos avisos do Garante: 'enviado' fecha, 'incerto' fecha
@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 const entrada = z.object({ tentativaId: z.string().uuid(), resultado: z.enum(RESULTADOS_ENVIO) }).strict();
 
 export async function POST(request: NextRequest) {
-  if (!(await tokenValido(request, "garante"))) return NextResponse.json({ erro: "nao_autorizado" }, { status: 401 });
+  const recusa = await recusaDoToken(request, "garante");
+  if (recusa) return recusa;
   let corpo: z.infer<typeof entrada>;
   try {
     corpo = entrada.parse(await request.json());

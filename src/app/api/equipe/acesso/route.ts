@@ -108,8 +108,9 @@ async function listar(admin: Admin, organizacaoId: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const ator = await tokenAtor(request, "equipe");
-  if (!ator) return responder({ erro: "nao_autorizado" }, 401);
+  const conferencia = await tokenAtor(request, "equipe");
+  if ("recusa" in conferencia) return conferencia.recusa === "indisponivel" ? responder({ erro: "indisponivel" }, 503) : responder({ erro: "nao_autorizado" }, 401);
+  const { ator } = conferencia;
 
   const bruto = await request.text();
   if (bruto.length > LIMITE_CORPO) return responder({ erro: "corpo_grande" }, 413);
