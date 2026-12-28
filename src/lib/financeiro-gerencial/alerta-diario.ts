@@ -79,7 +79,7 @@ type TituloDividido = { loja: ContaDoDia; evento: ContaDoDia; total: number | nu
 
 /** Títulos com parte na loja e parte em eventos: uma conta de cada lado, com o valor cheio do título e o saldo (null = a confirmar). */
 function titulosDivididos(loja: ContaDoDia[], eventos: ContaDoDia[]): TituloDividido[] {
-  return loja.flatMap((l) => {
+  return loja.flatMap((l): TituloDividido[] => {
     const e = l.titulo ? eventos.find((x) => x.titulo === l.titulo) : undefined;
     if (!e) return [];
     if (l.saldoCentavos === null || e.saldoCentavos === null) return [{ loja: l, evento: e, total: null, saldo: null }];
