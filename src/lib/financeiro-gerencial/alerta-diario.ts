@@ -10,12 +10,15 @@ import { formatarDataBr } from "./datas";
 // que vencem no dia, com cliente, pedido ou nota, valor, total e link para Contas a receber no dia.
 // Loja e eventos (Vinícius, 16/12/2026 09h39, Betones): no dia com conta de evento, a lista sai em dois
 // blocos com o total de cada um. Dia sem conta de evento continua igual.
+// Título dividido (Vinícius, 28/12/2026, Betones): nota com parte da loja e parte de eventos é um título
+// só no banco e no DDA. Cada parte diz isso com o valor cheio, e um aviso no fim explica a divisão. Sem
+// isso o Beto procurou no DDA um boleto de 344,40 que não existia (era a parte da loja de um de 700,40).
 
 /** Planos de contas de evento. Só a Betones tem: "Pagamentos de eventos (reembolsos)". */
 export const CATEGORIAS_DE_EVENTO: ReadonlySet<string> = new Set(["bb2abed8-100a-4d27-8378-3196d046cf12"]);
 
 /** saldoCentavos null = valor a confirmar (fatura sem valor ou conta fixa com valor simbólico). */
-export type ContaDoDia = { contraparte: string | null; descricao: string; numero: string | null; saldoCentavos: number | null; observacao?: string | null; evento?: boolean };
+export type ContaDoDia = { contraparte: string | null; descricao: string; numero: string | null; saldoCentavos: number | null; observacao?: string | null; evento?: boolean; /** Mesmo valor = mesmo título (documento e vencimento), ainda que em blocos diferentes. */ titulo?: string | null };
 export type ResumoAlerta = {
   nomeDestinatario: string;
   unidadeNome: string;
@@ -59,28 +62,56 @@ function totalDoDia(contas: ContaDoDia[], rotulo: string): string {
   return `${rotulo}: ${reais(total)}${extra}.`;
 }
 
-function linhaConta(c: ContaDoDia, i: number, prefixoNumero: string): string {
-  const quem = c.contraparte?.trim() || c.descricao;
+function quemCobra(c: ContaDoDia): string {
+  return c.contraparte?.trim() || c.descricao;
+}
+
+function linhaConta(c: ContaDoDia, i: number, prefixoNumero: string, parte: string | null = null): string {
+  const quem = quemCobra(c);
   // Descrição que só repete a nota ("Nota fiscal nº 123 - Fornecedor") sai da linha (14/12/2026).
   const repete = !!c.numero && c.descricao.includes(c.numero);
   const detalhe = [c.numero ? `${prefixoNumero} ${c.numero}` : null, c.contraparte && !repete && c.descricao ? c.descricao : null].filter(Boolean).join(" - ");
   const valor = c.saldoCentavos === null ? "valor a confirmar" : reais(c.saldoCentavos);
-  return `${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${valor}${c.observacao ? ` (${c.observacao})` : ""}`;
+  return `${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${valor}${c.observacao ? ` (${c.observacao})` : ""}${parte ? ` (${parte})` : ""}`;
+}
+
+/** Títulos com parte na loja e parte em eventos: uma conta de cada lado, com o valor cheio (null = a confirmar). */
+function titulosDivididos(loja: ContaDoDia[], eventos: ContaDoDia[]) {
+  return loja.flatMap((l) => {
+    const e = l.titulo ? eventos.find((x) => x.titulo === l.titulo) : undefined;
+    if (!e) return [];
+    const total = l.saldoCentavos === null || e.saldoCentavos === null ? null : l.saldoCentavos + e.saldoCentavos;
+    return [{ loja: l, evento: e, total }];
+  });
 }
 
 /** Contas do dia em blocos de loja e de eventos, numeração corrida. Bloco vazio não sai. */
 function linhasPorBloco(contas: ContaDoDia[]): string[] {
   const loja = contas.filter((c) => !c.evento);
   const eventos = contas.filter((c) => c.evento);
+  const divididos = titulosDivididos(loja, eventos);
+  const parte = (c: ContaDoDia): string | null => {
+    const d = divididos.find((x) => x.loja === c || x.evento === c);
+    if (!d) return null;
+    return `parte ${c.evento ? "de eventos" : "da loja"} de um título só${d.total === null ? "" : ` de ${reais(d.total)}`}`;
+  };
   const linhas: string[] = [""];
   let i = 0;
   if (loja.length) {
-    linhas.push("*Loja*", ...loja.map((c) => linhaConta(c, i++, "NF")), totalDoDia(loja, "Total da loja").replace(/\.$/, ""), "");
+    linhas.push("*Loja*", ...loja.map((c) => linhaConta(c, i++, "NF", parte(c))), totalDoDia(loja, "Total da loja").replace(/\.$/, ""), "");
   }
-  linhas.push("*Eventos*", ...eventos.map((c) => linhaConta(c, i++, "NF")));
+  linhas.push("*Eventos*", ...eventos.map((c) => linhaConta(c, i++, "NF", parte(c))));
   // Só evento no dia: o total do bloco seria igual ao total de hoje.
   if (loja.length) linhas.push(totalDoDia(eventos, "Total de eventos").replace(/\.$/, ""));
   linhas.push("", `*${totalDoDia(contas, "Total de hoje").replace(/\.$/, "")}*`);
+  for (const d of divididos) {
+    const nome = `${quemCobra(d.loja)}${d.loja.numero ? ` - NF ${d.loja.numero}` : ""}`;
+    const valor = (c: ContaDoDia) => (c.saldoCentavos === null ? "valor a confirmar" : reais(c.saldoCentavos));
+    linhas.push(
+      "",
+      `Atenção: ${nome} é um título só${d.total === null ? "" : `, de ${reais(d.total)}`}. Aparece duas vezes na lista porque uma parte é da loja (${valor(d.loja)}) e a outra é de eventos (${valor(d.evento)}), em planos de contas diferentes. ${d.total === null ? "No banco e no DDA, procure um título só." : `No banco e no DDA, procure por ${reais(d.total)}.`}`,
+    );
+  }
   return linhas;
 }
 

@@ -102,6 +102,7 @@ export async function GET(request: NextRequest) {
           numero: l.fin_documentos?.numero ?? null,
           saldoCentavos: simbolico ? null : saldo,
           evento,
+          titulo: l.documento_id ? `${l.documento_id}:${p.vencimento_documento}` : null,
           observacao: p.data_prevista === hoje ? null : `venceu ${formatarDataBr(p.data_prevista).slice(0, 5)}`,
         });
     }

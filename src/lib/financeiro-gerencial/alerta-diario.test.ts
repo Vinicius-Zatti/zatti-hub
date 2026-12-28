@@ -112,6 +112,35 @@ ${LINK}`,
     expect(soEvento).toContain("*Total de hoje: R$ 1.901,76*");
     expect(limpo(montarAlertaDiario({ ...dia, vencendoHoje: [conta("JBS S/A", "1", 100)] }))).toContain("Betones BBQ:\n1) JBS S/A - NF 1 - R$ 1,00\nTotal de hoje: R$ 1,00.");
   });
+  it("nota com parte da loja e de eventos diz que é um título só (Betones, 28/12/2026)", () => {
+    const limpo = (t: string | null) => (t ?? "").replace(/\u00a0/g, " ");
+    const parte = (saldoCentavos: number | null, evento: boolean, titulo: string | null = "doc1:1") => ({ contraparte: "JBS S/A", descricao: "Nota fiscal nº 226429", numero: "226429", saldoCentavos, evento, titulo });
+    const dia = { ...base, nomeDestinatario: "Beto", unidadeNome: "Betones BBQ", data: "2026-12-28" };
+    expect(limpo(montarAlertaDiario({ ...dia, vencendoHoje: [parte(34440, false), parte(35600, true)] }))).toBe(
+      `Oi Beto, hoje (28/12) temos estas contas vencendo na Betones BBQ:
+
+*Loja*
+1) JBS S/A - NF 226429 - R$ 344,40 (parte da loja de um título só de R$ 700,40)
+Total da loja: R$ 344,40
+
+*Eventos*
+2) JBS S/A - NF 226429 - R$ 356,00 (parte de eventos de um título só de R$ 700,40)
+Total de eventos: R$ 356,00
+
+*Total de hoje: R$ 700,40*
+
+Atenção: JBS S/A - NF 226429 é um título só, de R$ 700,40. Aparece duas vezes na lista porque uma parte é da loja (R$ 344,40) e a outra é de eventos (R$ 356,00), em planos de contas diferentes. No banco e no DDA, procure por R$ 700,40.
+
+Quer ver essas contas no Zatti Hub, com a nota e o boleto? Clique aqui:
+${LINK}`,
+    );
+    // Parcelas ou documentos diferentes do mesmo fornecedor são títulos diferentes.
+    expect(limpo(montarAlertaDiario({ ...dia, vencendoHoje: [parte(100, false, "doc1:1"), parte(200, true, "doc2:1")] }))).not.toContain("título só");
+    expect(limpo(montarAlertaDiario({ ...dia, vencendoHoje: [parte(100, false, null), parte(200, true, null)] }))).not.toContain("título só");
+    const semValor = limpo(montarAlertaDiario({ ...dia, vencendoHoje: [parte(null, false), parte(200, true)] }));
+    expect(semValor).toContain("procure um título só.");
+    expect(semValor).not.toMatch(/título só,? de R\$/);
+  });
   it("sem pagar nem receber no dia não manda nada", () => {
     expect(montarAlertaDiario({ ...base, recebendoHoje: [] })).toBeNull();
   });
