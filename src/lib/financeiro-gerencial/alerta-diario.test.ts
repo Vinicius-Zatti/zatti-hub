@@ -134,6 +134,10 @@ Atenção: JBS S/A - NF 226429 é um título só, de R$ 700,40. Aparece duas vez
 Quer ver essas contas no Zatti Hub, com a nota e o boleto? Clique aqui:
 ${LINK}`,
     );
+    // Baixa parcial: o título mantém o valor cheio e o texto diz quanto falta.
+    const parcial = limpo(montarAlertaDiario({ ...dia, vencendoHoje: [{ ...parte(24440, false), valorCentavos: 34440 }, { ...parte(35600, true), valorCentavos: 35600 }] }));
+    expect(parcial).toContain("R$ 244,40 (parte da loja de um título só de R$ 700,40)");
+    expect(parcial).toContain("procure por R$ 700,40. Já descontando o que foi pago, faltam R$ 600,40.");
     // Parcelas ou documentos diferentes do mesmo fornecedor são títulos diferentes.
     expect(limpo(montarAlertaDiario({ ...dia, vencendoHoje: [parte(100, false, "doc1:1"), parte(200, true, "doc2:1")] }))).not.toContain("título só");
     expect(limpo(montarAlertaDiario({ ...dia, vencendoHoje: [parte(100, false, null), parte(200, true, null)] }))).not.toContain("título só");

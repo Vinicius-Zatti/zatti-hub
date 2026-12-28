@@ -94,14 +94,18 @@ export async function GET(request: NextRequest) {
       const simbolico = !!l.recorrencia_id && Math.round(Number(p.valor) * 100) < VALOR_SIMBOLICO_CENTAVOS;
       if (p.data_prevista < desde || p.data_prevista > hoje || p.fatura_id) continue;
       const atual = hojeAgrupado.get(chave);
-      if (atual) atual.saldoCentavos = simbolico || atual.saldoCentavos === null ? null : atual.saldoCentavos + saldo;
-      else
+      const valorCentavos = Math.round(Number(p.valor) * 100);
+      if (atual) {
+        atual.saldoCentavos = simbolico || atual.saldoCentavos === null ? null : atual.saldoCentavos + saldo;
+        atual.valorCentavos = (atual.valorCentavos ?? 0) + valorCentavos;
+      } else
         hojeAgrupado.set(chave, {
           contraparte: l.fin_contrapartes?.nome ?? null,
           descricao: l.fin_documentos?.descricao ?? l.descricao,
           numero: l.fin_documentos?.numero ?? null,
           saldoCentavos: simbolico ? null : saldo,
           evento,
+          valorCentavos,
           titulo: l.documento_id ? `${l.documento_id}:${p.vencimento_documento}` : null,
           observacao: p.data_prevista === hoje ? null : `venceu ${formatarDataBr(p.data_prevista).slice(0, 5)}`,
         });

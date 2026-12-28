@@ -18,7 +18,7 @@ import { formatarDataBr } from "./datas";
 export const CATEGORIAS_DE_EVENTO: ReadonlySet<string> = new Set(["bb2abed8-100a-4d27-8378-3196d046cf12"]);
 
 /** saldoCentavos null = valor a confirmar (fatura sem valor ou conta fixa com valor simbólico). */
-export type ContaDoDia = { contraparte: string | null; descricao: string; numero: string | null; saldoCentavos: number | null; observacao?: string | null; evento?: boolean; /** Mesmo valor = mesmo título (documento e vencimento), ainda que em blocos diferentes. */ titulo?: string | null };
+export type ContaDoDia = { contraparte: string | null; descricao: string; numero: string | null; saldoCentavos: number | null; observacao?: string | null; evento?: boolean; /** Mesmo valor = mesmo título (documento e vencimento), ainda que em blocos diferentes. */ titulo?: string | null; /** Valor cheio desta parte do título, antes das baixas. */ valorCentavos?: number };
 export type ResumoAlerta = {
   nomeDestinatario: string;
   unidadeNome: string;
@@ -75,13 +75,16 @@ function linhaConta(c: ContaDoDia, i: number, prefixoNumero: string, parte: stri
   return `${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${valor}${c.observacao ? ` (${c.observacao})` : ""}${parte ? ` (${parte})` : ""}`;
 }
 
-/** Títulos com parte na loja e parte em eventos: uma conta de cada lado, com o valor cheio (null = a confirmar). */
+/** Títulos com parte na loja e parte em eventos: uma conta de cada lado, com o valor cheio do título e o saldo (null = a confirmar). */
 function titulosDivididos(loja: ContaDoDia[], eventos: ContaDoDia[]) {
   return loja.flatMap((l) => {
     const e = l.titulo ? eventos.find((x) => x.titulo === l.titulo) : undefined;
     if (!e) return [];
-    const total = l.saldoCentavos === null || e.saldoCentavos === null ? null : l.saldoCentavos + e.saldoCentavos;
-    return [{ loja: l, evento: e, total }];
+    if (l.saldoCentavos === null || e.saldoCentavos === null) return [{ loja: l, evento: e, total: null, saldo: null }];
+    const saldo = l.saldoCentavos + e.saldoCentavos;
+    // Com baixa parcial, o boleto continua com o valor cheio: é ele que aparece no banco e no DDA.
+    const total = (l.valorCentavos ?? l.saldoCentavos) + (e.valorCentavos ?? e.saldoCentavos);
+    return [{ loja: l, evento: e, total, saldo }];
   });
 }
 
@@ -109,7 +112,7 @@ function linhasPorBloco(contas: ContaDoDia[]): string[] {
     const valor = (c: ContaDoDia) => (c.saldoCentavos === null ? "valor a confirmar" : reais(c.saldoCentavos));
     linhas.push(
       "",
-      `Atenção: ${nome} é um título só${d.total === null ? "" : `, de ${reais(d.total)}`}. Aparece duas vezes na lista porque uma parte é da loja (${valor(d.loja)}) e a outra é de eventos (${valor(d.evento)}), em planos de contas diferentes. ${d.total === null ? "No banco e no DDA, procure um título só." : `No banco e no DDA, procure por ${reais(d.total)}.`}`,
+      `Atenção: ${nome} é um título só${d.total === null ? "" : `, de ${reais(d.total)}`}. Aparece duas vezes na lista porque uma parte é da loja (${valor(d.loja)}) e a outra é de eventos (${valor(d.evento)}), em planos de contas diferentes. ${d.total === null ? "No banco e no DDA, procure um título só." : `No banco e no DDA, procure por ${reais(d.total)}.`}${d.total !== d.saldo && d.saldo !== null ? ` Já descontando o que foi pago, faltam ${reais(d.saldo)}.` : ""}`,
     );
   }
   return linhas;
