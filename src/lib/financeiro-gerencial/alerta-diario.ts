@@ -75,8 +75,10 @@ function linhaConta(c: ContaDoDia, i: number, prefixoNumero: string, parte: stri
   return `${i + 1}) ${quem}${detalhe ? ` - ${detalhe}` : ""} - ${valor}${c.observacao ? ` (${c.observacao})` : ""}${parte ? ` (${parte})` : ""}`;
 }
 
+type TituloDividido = { loja: ContaDoDia; evento: ContaDoDia; total: number | null; saldo: number | null };
+
 /** Títulos com parte na loja e parte em eventos: uma conta de cada lado, com o valor cheio do título e o saldo (null = a confirmar). */
-function titulosDivididos(loja: ContaDoDia[], eventos: ContaDoDia[]) {
+function titulosDivididos(loja: ContaDoDia[], eventos: ContaDoDia[]): TituloDividido[] {
   return loja.flatMap((l) => {
     const e = l.titulo ? eventos.find((x) => x.titulo === l.titulo) : undefined;
     if (!e) return [];
