@@ -27,12 +27,48 @@ import {
   type ContaClassificavel,
 } from "./classificacao";
 
+import { ehHeic, fotoParaLeitura, heicParaJpeg } from "./foto-servidor";
+
 // Caixa de Entrada (Financeiro V2, 11/10/2026): guardar o arquivo e ler. Usa o service role SÓ para
 // isso (o bucket é privado e a entrada pode vir do Vini, sem sessão). Nunca lança nem baixa nada:
 // quem lança é uma pessoa, pela RPC `fin_caixa_entrada_lancar` com a sessão dela.
 
 export const BUCKET_CAIXA_ENTRADA = "fin-caixa-entrada";
 export const TAMANHO_MAXIMO_CAIXA = 10 * 1024 * 1024;
+
+const VALE_PASSAGEM_MS = 2 * 60 * 60 * 1000; // o mesmo tempo que o bilhete do Supabase vale
+
+/** Bilhetes para o navegador subir arquivos grandes direto. Aproveita para tirar o que a pessoa deixou pela metade. */
+export async function abrirPassagens(pasta: string, ids: string[]): Promise<{ caminho: string; token: string }[]> {
+  const bucket = createAdminClient().storage.from(BUCKET_CAIXA_ENTRADA);
+  const { data: sobras } = await bucket.list(pasta, { limit: 100 });
+  const vencidas = (sobras ?? []).filter((a) => a.id && Date.now() - Date.parse(a.created_at ?? "") > VALE_PASSAGEM_MS).map((a) => `${pasta}/${a.name}`);
+  if (vencidas.length > 0) await apagarDaPassagem(vencidas);
+  return Promise.all(
+    ids.map(async (id) => {
+      const caminho = `${pasta}/${id}`;
+      const { data, error } = await bucket.createSignedUploadUrl(caminho);
+      if (error || !data) throw new Error("caixa_entrada_passagem_falhou");
+      return { caminho, token: data.token };
+    }),
+  );
+}
+
+async function apagarDaPassagem(caminhos: string[]): Promise<void> {
+  const { error } = await createAdminClient().storage.from(BUCKET_CAIXA_ENTRADA).remove(caminhos);
+  if (error) console.error("caixa_entrada_passagem_nao_apagou", { quantos: caminhos.length, mensagem: error.message });
+}
+
+/** Entrega os bytes que o navegador subiu e só depois apaga da passagem: a cópia definitiva já está guardada. */
+export async function receberDaPassagem<T>(caminho: string, receber: (bytes: Uint8Array) => Promise<T>): Promise<T> {
+  const { data, error } = await createAdminClient().storage.from(BUCKET_CAIXA_ENTRADA).download(caminho);
+  if (error || !data) throw new ErroPublico("O arquivo não chegou inteiro. Confira a internet e mande de novo.");
+  try {
+    return await receber(new Uint8Array(await data.arrayBuffer()));
+  } finally {
+    await apagarDaPassagem([caminho]);
+  }
+}
 
 export type MimeCaixa = "application/pdf" | "image/jpeg" | "image/png" | "image/webp" | "application/xml";
 
@@ -62,11 +98,17 @@ export async function receberArquivo(params: {
   if (params.bytes.length === 0 || params.bytes.length > TAMANHO_MAXIMO_CAIXA) {
     throw new ErroPublico("Arquivo vazio ou maior que 10 MB.");
   }
+  // Repetido se reconhece pelo arquivo que a pessoa mandou, antes de qualquer conversão.
+  const sha256 = createHash("sha256").update(params.bytes).digest("hex");
+  if (ehHeic(params.bytes)) {
+    const jpeg = await heicParaJpeg(params.bytes);
+    if (!jpeg) throw new ErroPublico("Não consegui abrir esta foto do iPhone (HEIC). Mande em JPG ou tire um print da nota.");
+    params = { ...params, bytes: jpeg, nomeArquivo: params.nomeArquivo.replace(/\.hei[cf]$/i, "") + ".jpg" };
+  }
   const mime = detectarMime(params.bytes);
-  if (!mime) throw new ErroPublico("Formato não aceito. Envie PDF, foto (JPG, PNG ou WEBP) ou o XML da nota.");
+  if (!mime) throw new ErroPublico("Formato não aceito. Envie PDF, foto (JPG, PNG, WEBP ou HEIC) ou o XML da nota.");
   // XML de NF-e real tem poucas centenas de KB; acima de 1 MB a leitura por texto fica cara demais.
   if (mime === "application/xml" && params.bytes.length > 1024 * 1024) throw new ErroPublico("XML maior que 1 MB não parece uma NF-e.");
-  const sha256 = createHash("sha256").update(params.bytes).digest("hex");
   // Captura pela SEFAZ (30/10/2026): a chave de acesso trava a mesma nota vinda por dois caminhos.
   const chave = mime === "application/xml" ? chaveDaNfe(new TextDecoder("utf-8", { fatal: false }).decode(params.bytes)) : null;
   const admin = createAdminClient();
@@ -291,11 +333,12 @@ async function lerTravada(entradaId: string, criadoPor: string | null, lendoDesd
       if (cods) extracao.itens = extracao.itens.map((i) => (i.bonificado ? i : { ...i, planoContasCodigo: cods[vendidos.indexOf(i)] }));
     }
   } else {
-    const base64 = Buffer.from(bytes).toString("base64");
+    const leitura = entrada.mime === "application/pdf" ? { bytes, mime: entrada.mime } : await fotoParaLeitura(bytes, entrada.mime);
+    const base64 = Buffer.from(leitura.bytes).toString("base64");
     const bloco =
       entrada.mime === "application/pdf"
         ? ({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } } as const)
-        : ({ type: "image", source: { type: "base64", media_type: entrada.mime as "image/jpeg" | "image/png" | "image/webp", data: base64 } } as const);
+        : ({ type: "image", source: { type: "base64", media_type: leitura.mime as "image/jpeg" | "image/png" | "image/webp", data: base64 } } as const);
     const r = await chamarIa({
       sistema: SISTEMA_CAIXA_ENTRADA,
       conteudo: [bloco, { type: "text", text: `Plano de Contas (use só estes códigos):\n${listaPlano}` }],

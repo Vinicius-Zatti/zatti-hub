@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   anexarEntradaAction,
   descartarEntradaAction,
+  abrirEnvioGrandeAction,
   enviarArquivosAction,
+  receberEnvioGrandeAction,
   lancarEntradaAction,
   lancarEntradaComoRecorrenteAction,
   lerDeNovoAction,
@@ -24,6 +26,9 @@ import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { CaixaEntradaConfigurar } from "@/components/financeiro-gerencial/caixa-entrada-configurar";
 import { DocumentoModal, opcoesPlanoDeContas } from "@/components/financeiro-gerencial/documento-modal";
 import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
+import { destinoDoArquivo, EXTENSOES_CAIXA, LIMITE_POR_ARQUIVO, LIMITE_POR_ENVIO, tipoPelaExtensao } from "@/lib/caixa-entrada/envio";
+import { reduzirFotoGrande } from "@/lib/foto-no-aparelho";
+import { createClient } from "@/lib/supabase/browser";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import { RateioPlanoContas } from "@/components/financeiro-gerencial/rateio-plano-contas";
 import { problemaDoRateio, type LinhaRateio } from "@/lib/financeiro-gerencial/recorrencia-rateio";
@@ -64,12 +69,8 @@ const SITUACAO: Record<SituacaoEntrada, { rotulo: string; classe: string }> = {
   descartado: { rotulo: "Descartado", classe: "bg-cinza-claro text-cinza-medio" },
 };
 
-const ACEITOS = ".pdf,.jpg,.jpeg,.png,.webp,.xml";
-const EXTENSOES = /\.(pdf|jpe?g|png|webp|xml)$/i;
+const ACEITOS = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.xml";
 const MAX_ARQUIVOS = 20;
-const MB = 1024 * 1024;
-// Limite do corpo das Server Actions (next.config: 4.4 MB) com folga para o envelope do envio.
-const LIMITE_POR_ENVIO = 4 * MB;
 
 /** Separa os arquivos em lotes que cabem num envio (o servidor recebe até 20 por vez). */
 function montarLotes(arquivos: File[]): File[][] {
@@ -703,32 +704,75 @@ function AreaEnvio({ onResultado, emailCaixa }: { onResultado: (r: { ok: boolean
   const [progresso, setProgresso] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  /** Sobe direto para o armazenamento, sem passar pelo limite de 4 MB do envio comum. */
+  async function enviarGrande(a: File, vaga: { caminho: string; token: string }): Promise<{ ok: boolean; mensagem: string }> {
+    // O tipo que o armazenamento confere é o do próprio arquivo, e o navegador às vezes manda vazio.
+    const corpo = new File([a], a.name, { type: tipoPelaExtensao(a.name) ?? a.type });
+    const { error } = await createClient().storage.from("fin-caixa-entrada").uploadToSignedUrl(vaga.caminho, vaga.token, corpo);
+    if (error) return { ok: false, mensagem: `${a.name} não subiu. Confira a internet e mande de novo.` };
+    const r = await receberEnvioGrandeAction({ caminho: vaga.caminho, nome: a.name });
+    return r.ok ? r : { ok: false, mensagem: `${a.name}: ${r.mensagem}` };
+  }
+
   function enviar(arquivos: File[]) {
     if (arquivos.length === 0) return;
-    const invalidos = arquivos.filter((a) => !EXTENSOES.test(a.name));
+    const invalidos = arquivos.filter((a) => !EXTENSOES_CAIXA.test(a.name));
     if (invalidos.length > 0) {
-      onResultado({ ok: false, mensagem: `Formato não aceito: ${invalidos.map((a) => a.name).join(", ")}. Envie PDF, JPG, PNG, WEBP ou XML da NF-e.` });
+      onResultado({ ok: false, mensagem: `Formato não aceito: ${invalidos.map((a) => a.name).join(", ")}. Envie PDF, JPG, PNG, WEBP, HEIC ou XML da NF-e.` });
       return;
     }
-    const grandes = arquivos.filter((a) => a.size > LIMITE_POR_ENVIO);
-    if (grandes.length > 0) {
-      onResultado({
-        ok: false,
-        mensagem: `${grandes.map((a) => a.name).join(", ")} passa de 4 MB pelo navegador. Mande pelo WhatsApp ou pela pasta do Drive, ou reduza o arquivo.`,
-      });
-      return;
-    }
-    const lotes = montarLotes(arquivos);
     startTransition(async () => {
       const mensagens: string[] = [];
       let algumErro = false;
-      for (let i = 0; i < lotes.length; i++) {
-        setProgresso(lotes.length > 1 ? `Enviando parte ${i + 1} de ${lotes.length}...` : "Enviando...");
-        const dados = new FormData();
-        for (const a of lotes[i]) dados.append("arquivos", a);
-        const r = await enviarArquivosAction(dados);
+      const anotar = (r: { ok: boolean; mensagem: string }) => {
         if (!r.ok) algumErro = true;
         mensagens.push(r.mensagem);
+      };
+      const juntos: File[] = [];
+      const diretos: File[] = [];
+      try {
+        for (const a of arquivos) {
+          const destino = destinoDoArquivo(a);
+          if (destino === "junto") juntos.push(a);
+          else if (destino === "direto") diretos.push(a);
+          else {
+            setProgresso("Preparando a foto...");
+            const menor = destino === "reduzir" ? await reduzirFotoGrande(a, LIMITE_POR_ENVIO) : null;
+            if (menor) juntos.push(menor);
+            else if (destino === "reduzir" && a.size <= LIMITE_POR_ARQUIVO) diretos.push(a);
+            else
+              anotar({
+                ok: false,
+                mensagem:
+                  destino === "reduzir"
+                    ? `${a.name} passa de 10 MB e este aparelho não conseguiu reduzir. Mande em JPG ou PDF.`
+                    : `${a.name} é grande demais. O limite é 10 MB (XML, 1 MB). Divida em partes ou exporte com menos qualidade.`,
+              });
+          }
+        }
+        const lotes = montarLotes(juntos);
+        const partes = lotes.length + diretos.length;
+        const avisar = (i: number) => setProgresso(partes > 1 ? `Enviando parte ${i} de ${partes}...` : "Enviando...");
+        for (let i = 0; i < lotes.length; i++) {
+          avisar(i + 1);
+          const dados = new FormData();
+          for (const a of lotes[i]) dados.append("arquivos", a);
+          anotar(await enviarArquivosAction(dados));
+        }
+        for (let i = 0; i < diretos.length; i += MAX_ARQUIVOS) {
+          const grupo = diretos.slice(i, i + MAX_ARQUIVOS);
+          const aberto = await abrirEnvioGrandeAction(grupo.length);
+          if (!aberto.ok) {
+            anotar({ ok: false, mensagem: `${grupo.map((a) => a.name).join(", ")}: ${aberto.mensagem}` });
+            continue;
+          }
+          for (let k = 0; k < grupo.length; k++) {
+            avisar(lotes.length + i + k + 1);
+            anotar(await enviarGrande(grupo[k], aberto.vagas[k]));
+          }
+        }
+      } catch {
+        anotar({ ok: false, mensagem: "O envio não terminou. Confira a internet e veja abaixo o que já chegou antes de mandar de novo." });
       }
       setProgresso(null);
       onResultado({ ok: !algumErro, mensagem: mensagens.join(" ") });
@@ -757,7 +801,7 @@ function AreaEnvio({ onResultado, emailCaixa }: { onResultado: (r: { ok: boolean
         }`}
       >
         <p className="text-sm font-semibold text-azul-noite">Arraste notas, boletos e recibos para cá</p>
-        <p className="text-xs text-cinza-medio">PDF, JPG, PNG, WEBP ou XML da NF-e. Vários de uma vez.</p>
+        <p className="text-xs text-cinza-medio">PDF, JPG, PNG, WEBP, HEIC ou XML da NF-e, até 10 MB cada. Vários de uma vez.</p>
         <input
           ref={inputRef}
           type="file"
