@@ -12,7 +12,8 @@ import { listarContasFinanceiras } from "@/lib/banco/financeiro-gerencial";
 import { requireConciliacao } from "@/lib/conciliacao/acesso";
 import { TAMANHO_MAXIMO_BYTES } from "@/lib/conciliacao/arquivo";
 import { importarDocumento } from "@/lib/conciliacao/processar";
-import { lerEntrada, receberArquivo, TAMANHO_MAXIMO_CAIXA } from "@/lib/caixa-entrada/processar";
+import { caminhoDePassagem, passagemDaPessoa } from "@/lib/caixa-entrada/envio";
+import { abrirPassagem, lerEntrada, receberArquivo, retirarDaPassagem, TAMANHO_MAXIMO_CAIXA } from "@/lib/caixa-entrada/processar";
 import { ErroPublico, mensagemErroPublica } from "@/lib/erros";
 import { resumoDoEnvio } from "@/lib/financeiro-gerencial/caixa-entrada-tela";
 import { exigirLimiteRequisicao } from "@/lib/rate-limit";
@@ -50,6 +51,42 @@ export async function enviarArquivosAction(formData: FormData): Promise<Resposta
     return { ok: true, mensagem: resumoDoEnvio(resultados) };
   } catch (erro) {
     return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível receber os arquivos.") };
+  }
+}
+
+/** Arquivo que não cabe no envio comum (4 a 10 MB): devolve onde o navegador deve subir. */
+export async function abrirEnvioGrandeAction(): Promise<{ ok: true; caminho: string; token: string } | { ok: false; mensagem: string }> {
+  const acesso = await requireFinanceiroGerencial();
+  try {
+    exigirEdicao(acesso, "financeiro");
+    await exigirLimiteRequisicao("fin_conciliacao_importar");
+    const caminho = caminhoDePassagem(acesso.unidadeId, acesso.userId, crypto.randomUUID());
+    return { ok: true, caminho, token: await abrirPassagem(caminho) };
+  } catch (erro) {
+    return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível enviar o arquivo.") };
+  }
+}
+
+/** O arquivo já subiu: entra na Caixa de Entrada pelo mesmo caminho dos outros (repetido, limite do dia e leitura). */
+export async function receberEnvioGrandeAction(input: unknown): Promise<Resposta> {
+  const acesso = await requireFinanceiroGerencial();
+  try {
+    exigirEdicao(acesso, "financeiro");
+    const e = z.object({ caminho: z.string().max(300), nome: z.string().min(1).max(300) }).strict().parse(input);
+    if (!passagemDaPessoa(e.caminho, acesso.unidadeId, acesso.userId)) throw new ErroPublico("Arquivo não encontrado. Mande de novo.");
+    const r = await receberArquivo({
+      unidadeId: acesso.unidadeId,
+      canal: "upload",
+      remetente: acesso.usuarioNome ?? acesso.usuarioEmail,
+      nomeArquivo: e.nome,
+      bytes: await retirarDaPassagem(e.caminho),
+      criadoPor: acesso.userId,
+    });
+    if (r.novo || r.situacao === "recebido") after(() => lerEntrada(r.id, acesso.userId).catch(() => undefined));
+    revalidatePath(CAMINHO);
+    return { ok: true, mensagem: resumoDoEnvio([{ nome: e.nome, novo: r.novo, situacao: r.situacao }]) };
+  } catch (erro) {
+    return { ok: false, mensagem: mensagemErroPublica(erro, "Não foi possível receber o arquivo.") };
   }
 }
 

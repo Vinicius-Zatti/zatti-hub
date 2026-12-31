@@ -17,7 +17,9 @@ import { ModalFlutuante } from "@/components/modal-flutuante";
 import { Paginacao } from "@/components/paginacao";
 import { DicaCalculo } from "@/components/dica-calculo";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
+import { TAMANHO_MAXIMO_BYTES } from "@/lib/conciliacao/arquivo";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
+import { reduzirFotoGrande } from "@/lib/foto-no-aparelho";
 import {
   descreverContaDetectada,
   textoAlertaConta,
@@ -716,6 +718,16 @@ function FormularioImportacao({ contas, nomeConta, iaDocumentos, onFechar }: {
     dados.set("contaFinanceiraId", conta);
     setAlerta(null);
     iniciar(async () => {
+      // Acima de 4 MB o envio nem chega ao servidor: foto é reduzida aqui; PDF precisa vir em partes.
+      const arquivo = dados.get("arquivo");
+      if (arquivo instanceof File && arquivo.size > TAMANHO_MAXIMO_BYTES) {
+        const menor = /\.(jpe?g|png|webp)$/i.test(arquivo.name) ? await reduzirFotoGrande(arquivo, TAMANHO_MAXIMO_BYTES) : null;
+        if (!menor) {
+          setMensagem("O arquivo passa de 4 MB, o limite da Conciliação. Baixe o extrato do banco em OFX ou mande um período menor por vez.");
+          return;
+        }
+        dados.set("arquivo", menor);
+      }
       const r = await importarDocumentoAction(dados);
       setMensagem(descreverResultado(r));
       if (r.ok && r.resultado.tipo === "registrada" && r.resultado.conta?.conferencia === "divergente") {

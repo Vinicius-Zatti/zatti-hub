@@ -27,12 +27,31 @@ import {
   type ContaClassificavel,
 } from "./classificacao";
 
+import { ehHeic, fotoParaLeitura, heicParaJpeg } from "./foto-servidor";
+
 // Caixa de Entrada (Financeiro V2, 11/10/2026): guardar o arquivo e ler. Usa o service role SÓ para
 // isso (o bucket é privado e a entrada pode vir do Vini, sem sessão). Nunca lança nem baixa nada:
 // quem lança é uma pessoa, pela RPC `fin_caixa_entrada_lancar` com a sessão dela.
 
 export const BUCKET_CAIXA_ENTRADA = "fin-caixa-entrada";
 export const TAMANHO_MAXIMO_CAIXA = 10 * 1024 * 1024;
+
+/** Guarda na pasta de passagem e devolve o bilhete para o navegador subir o arquivo grande direto. */
+export async function abrirPassagem(caminho: string): Promise<string> {
+  const { data, error } = await createAdminClient().storage.from(BUCKET_CAIXA_ENTRADA).createSignedUploadUrl(caminho);
+  if (error || !data) throw new Error("caixa_entrada_passagem_falhou");
+  return data.token;
+}
+
+/** Tira o arquivo da passagem: lê e apaga, tenha dado certo ou não. */
+export async function retirarDaPassagem(caminho: string): Promise<Uint8Array> {
+  const pasta = createAdminClient().storage.from(BUCKET_CAIXA_ENTRADA);
+  const { data, error } = await pasta.download(caminho);
+  if (error || !data) throw new ErroPublico("O arquivo não chegou inteiro. Confira a internet e mande de novo.");
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  await pasta.remove([caminho]).catch(() => undefined);
+  return bytes;
+}
 
 export type MimeCaixa = "application/pdf" | "image/jpeg" | "image/png" | "image/webp" | "application/xml";
 
@@ -62,8 +81,13 @@ export async function receberArquivo(params: {
   if (params.bytes.length === 0 || params.bytes.length > TAMANHO_MAXIMO_CAIXA) {
     throw new ErroPublico("Arquivo vazio ou maior que 10 MB.");
   }
+  if (ehHeic(params.bytes)) {
+    const jpeg = await heicParaJpeg(params.bytes);
+    if (!jpeg) throw new ErroPublico("Não consegui abrir esta foto do iPhone (HEIC). Mande em JPG ou tire um print da nota.");
+    params = { ...params, bytes: jpeg, nomeArquivo: params.nomeArquivo.replace(/\.hei[cf]$/i, "") + ".jpg" };
+  }
   const mime = detectarMime(params.bytes);
-  if (!mime) throw new ErroPublico("Formato não aceito. Envie PDF, foto (JPG, PNG ou WEBP) ou o XML da nota.");
+  if (!mime) throw new ErroPublico("Formato não aceito. Envie PDF, foto (JPG, PNG, WEBP ou HEIC) ou o XML da nota.");
   // XML de NF-e real tem poucas centenas de KB; acima de 1 MB a leitura por texto fica cara demais.
   if (mime === "application/xml" && params.bytes.length > 1024 * 1024) throw new ErroPublico("XML maior que 1 MB não parece uma NF-e.");
   const sha256 = createHash("sha256").update(params.bytes).digest("hex");
@@ -291,11 +315,12 @@ async function lerTravada(entradaId: string, criadoPor: string | null, lendoDesd
       if (cods) extracao.itens = extracao.itens.map((i) => (i.bonificado ? i : { ...i, planoContasCodigo: cods[vendidos.indexOf(i)] }));
     }
   } else {
-    const base64 = Buffer.from(bytes).toString("base64");
+    const leitura = entrada.mime === "application/pdf" ? { bytes, mime: entrada.mime } : await fotoParaLeitura(bytes, entrada.mime);
+    const base64 = Buffer.from(leitura.bytes).toString("base64");
     const bloco =
       entrada.mime === "application/pdf"
         ? ({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } } as const)
-        : ({ type: "image", source: { type: "base64", media_type: entrada.mime as "image/jpeg" | "image/png" | "image/webp", data: base64 } } as const);
+        : ({ type: "image", source: { type: "base64", media_type: leitura.mime as "image/jpeg" | "image/png" | "image/webp", data: base64 } } as const);
     const r = await chamarIa({
       sistema: SISTEMA_CAIXA_ENTRADA,
       conteudo: [bloco, { type: "text", text: `Plano de Contas (use só estes códigos):\n${listaPlano}` }],
