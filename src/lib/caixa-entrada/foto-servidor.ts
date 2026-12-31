@@ -8,12 +8,21 @@ export function ehHeic(b: Uint8Array): boolean {
   return texto(4) === "ftyp" && ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(texto(8));
 }
 
+const PONTOS_MAXIMOS = 60_000_000; // foto de 48 MP do iPhone cabe; mais que isso derruba o servidor
+
 /** HEIC vira JPEG: nem o armazenamento nem a leitura aceitam o formato. null = arquivo estragado. */
 export async function heicParaJpeg(bytes: Uint8Array): Promise<Uint8Array | null> {
   try {
     const { default: decodificar } = await import("heic-decode");
-    const f = await decodificar({ buffer: bytes });
-    const jpeg = await sharp(Buffer.from(f.data), { raw: { width: f.width, height: f.height, channels: 4 } })
+    const fotos = await decodificar.all({ buffer: bytes });
+    let f;
+    try {
+      if (fotos[0].width * fotos[0].height > PONTOS_MAXIMOS) throw new Error("foto grande demais");
+      f = await fotos[0].decode();
+    } finally {
+      fotos.dispose();
+    }
+    const jpeg = await sharp(Buffer.from(f.data.buffer, f.data.byteOffset, f.data.byteLength), { raw: { width: f.width, height: f.height, channels: 4 } })
       .flatten({ background: "#fff" })
       .resize(3000, 3000, { fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 86 })

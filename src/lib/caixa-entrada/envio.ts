@@ -14,22 +14,25 @@ export type TipoPassagem = "application/pdf" | "image/jpeg" | "image/png" | "ima
 
 export function tipoPelaExtensao(nome: string): TipoPassagem | null {
   const ext = nome.toLowerCase().split(".").pop();
+  // O armazenamento não conhece HEIC: na passagem vai declarado como JPEG, e o servidor reconhece pelo conteúdo e converte.
+  if (ext === "heic" || ext === "heif") return "image/jpeg";
   if (ext === "pdf") return "application/pdf";
   if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
   return ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : null;
 }
 
-export const caminhoDePassagem = (unidadeId: string, usuarioId: string, id: string) => `${PASTA}/${unidadeId}/${usuarioId}/${id}`;
+export const pastaDePassagem = (unidadeId: string, usuarioId: string) => `${PASTA}/${unidadeId}/${usuarioId}`;
 
 /** Só o que a própria pessoa acabou de subir, na unidade aberta. */
 export function passagemDaPessoa(caminho: string, unidadeId: string, usuarioId: string): boolean {
-  const inicio = `${PASTA}/${unidadeId}/${usuarioId}/`;
+  const inicio = `${pastaDePassagem(unidadeId, usuarioId)}/`;
   return caminho.startsWith(inicio) && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(caminho.slice(inicio.length));
 }
 
 export type Destino = "junto" | "direto" | "reduzir" | "grande";
 
-/** Por onde vai cada arquivo. HEIC grande não sobe direto (o armazenamento não aceita o formato): o aparelho converte. */
+/** Por onde vai cada arquivo. HEIC grande tenta virar JPEG no aparelho; se ele não abre o
+ * formato (Chrome no Windows), sobe como está. */
 export function destinoDoArquivo(a: { name: string; size: number }): Destino {
   if (a.size <= LIMITE_POR_ENVIO) return "junto";
   if (HEIC.test(a.name)) return "reduzir";

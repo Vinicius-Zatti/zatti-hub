@@ -26,7 +26,7 @@ import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { CaixaEntradaConfigurar } from "@/components/financeiro-gerencial/caixa-entrada-configurar";
 import { DocumentoModal, opcoesPlanoDeContas } from "@/components/financeiro-gerencial/documento-modal";
 import { AvisoFalta } from "@/components/financeiro-gerencial/aviso-falta";
-import { destinoDoArquivo, EXTENSOES_CAIXA, LIMITE_POR_ENVIO, tipoPelaExtensao } from "@/lib/caixa-entrada/envio";
+import { destinoDoArquivo, EXTENSOES_CAIXA, LIMITE_POR_ARQUIVO, LIMITE_POR_ENVIO, tipoPelaExtensao } from "@/lib/caixa-entrada/envio";
 import { reduzirFotoGrande } from "@/lib/foto-no-aparelho";
 import { createClient } from "@/lib/supabase/browser";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
@@ -705,14 +705,13 @@ function AreaEnvio({ onResultado, emailCaixa }: { onResultado: (r: { ok: boolean
   const [isPending, startTransition] = useTransition();
 
   /** Sobe direto para o armazenamento, sem passar pelo limite de 4 MB do envio comum. */
-  async function enviarGrande(a: File): Promise<{ ok: boolean; mensagem: string }> {
-    const aberto = await abrirEnvioGrandeAction();
-    if (!aberto.ok) return { ok: false, mensagem: `${a.name}: ${aberto.mensagem}` };
-    const { error } = await createClient()
-      .storage.from("fin-caixa-entrada")
-      .uploadToSignedUrl(aberto.caminho, aberto.token, a, { contentType: tipoPelaExtensao(a.name) ?? undefined });
+  async function enviarGrande(a: File, vaga: { caminho: string; token: string }): Promise<{ ok: boolean; mensagem: string }> {
+    // O tipo que o armazenamento confere é o do próprio arquivo, e o navegador às vezes manda vazio.
+    const corpo = new File([a], a.name, { type: tipoPelaExtensao(a.name) ?? a.type });
+    const { error } = await createClient().storage.from("fin-caixa-entrada").uploadToSignedUrl(vaga.caminho, vaga.token, corpo);
     if (error) return { ok: false, mensagem: `${a.name} não subiu. Confira a internet e mande de novo.` };
-    return receberEnvioGrandeAction({ caminho: aberto.caminho, nome: a.name });
+    const r = await receberEnvioGrandeAction({ caminho: vaga.caminho, nome: a.name });
+    return r.ok ? r : { ok: false, mensagem: `${a.name}: ${r.mensagem}` };
   }
 
   function enviar(arquivos: File[]) {
@@ -740,13 +739,14 @@ function AreaEnvio({ onResultado, emailCaixa }: { onResultado: (r: { ok: boolean
             setProgresso("Preparando a foto...");
             const menor = destino === "reduzir" ? await reduzirFotoGrande(a, LIMITE_POR_ENVIO) : null;
             if (menor) juntos.push(menor);
+            else if (destino === "reduzir" && a.size <= LIMITE_POR_ARQUIVO) diretos.push(a);
             else
               anotar({
                 ok: false,
                 mensagem:
                   destino === "reduzir"
-                    ? `Este aparelho não conseguiu abrir ${a.name}. Mande em JPG ou PDF.`
-                    : `${a.name} passa de 10 MB. Divida em partes ou exporte com menos qualidade.`,
+                    ? `${a.name} passa de 10 MB e este aparelho não conseguiu reduzir. Mande em JPG ou PDF.`
+                    : `${a.name} é grande demais. O limite é 10 MB (XML, 1 MB). Divida em partes ou exporte com menos qualidade.`,
               });
           }
         }
@@ -759,9 +759,17 @@ function AreaEnvio({ onResultado, emailCaixa }: { onResultado: (r: { ok: boolean
           for (const a of lotes[i]) dados.append("arquivos", a);
           anotar(await enviarArquivosAction(dados));
         }
-        for (let i = 0; i < diretos.length; i++) {
-          avisar(lotes.length + i + 1);
-          anotar(await enviarGrande(diretos[i]));
+        for (let i = 0; i < diretos.length; i += MAX_ARQUIVOS) {
+          const grupo = diretos.slice(i, i + MAX_ARQUIVOS);
+          const aberto = await abrirEnvioGrandeAction(grupo.length);
+          if (!aberto.ok) {
+            anotar({ ok: false, mensagem: `${grupo.map((a) => a.name).join(", ")}: ${aberto.mensagem}` });
+            continue;
+          }
+          for (let k = 0; k < grupo.length; k++) {
+            avisar(lotes.length + i + k + 1);
+            anotar(await enviarGrande(grupo[k], aberto.vagas[k]));
+          }
         }
       } catch {
         anotar({ ok: false, mensagem: "O envio não terminou. Confira a internet e veja abaixo o que já chegou antes de mandar de novo." });
