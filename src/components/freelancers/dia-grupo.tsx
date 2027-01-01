@@ -71,7 +71,7 @@ export function DiaGrupo({ dia, desde, marca, diarias, pagamentos, aguardando, p
                       <td className="px-3 py-2 text-right whitespace-nowrap">{valor === null ? "-" : formatarReais(Math.max(0, valor - pago))}</td>
                       <td className="px-3 py-2 text-xs text-cinza">
                         {c.situacao}
-                        {c.mudou && <span className="block font-semibold text-vermelho">O grupo mudou depois da conferência</span>}
+                        {c.mudou && <span className="block font-semibold text-vermelho">O grupo corrigiu depois da conferência</span>}
                       </td>
                     </tr>
                   );

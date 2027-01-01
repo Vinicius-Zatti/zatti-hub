@@ -17,7 +17,8 @@ type LinhaPagamento = {
   comprovante: boolean;
   a_descontar: number | string;
   alerta_com: string | null;
-  alerta_resolvido: boolean;
+  alerta_aberto: boolean;
+  favorecido: string | null;
   diarias: { dia: string; meio: "pix" | "dinheiro"; valor: number | string }[];
   estado: PagamentoGrupo["estado"];
   titulo_gerado_em: string | null;
@@ -35,7 +36,7 @@ export async function listarPagamentosGrupo(acesso: AcessoAtual, desde: string):
     supabase
       .from("freela_pagamentos")
       .select(
-        "id, chave, freelancer_id, dia, data, tipo, pix, dinheiro, pagador, comprovante, a_descontar, alerta_com, alerta_resolvido, diarias, estado, titulo_gerado_em, aviso, mudou, freelancers(nome, funcao), freela_pagamento_titulos(valor, lancamento_id)",
+        "id, chave, freelancer_id, dia, data, tipo, pix, dinheiro, pagador, comprovante, a_descontar, alerta_com, alerta_aberto, favorecido, diarias, estado, titulo_gerado_em, aviso, mudou, freelancers(nome, funcao), freela_pagamento_titulos(valor, lancamento_id)",
       )
       .eq("unidade_id", acesso.unidadeId)
       .gte("dia", desde)
@@ -56,7 +57,8 @@ export async function listarPagamentosGrupo(acesso: AcessoAtual, desde: string):
     pagador: l.pagador,
     comprovante: l.comprovante,
     aDescontar: Number(l.a_descontar),
-    alertaCom: l.alerta_resolvido ? null : l.alerta_com,
+    alertaCom: l.alerta_aberto ? l.alerta_com : null,
+    favorecido: l.favorecido,
     diarias: l.diarias.map((d) => ({ dia: d.dia, meio: d.meio, valor: Number(d.valor) })),
     estado: l.estado,
     // Título apagado no Financeiro deixa de contar como lançado.

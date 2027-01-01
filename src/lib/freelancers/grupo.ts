@@ -21,6 +21,8 @@ export type PagamentoGrupo = {
   aDescontar: number;
   /** Chave do outro pagamento do possível dobro, enquanto a Zatti não resolve. */
   alertaCom: string | null;
+  /** Nome lido de quem não está no cadastro (folga vendida). */
+  favorecido: string | null;
   diarias: { dia: string; meio: "pix" | "dinheiro"; valor: number }[];
   estado: "pendente" | "conferido" | "desfazendo";
   /** Soma do que virou despesa. Diária de antes do início fica de fora. */
@@ -59,16 +61,15 @@ export function pagoDaDiaria(c: Pick<Checkin, "freelancerId" | "dia">, pagamento
 
 /** Por que o pagamento não virou despesa, ou que virou. O possível dobro só é dito à Zatti. */
 export function situacaoPagamento(p: PagamentoGrupo, ehZatti = true): string {
-  if (p.alertaCom && p.estado === "pendente") return ehZatti ? "Possível pagamento em dobro: confira e resolva" : "Em conferência pela Zatti";
+  if (p.alertaCom && p.estado === "pendente") return ehZatti ? "Possível pagamento em dobro: confira e resolva" : "Aguardando conferência";
   if (p.estado === "desfazendo") return "Tirando a despesa do Financeiro";
   const direto = p.pagador === "scheila" ? "pelo Pix da Scheila" : p.pagador === "sergio" ? "pelo Pix do Sérgio" : p.pagador === "forcepay" ? "pela ForcePay" : null;
   if (direto) return `Pago direto ${direto}: a despesa entra pelo extrato`;
   if (p.tipo === "duvida" || p.pagador === "outro") return "Esperando resposta no grupo";
   if (p.tipo === "reembolso" || p.tipo === "adiantamento" || p.tipo === "outro") return "A classificar: não é lançado sozinho";
   if (p.tipo === "freela" && (centavos(somar(p.diarias, (d) => d.valor)) + centavos(p.aDescontar)) !== centavos(totalPagamento(p))) return "Esperando resposta no grupo: de quais dias é";
-  if (p.estado === "pendente") return "Aguardando conferência";
+  if (p.estado === "pendente") return p.mudou ? "Esperando a próxima leitura do grupo" : "Aguardando conferência";
   if (p.aviso === "mes_fechado") return p.tituloGerado ? "Despesa lançada, em mês fechado: não desfaz" : "O mês está fechado no Financeiro";
-  if (p.mudou && p.estado === "pendente") return "Esperando a próxima leitura do grupo";
   if (p.aviso === "conciliado") return "Despesa ligada à Conciliação: não desfaz por aqui";
   if (p.aviso === "titulo_editado") return "Despesa alterada no Financeiro: não desfaz por aqui";
   if (p.aviso === "sem_conta_plano") return "Falta a conta no Plano de Contas";
@@ -208,16 +209,21 @@ export function validarFotoGrupo(corpo: unknown): { unidade: string; dados: Reco
     if (!dia(p.dia) || !dia(p.data) || !((p.tipo as string) in ROTULO_TIPO) || !PAGADORES.includes(p.pagador as string) || typeof p.comprovante !== "boolean") return null;
     if (!inteiro(p.pix) || !inteiro(p.dinheiro) || (p.pix as number) + (p.dinheiro as number) === 0 || !Array.isArray(p.diarias)) return null;
     if (!inteiro(p.a_descontar ?? 0) || !(p.alerta_com == null || /^[gh]\d{1,9}$/.test(String(p.alerta_com)))) return null;
+    if (p.favorecido != null && (typeof p.favorecido !== "string" || p.favorecido.trim().length < 2 || p.favorecido.length > 80 || PRIVADO.test(p.favorecido))) return null;
     if (!p.diarias.every((d) => objeto(d) && dia(d.dia) && (d.meio === "pix" || d.meio === "dinheiro") && inteiro(d.valor))) return null;
   }
+  const juntadas = corpo.juntadas ?? [];
+  const pessoa = (v: unknown) => typeof v === "string" && /^p\d{1,9}$/.test(v);
+  if (!Array.isArray(juntadas) || juntadas.length > 5_000 || !juntadas.every((j) => objeto(j) && pessoa(j.de) && pessoa(j.para))) return null;
   const campos = (x: Record<string, unknown>, nomes: string[]) => Object.fromEntries(nomes.map((n) => [n, x[n]]));
   return {
     unidade: corpo.unidade,
     dados: {
       desde: corpo.desde,
       pessoas: pessoas.map((p) => ({ ...campos(p, ["chave", "setor"]), nome: (p.nome as string).trim() })),
+      juntadas: juntadas.map((j) => campos(j, ["de", "para"])),
       diarias: diarias.map((d) => campos(d, ["pessoa", "dia", "valor", "marcada_paga", "duvida"])),
-      pagamentos: pagamentos.map((p) => ({ ...campos(p, ["chave", "pessoa", "dia", "data", "tipo", "pix", "dinheiro", "pagador", "comprovante", "a_descontar", "alerta_com"]), diarias: (p.diarias as Record<string, unknown>[]).filter((d) => (d.valor as number) > 0).map((d) => campos(d, ["dia", "meio", "valor"])) })),
+      pagamentos: pagamentos.map((p) => ({ ...campos(p, ["chave", "pessoa", "dia", "data", "tipo", "pix", "dinheiro", "pagador", "comprovante", "a_descontar", "alerta_com", "favorecido"]), diarias: (p.diarias as Record<string, unknown>[]).filter((d) => (d.valor as number) > 0).map((d) => campos(d, ["dia", "meio", "valor"])) })),
     },
   };
 }

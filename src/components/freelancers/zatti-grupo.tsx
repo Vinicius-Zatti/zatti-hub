@@ -6,6 +6,7 @@ import { registrarDiretoAction, resolverDobroAction } from "@/app/(app)/freelanc
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { repartirDireto } from "@/lib/freelancers/grupo";
 import { formatarReais } from "@/lib/freelancers/regras";
+import { interpretarNumeroDigitado } from "@/lib/numero-campo";
 
 // Só a Zatti vê estes dois blocos (Nara, 01/01/2027).
 
@@ -16,7 +17,7 @@ export function DobrosEmAberto({ dobros }: { dobros: { id: string; nome: string;
   if (dobros.length === 0) return null;
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-ambar/40 bg-ambar/10 p-3 text-sm text-azul-noite">
-      <p className="font-semibold">Pode ter pagamento em dobro. Enquanto estiver aqui, não é lançado nem vira pergunta no grupo.</p>
+      <p className="font-semibold">Pode ter pagamento em dobro. O que ainda não foi conferido espera você resolver e não vira pergunta no grupo. Se a despesa já foi lançada, desfaça no dia do pagamento.</p>
       {dobros.map((d) => (
         <div key={d.id} className="flex flex-wrap items-center justify-between gap-2">
           <span>
@@ -54,8 +55,8 @@ export function RegistrarDireto({ abertas, desde, hoje }: { abertas: { freelance
   const [mensagem, setMensagem] = useState<{ erro: boolean; texto: string } | null>(null);
   const pessoas = [...new Map(abertas.map((a) => [a.freelancerId, a.nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
   const daPessoa = abertas.filter((a) => a.freelancerId === pessoa).sort((a, b) => a.dia.localeCompare(b.dia));
-  const numero = Number(valor.replace(/\./g, "").replace(",", "."));
-  const partes = repartirDireto(Number.isFinite(numero) ? numero : 0, daPessoa.filter((a) => dias.includes(a.dia)));
+  const numero = interpretarNumeroDigitado(valor) ?? 0;
+  const partes = repartirDireto(numero, daPessoa.filter((a) => dias.includes(a.dia)));
   const campo = "rounded-md border border-cinza-claro bg-branco px-3 py-2 text-base sm:text-sm";
   const rotulo = "flex flex-col gap-1 text-sm font-semibold text-azul-noite";
 

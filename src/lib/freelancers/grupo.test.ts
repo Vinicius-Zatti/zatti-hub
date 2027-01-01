@@ -3,7 +3,7 @@ import { custoPorDia, custoPorDiaDaSemana, frequenciaPorPessoa, dobrosEmAberto, 
 import { formatarWhatsapp, situacaoTitulo } from "./regras";
 
 const pagamento = (x: Partial<PagamentoGrupo> = {}): PagamentoGrupo => ({
-  id: "1", chave: "g1", aDescontar: 0, alertaCom: null, freelancerId: "a", nome: "Nelson", funcao: "cozinha", dia: "2027-01-08", data: "2027-01-09", tipo: "freela", pix: 0, dinheiro: 60, pagador: "luciane", comprovante: false,
+  id: "1", chave: "g1", aDescontar: 0, alertaCom: null, favorecido: null, freelancerId: "a", nome: "Nelson", funcao: "cozinha", dia: "2027-01-08", data: "2027-01-09", tipo: "freela", pix: 0, dinheiro: 60, pagador: "luciane", comprovante: false,
   diarias: [{ dia: "2027-01-08", meio: "dinheiro", valor: 60 }], estado: "pendente", lancado: 0, tituloGerado: false, aviso: null, mudou: false, ...x,
 });
 const diaria = (freelancerId: string, dia: string, valorInformado: number | null, estado: "pendente" | "conferido" | "recusado" = "pendente") => ({ freelancerId, nome: freelancerId, funcao: null, dia, estado, valor: null, valorInformado });
@@ -43,9 +43,9 @@ describe("possível pagamento em dobro", () => {
     expect(dobrosEmAberto([pagamento()])).toEqual([]);
   });
 
-  it("o cliente não lê a palavra dobro", () => {
+  it("o cliente não percebe o alerta", () => {
     expect(situacaoPagamento(par[1])).toContain("dobro");
-    expect(situacaoPagamento(par[1], false)).toBe("Em conferência pela Zatti");
+    expect(situacaoPagamento(par[1], false)).toBe("Aguardando conferência");
   });
 });
 
@@ -117,6 +117,7 @@ describe("foto que o Vini manda", () => {
     const r = validarFotoGrupo(trocar("pagamentos", { a_descontar: 2000, alerta_com: "g2", diarias: [{ dia: "2027-01-08", meio: "dinheiro", valor: 6000 }, { dia: "2027-01-08", meio: "pix", valor: 0 }] }));
     expect(r?.dados.pagamentos).toMatchObject([{ a_descontar: 2000, alerta_com: "g2", diarias: [{ meio: "dinheiro", valor: 6000 }] }]);
     expect(validarFotoGrupo(trocar("pagamentos", { alerta_com: "x" }))).toBeNull();
+    expect(validarFotoGrupo(trocar("pagamentos", { favorecido: "11 91234-5678" }))).toBeNull();
   });
 
   it("recusa nome com telefone, CPF ou e-mail", () => {

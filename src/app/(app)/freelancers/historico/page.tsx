@@ -1,11 +1,10 @@
 import { temPermissao, type AcessoAtual } from "@/lib/acesso";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { carregarConfiguracao, listarCheckins, LIMITE_CHECKINS } from "@/lib/freelancers/servidor";
-import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
-import { formatarReais, resumoDoDia } from "@/lib/freelancers/regras";
+import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
+import { resumoDoDia } from "@/lib/freelancers/regras";
 import { totaisPorDiaEFuncao } from "@/lib/freelancers/grupo";
-import { Th } from "@/components/tabela";
-import { TabelaRolavel } from "@/components/tabela-rolavel";
+import { TotaisPorFuncao } from "@/components/freelancers/totais-grupo";
 import { ResumoFreelancers } from "@/components/freelancers/resumo";
 import { TabelaCheckins } from "@/components/freelancers/tabela-checkins";
 import { LancarPendentes } from "@/components/freelancers/lancar-pendentes";
@@ -86,28 +85,7 @@ export default async function FreelancersHistoricoPage({ searchParams }: { searc
       {cortado && <p className="text-sm font-semibold text-ambar">O período tem mais de {LIMITE_CHECKINS} diárias. Diminua as datas para ver todas.</p>}
       {podeEditar && semTitulo > 0 && <LancarPendentes quantidade={semTitulo} />}
       {soTotais ? (
-        <TabelaRolavel ariaLabel="Diárias por dia e função">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-azul-petroleo text-branco">
-                <Th fixo>Dia</Th>
-                <Th>Função</Th>
-                <Th align="right">Freelancers</Th>
-                <Th align="right">Total em diárias</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {totaisPorDiaEFuncao(checkins).map((t) => (
-                <tr key={`${t.dia}-${t.funcao}`} className="border-b border-cinza-claro last:border-0">
-                  <td className="px-3 py-2 whitespace-nowrap text-azul-noite">{formatarDataBr(t.dia)}</td>
-                  <td className="px-3 py-2">{t.funcao}</td>
-                  <td className="px-3 py-2 text-right">{t.freelas}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(t.custo)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TabelaRolavel>
+        <TotaisPorFuncao totais={totaisPorDiaEFuncao(checkins)} />
       ) : (
         <TabelaCheckins checkins={checkins} diariaPadrao={configuracao?.diariaPadrao ?? null} podeEditar={podeEditar} mostrarDia />
       )}
