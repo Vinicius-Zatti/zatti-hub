@@ -39,7 +39,7 @@ export const TAMANHO_MAXIMO_CAIXA = 10 * 1024 * 1024;
 const VALE_PASSAGEM_MS = 2 * 60 * 60 * 1000; // o mesmo tempo que o bilhete do Supabase vale
 
 /** Bilhetes para o navegador subir arquivos grandes direto. Aproveita para tirar o que a pessoa deixou pela metade. */
-export async function abrirPassagens(pasta: string, ids: string[]): Promise<{ caminho: string; token: string }[]> {
+export async function abrirPassagens(pasta: string, ids: string[]): Promise<{ caminho: string; token: string; url: string }[]> {
   const bucket = createAdminClient().storage.from(BUCKET_CAIXA_ENTRADA);
   const { data: sobras } = await bucket.list(pasta, { limit: 100 });
   const vencidas = (sobras ?? []).filter((a) => a.id && Date.now() - Date.parse(a.created_at ?? "") > VALE_PASSAGEM_MS).map((a) => `${pasta}/${a.name}`);
@@ -49,7 +49,7 @@ export async function abrirPassagens(pasta: string, ids: string[]): Promise<{ ca
       const caminho = `${pasta}/${id}`;
       const { data, error } = await bucket.createSignedUploadUrl(caminho);
       if (error || !data) throw new Error("caixa_entrada_passagem_falhou");
-      return { caminho, token: data.token };
+      return { caminho, token: data.token, url: data.signedUrl };
     }),
   );
 }
