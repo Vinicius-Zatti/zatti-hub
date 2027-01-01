@@ -132,7 +132,7 @@ select is((select count(*)::int from freelancers where unidade_id = 'org-fg-loja
 
 
 -- ── Conciliação: desfazer um não trava os outros ──
-update fin_fechamentos set fechado = false where unidade_id = 'org-fg-loja';
+delete from fin_fechamentos where unidade_id = 'org-fg-loja';
 create table public.fg_prende (baixa_id uuid references public.fin_baixas(id));
 insert into public.fg_prende select b.id from fin_baixas b join fin_parcelas pa on pa.id = b.parcela_id join freela_pagamento_titulos t on t.lancamento_id = pa.lancamento_id where t.pagamento_id = pg_temp.pag('g1');
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
