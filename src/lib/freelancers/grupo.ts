@@ -103,9 +103,9 @@ export function naoPagosDeVariosDias(checkins: readonly (DiariaPaga & { nome: st
   return checkins.filter((c) => !c.marcadaPaga && c.semProva > 0 && c.estado !== "recusado").map((c) => ({ nome: nomeComSetor(c), dia: c.dia, valor: c.semProva }));
 }
 
-/** "R$ 390,00, mais 2 valores a confirmar". Sem nenhum valor conhecido, não diz zero. */
+/** "R$ 390,00, mais 2 diárias a confirmar". Sem nenhum valor conhecido, não diz zero. */
 export function faltaPorExtenso(valor: number, aConfirmar: number): string {
-  const quantos = `${aConfirmar} ${aConfirmar === 1 ? "valor" : "valores"} a confirmar`;
+  const quantos = `${aConfirmar} ${aConfirmar === 1 ? "diária" : "diárias"} a confirmar`;
   if (aConfirmar === 0) return formatarReais(valor);
   return valor > 0 ? `${formatarReais(valor)}, mais ${quantos}` : quantos;
 }

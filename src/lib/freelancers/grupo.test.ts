@@ -129,8 +129,8 @@ describe("falta pagar", () => {
   });
 
   it("sem valor conhecido não diz zero", () => {
-    expect(faltaPorExtenso(0, 6)).toBe("6 valores a confirmar");
-    expect(faltaPorExtenso(390, 1)).toMatch(/390,00, mais 1 valor a confirmar$/);
+    expect(faltaPorExtenso(0, 6)).toBe("6 diárias a confirmar");
+    expect(faltaPorExtenso(390, 1)).toMatch(/390,00, mais 1 diária a confirmar$/);
     expect(faltaPorExtenso(0, 0)).toMatch(/0,00$/);
   });
 
