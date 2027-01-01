@@ -184,7 +184,7 @@ export function custoPorDia(checkins: readonly DiariaCusto[], vendas: ReadonlyMa
     const semValor = doDia.filter((c) => valorDaDiaria(c) === null).length;
     // Pagamento agendado é acumulado de outros dias: não diz nada sobre este.
     const foraDaLista = new Set(pagamentos.filter((p) => p.dia === dia && p.tipo === "freela" && p.pagador !== "forcepay" && p.chave.startsWith("g") && semDia(p) > 0 && !doDia.some((c) => c.freelancerId === p.freelancerId)).map((p) => p.freelancerId));
-    return linha(dia, doDia.length, somar(doDia, valorDaDiaria), doDia.length ? semValor + foraDaLista.size : 0, vendas.get(dia) ?? null);
+    return linha(dia, doDia.length, somar(doDia, valorDaDiaria), doDia.length || vendas.has(dia) ? semValor + foraDaLista.size : 0, vendas.get(dia) ?? null);
   });
 }
 
