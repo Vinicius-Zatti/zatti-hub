@@ -81,6 +81,32 @@ export const lerFlagsConciliacao = cache(async (unidadeId: string): Promise<Flag
   };
 });
 
+/** Movimentos do extrato ainda na fila (a conciliar ou a revisar), por mês do ano (AAAA-MM). É só um
+ * aviso do "Ver caixa" da DRE: falha de leitura devolve `null` e nunca derruba a DRE. */
+export async function contarExtratoPendentePorMes(unidadeId: string, ano: number): Promise<Record<string, number> | null> {
+  const { habilitada } = await lerFlagsConciliacao(unidadeId);
+  if (!habilitada) return {};
+  try {
+    const supabase = await createClient();
+    const linhas = await buscarTudo<{ data: string }>((de, ate) =>
+      supabase
+        .from("fin_movimentos_importados")
+        .select("id, data")
+        .eq("unidade_id", unidadeId)
+        .in("estado", ["pendente", "revisar"])
+        .gte("data", `${ano}-01-01`)
+        .lte("data", `${ano}-12-31`)
+        .order("id")
+        .range(de, ate),
+    );
+    const porMes: Record<string, number> = {};
+    for (const l of linhas) porMes[l.data.slice(0, 7)] = (porMes[l.data.slice(0, 7)] ?? 0) + 1;
+    return porMes;
+  } catch {
+    return null;
+  }
+}
+
 // ── Escrita atestada ───────────────────────────────────────────────────────
 
 export type ResultadoCriacao =

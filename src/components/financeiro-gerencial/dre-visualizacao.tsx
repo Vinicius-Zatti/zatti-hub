@@ -18,6 +18,8 @@ import { DicaCalculo } from "@/components/dica-calculo";
 import { DadosComplementaresDre } from "@/components/financeiro-gerencial/dados-complementares-dre";
 import { SaidasSemReceitaDre } from "@/components/financeiro-gerencial/saidas-sem-receita-dre";
 import { MESES_ABREVIADOS, type DreAnual, type LinhaDreAnual } from "@/lib/financeiro-gerencial/dre-anual";
+import { DreCaixaDoMes } from "@/components/financeiro-gerencial/dre-caixa-do-mes";
+import type { CaixaDoMes } from "@/lib/financeiro-gerencial/caixa-do-mes";
 import { DreDetalheConta } from "@/components/financeiro-gerencial/dre-detalhe-conta";
 import { contasDetalhaveis, lancamentosDaConta, type LancamentoDetalhe } from "@/lib/financeiro-gerencial/dre-detalhe";
 import { mesDoResumo, montarQuadrosDre, type Quadro, type ValorQuadro } from "@/lib/financeiro-gerencial/quadros-dre";
@@ -47,6 +49,7 @@ function QuadroResumo({
   mesesTrimestre,
   rotuloPercentual,
   dica,
+  acao,
 }: {
   titulo: string;
   quadro: Quadro;
@@ -54,6 +57,8 @@ function QuadroResumo({
   mesesTrimestre: number[];
   rotuloPercentual: string;
   dica: string;
+  /** Botão no fim do quadro. */
+  acao?: React.ReactNode;
 }) {
   const { atual } = quadro;
   const detalhe = atual.semMargem
@@ -76,6 +81,7 @@ function QuadroResumo({
           {formatarDiferenca(atual.valor, quadro.mediaTrimestre?.valor ?? null)}
         </dd>
       </dl>
+      {acao}
     </CartaoIndicador>
   );
 }
@@ -110,7 +116,10 @@ export function DreVisualizacao({
   podeGerir,
   detalheLancamentos = [],
   contasLancaveis = [],
+  caixaPorMes,
 }: {
+  /** "Ver caixa" do Resultado Econômico (01/01/2027); `null` = mês que ainda não começou. */
+  caixaPorMes: (CaixaDoMes | null)[];
   /** Lançamentos do ano para o detalhe ao clicar numa conta (08/12/2026). */
   detalheLancamentos?: LancamentoDetalhe[];
   /** Ids das contas que vêm de lançamento (provisões ficam de fora). */
@@ -142,6 +151,19 @@ export function DreVisualizacao({
     desmarcarTodasBase();
   };
   const [detalhe, setDetalhe] = useState<{ linha: LinhaDreAnual; meses: number[] } | null>(null);
+  const [mesDoCaixa, setMesDoCaixa] = useState<number | null>(null);
+  const botaoCaixa = (mes: number, rotulo: string, classe: string) =>
+    caixaPorMes[mes] && (
+      <button
+        type="button"
+        onClick={() => setMesDoCaixa(mes)}
+        title="Mostra quanto dinheiro sobrou ou faltou de verdade no mês"
+        aria-label={`Ver o caixa de ${MESES_POR_EXTENSO[mes]} de ${ano}`}
+        className={`rounded-md border border-azul-petroleo font-sans font-semibold text-azul-petroleo hover:bg-azul-petroleo/10 ${classe}`}
+      >
+        {rotulo}
+      </button>
+    );
   const detalhaveis = useMemo(() => contasDetalhaveis(dreAnual.linhas, new Set(contasLancaveis)), [dreAnual.linhas, contasLancaveis]);
 
   function alternar(id: string) {
@@ -259,6 +281,7 @@ export function DreVisualizacao({
           mesesTrimestre={quadros.mesesTrimestre}
           rotuloPercentual="da Receita Operacional Bruta"
           dica={EXPLICACAO_CALCULO.quadro_resultado_economico}
+          acao={botaoCaixa(mesResumo, `Ver caixa de ${MESES_POR_EXTENSO[mesResumo]}`, "mt-3 w-full px-3 py-2 text-sm")}
         />
         <QuadroResumo
           titulo="Ponto de Equilíbrio"
@@ -326,6 +349,7 @@ export function DreVisualizacao({
                   dicas={EXPLICACAO_CALCULO}
                   primeiroMesPrevisto={dreAnual.primeiroMesPrevisto}
                   detalhaveis={detalhaveis}
+                  acaoDoMes={(l, mes) => l.id === "resultado_economico" && botaoCaixa(mes, "Ver caixa", "ml-auto mt-1 block px-2 py-1 text-xs")}
                   onAbrirDetalhe={(linha, meses) => {
                     const realizados = Array.from({ length: Math.min(dreAnual.primeiroMesPrevisto, 12) }, (_, i) => i);
                     // Clique no nome: os meses marcados em Colunas (ou o ano até agora).
@@ -341,6 +365,8 @@ export function DreVisualizacao({
           <p className="text-xs text-cinza-medio">Meses futuros em cinza: previsão com o que já está lançado.</p>
         )}
       </div>
+
+      <DreCaixaDoMes ano={ano} caixa={mesDoCaixa === null ? null : caixaPorMes[mesDoCaixa]} onFechar={() => setMesDoCaixa(null)} />
 
       {detalhe && (
         <DreDetalheConta

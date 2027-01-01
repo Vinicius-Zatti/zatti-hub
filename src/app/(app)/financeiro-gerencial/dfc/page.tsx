@@ -10,11 +10,14 @@ import { DfcVisualizacao } from "@/components/financeiro-gerencial/dfc-visualiza
 
 export const dynamic = "force-dynamic";
 
-export default async function DfcPage({ searchParams }: { searchParams: Promise<{ ano?: string; visao?: string }> }) {
+export default async function DfcPage({ searchParams }: { searchParams: Promise<{ ano?: string; visao?: string; mes?: string }> }) {
   const acesso = await requireRelatorioFinanceiro();
   const params = await searchParams;
   const ano = params.ano && /^\d{4}$/.test(params.ano) ? Number(params.ano) : Number(hojeIsoBrasil().slice(0, 4));
   const visao: VisaoCaixa = params.visao === "realizado" ? "realizado" : "projetado";
+
+  // `?mes=` vem do "Ver caixa" da DRE ou do seletor; sem ele, o ano inteiro.
+  const mes = params.mes && /^(0?[1-9]|1[0-2])$/.test(params.mes) ? Number(params.mes) - 1 : null;
 
   const [{ lancamentos, baixas }, categorias, contas, parametros, reversoes] = await Promise.all([
     carregarBaseFinanceira(acesso.unidadeId),
@@ -35,5 +38,5 @@ export default async function DfcPage({ searchParams }: { searchParams: Promise<
     divisorMedia,
   });
 
-  return <DfcVisualizacao ano={ano} visao={visao} linhas={linhas} conciliacao={conciliacao} />;
+  return <DfcVisualizacao ano={ano} visao={visao} mes={mes} linhas={linhas} conciliacao={conciliacao} />;
 }

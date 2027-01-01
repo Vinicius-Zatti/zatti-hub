@@ -57,7 +57,10 @@ export function LinhaTabelaAnual({
   primeiroMesPrevisto = 12,
   detalhaveis,
   onAbrirDetalhe,
+  acaoDoMes,
 }: {
+  /** Botão embaixo do valor de um mês (ex.: "Ver caixa" do Resultado Econômico na DRE). */
+  acaoDoMes?: (linha: LinhaDreAnual, mes: number) => React.ReactNode;
   /** Contas que abrem o detalhe dos lançamentos ao clicar (DRE, 08/12/2026). */
   detalhaveis?: Set<string>;
   /** Clique no nome (meses = null, o pai decide) ou no valor de um mês/Total/Média. */
@@ -157,6 +160,7 @@ export function LinhaTabelaAnual({
                 className={`whitespace-nowrap px-3 py-2 text-right font-mono ${indice >= primeiroMesPrevisto ? "text-cinza-medio opacity-60" : pesoTexto}`}
               >
                 {valor ? valorClicavel(formatar(valor), [indice], MESES_ABREVIADOS[indice]) : formatar(valor)}
+                {acaoDoMes?.(linha, indice)}
               </td>
             ),
         )}
@@ -229,14 +233,18 @@ export function TabelaAnualBloco({
   ariaLabel,
   rotuloPrimeiraColuna,
   linhas,
+  somenteMes = null,
 }: {
   titulo: string;
   ariaLabel: string;
   rotuloPrimeiraColuna: string;
   linhas: LinhaDreAnual[];
+  /** Mostra só este mês (0 = janeiro), sem mexer nas Colunas que a pessoa salvou. */
+  somenteMes?: number | null;
 }) {
   const [expandidas, setExpandidas] = useState<Set<string>>(new Set());
-  const { visiveis, alternar: alternarColuna, mostrarTodas, desmarcarTodas } = useColunasVisiveis(COLUNAS_NUMERICAS_ANUAIS);
+  const { visiveis: colunasSalvas, alternar: alternarColuna, mostrarTodas, desmarcarTodas } = useColunasVisiveis(COLUNAS_NUMERICAS_ANUAIS);
+  const visiveis = somenteMes === null ? colunasSalvas : new Set([`mes_${somenteMes}`]);
 
   function alternar(id: string) {
     setExpandidas((atual) => {
@@ -253,11 +261,13 @@ export function TabelaAnualBloco({
         <h2 className="font-display text-lg font-bold text-azul-noite">{titulo}</h2>
         <div className="flex items-center gap-2">
           <BotaoExpandirTudo linhas={linhas} expandidas={expandidas} onDefinir={setExpandidas} />
-          <BotaoColunasDre colunas={COLUNAS_NUMERICAS_ANUAIS} visiveis={visiveis} onAlternar={alternarColuna} onMostrarTodas={mostrarTodas} onDesmarcarTodas={desmarcarTodas} />
+          {somenteMes === null && (
+            <BotaoColunasDre colunas={COLUNAS_NUMERICAS_ANUAIS} visiveis={visiveis} onAlternar={alternarColuna} onMostrarTodas={mostrarTodas} onDesmarcarTodas={desmarcarTodas} />
+          )}
         </div>
       </div>
       <TabelaRolavel ariaLabel={ariaLabel}>
-        <table className="w-full min-w-[1180px] text-sm">
+        <table className={`w-full text-sm ${somenteMes === null ? "min-w-[1180px]" : ""}`}>
           <thead>
             <tr className="bg-azul-petroleo text-branco">
               <Th larguraFixa="240px" fixo>
