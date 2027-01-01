@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { temPermissao } from "@/lib/acesso";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
-import { listarCheckins, LIMITE_CHECKINS } from "@/lib/freelancers/servidor";
+import { carregarConfiguracao, listarCheckins, LIMITE_CHECKINS } from "@/lib/freelancers/servidor";
 import { vendasPorDia } from "@/lib/freelancers/grupo-servidor";
 import { custoPorDia, custoPorDiaDaSemana, DIAS_SEMANA, diaDaSemana, type LinhaCusto } from "@/lib/freelancers/grupo";
 import { formatarReais } from "@/lib/freelancers/regras";
@@ -15,13 +16,14 @@ const percentual = (v: number | null) => (v === null ? "Sem venda lançada" : `$
 /** Custo de freela sobre a venda, por dia e por dia da semana. Dono e Zatti: a operação não vê venda por aqui. */
 export default async function FreelancersCustoPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
   const acesso = await requireFreelancers();
-  if (acesso.role !== "master" && acesso.role !== "gestao") redirect("/freelancers");
+  if ((acesso.role !== "master" && acesso.role !== "gestao") || !temPermissao(acesso, "vendas", "ver")) redirect("/freelancers");
+  const doGrupo = Boolean((await carregarConfiguracao(acesso))?.grupoDesde);
   const params = await searchParams;
   const hoje = hojeIsoBrasil();
   const ate = params.ate && DIA.test(params.ate) && params.ate <= hoje ? params.ate : hoje;
   const de = params.de && DIA.test(params.de) && params.de <= ate ? params.de : `${ate.slice(0, 8)}01`;
   const campo = "rounded-md border border-cinza-claro bg-branco px-3 py-2 text-base sm:text-sm";
-  const [{ checkins, cortado }, vendas] = await Promise.all([listarCheckins(acesso, de, ate), vendasPorDia(acesso, de, ate)]);
+  const [{ checkins, cortado }, vendas] = await Promise.all([listarCheckins(acesso, de, ate, doGrupo), vendasPorDia(acesso, de, ate)]);
   const dias = custoPorDia(checkins, vendas);
   const semana = custoPorDiaDaSemana(dias);
   const semVenda = dias.filter((d) => d.freelas > 0 && d.venda === null).length;

@@ -1,5 +1,4 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarTudo } from "@/lib/banco/paginacao";
 import type { AcessoAtual } from "@/lib/acesso";
@@ -7,6 +6,7 @@ import type { PagamentoGrupo } from "./grupo";
 
 type LinhaPagamento = {
   id: string;
+  chave: string;
   freelancer_id: string | null;
   dia: string;
   data: string;
@@ -15,6 +15,9 @@ type LinhaPagamento = {
   dinheiro: number | string;
   pagador: PagamentoGrupo["pagador"];
   comprovante: boolean;
+  a_descontar: number | string;
+  alerta_com: string | null;
+  alerta_resolvido: boolean;
   diarias: { dia: string; meio: "pix" | "dinheiro"; valor: number | string }[];
   estado: PagamentoGrupo["estado"];
   titulo_gerado_em: string | null;
@@ -24,14 +27,15 @@ type LinhaPagamento = {
   freela_pagamento_titulos: { valor: number | string; lancamento_id: string | null }[];
 };
 
-/** Pagamentos lidos do grupo, pela sessão (RLS do módulo). Sem datas = todos. */
+/** Pagamentos do grupo, recortados pela unidade da sessão. Client admin: o banco só deixa Vinícius ler o histórico direto,
+ * então quem chama entrega à tela apenas o dia ou os totais, nunca esta lista inteira. */
 export async function listarPagamentosGrupo(acesso: AcessoAtual, desde: string): Promise<PagamentoGrupo[]> {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const linhas = await buscarTudo<LinhaPagamento>((de, ate) =>
     supabase
       .from("freela_pagamentos")
       .select(
-        "id, freelancer_id, dia, data, tipo, pix, dinheiro, pagador, comprovante, diarias, estado, titulo_gerado_em, aviso, mudou, freelancers(nome, funcao), freela_pagamento_titulos(valor, lancamento_id)",
+        "id, chave, freelancer_id, dia, data, tipo, pix, dinheiro, pagador, comprovante, a_descontar, alerta_com, alerta_resolvido, diarias, estado, titulo_gerado_em, aviso, mudou, freelancers(nome, funcao), freela_pagamento_titulos(valor, lancamento_id)",
       )
       .eq("unidade_id", acesso.unidadeId)
       .gte("dia", desde)
@@ -40,6 +44,7 @@ export async function listarPagamentosGrupo(acesso: AcessoAtual, desde: string):
   );
   return linhas.map((l) => ({
     id: l.id,
+    chave: l.chave,
     freelancerId: l.freelancer_id,
     nome: l.freelancers?.nome ?? null,
     funcao: l.freelancers?.funcao ?? null,
@@ -50,6 +55,8 @@ export async function listarPagamentosGrupo(acesso: AcessoAtual, desde: string):
     dinheiro: Number(l.dinheiro),
     pagador: l.pagador,
     comprovante: l.comprovante,
+    aDescontar: Number(l.a_descontar),
+    alertaCom: l.alerta_resolvido ? null : l.alerta_com,
     diarias: l.diarias.map((d) => ({ dia: d.dia, meio: d.meio, valor: Number(d.valor) })),
     estado: l.estado,
     // Título apagado no Financeiro deixa de contar como lançado.
@@ -60,14 +67,22 @@ export async function listarPagamentosGrupo(acesso: AcessoAtual, desde: string):
   }));
 }
 
-/** Lança ou tira as despesas dos pagamentos conferidos (service role). Falha não derruba a tela: a próxima chamada refaz. */
-export async function sincronizarGrupo(unidadeId: string): Promise<void> {
+/** Lança ou tira as despesas dos pagamentos conferidos (service role). Falso = falhou; a próxima conferência ou leitura refaz. */
+export async function sincronizarGrupo(unidadeId: string): Promise<boolean> {
   try {
     const { error } = await createAdminClient().rpc("freela_grupo_sincronizar", { p_unidade_id: unidadeId });
     if (error) console.error("freela_grupo_sincronizar_falhou", { codigo: error.code ?? null });
+    return !error;
   } catch (e) {
     console.error("freela_grupo_sincronizar_falhou", e instanceof Error ? e.message : "erro");
+    return false;
   }
+}
+
+/** Como ficou o pagamento depois de pedir para desfazer: o Financeiro pode não ter deixado. */
+export async function avisoDoPagamento(unidadeId: string, id: string): Promise<PagamentoGrupo["aviso"]> {
+  const { data } = await createAdminClient().from("freela_pagamentos").select("aviso").eq("unidade_id", unidadeId).eq("id", id).maybeSingle();
+  return (data as { aviso: PagamentoGrupo["aviso"] } | null)?.aviso ?? null;
 }
 
 /** Venda total de cada dia lançado no Consolidado. O client admin lê só data e total, recortado pela unidade da sessão. */

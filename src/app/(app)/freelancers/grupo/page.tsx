@@ -2,11 +2,13 @@ import { redirect } from "next/navigation";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { carregarConfiguracao, listarCheckins } from "@/lib/freelancers/servidor";
 import { listarPagamentosGrupo } from "@/lib/freelancers/grupo-servidor";
-import { possiveisRepetidos, saiuSemLancar, totalPagamento } from "@/lib/freelancers/grupo";
+import { dobrosEmAberto, pagoDaDiaria, ROTULO_TIPO, saiuSemLancar, situacaoPagamento, totalPagamento, valorDaDiaria } from "@/lib/freelancers/grupo";
 import { formatarReais } from "@/lib/freelancers/regras";
+import { createClient } from "@/lib/supabase/server";
 import { listarContasFinanceirasComSaldos } from "@/lib/banco/financeiro-gerencial";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { DiaGrupo } from "@/components/freelancers/dia-grupo";
+import { DobrosEmAberto, RegistrarDireto } from "@/components/freelancers/zatti-grupo";
 import { DicaCalculo } from "@/components/dica-calculo";
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,12 +23,43 @@ export default async function FreelancersGrupoPage({ searchParams }: { searchPar
   const params = await searchParams;
   const dia = params.dia && DIA.test(params.dia) && params.dia <= hoje ? params.dia : ontem(hoje);
   const ehZatti = acesso.role === "master";
-  const [{ checkins }, pagamentos] = await Promise.all([listarCheckins(acesso, dia, dia), listarPagamentosGrupo(acesso, configuracao.grupoDesde)]);
+  // A marca vem antes da leitura: se o grupo mudar no meio, a conferência é recusada em vez de passar valor não visto.
+  const marca = ehZatti ? ((await (await createClient()).rpc("freela_grupo_marca_dia", { p_unidade_id: acesso.unidadeId, p_dia: dia })).data as string | null) : null;
+  const [{ checkins }, pagamentos] = await Promise.all([listarCheckins(acesso, dia, dia, true), listarPagamentosGrupo(acesso, configuracao.grupoDesde)]);
   // Saldo é do Financeiro: só para a Zatti, e a falta de acesso não derruba a tela.
   const contas = ehZatti ? await listarContasFinanceirasComSaldos(acesso.unidadeId).catch(() => []) : [];
   const conta = contas.find((c) => c.id === configuracao.grupoContaPixId);
 
-  const repetidos = ehZatti ? possiveisRepetidos(pagamentos) : [];
+  const doDia = checkins.filter((c) => c.origem === "grupo");
+  const diarias = doDia.map((c) => ({
+    id: c.id,
+    nome: c.nome,
+    funcao: c.funcao,
+    valor: valorDaDiaria(c),
+    pago: pagoDaDiaria(c, pagamentos),
+    situacao: c.estado === "recusado" ? "Recusada" : c.grupoDuvida ? "Esperando resposta no grupo" : c.estado === "conferido" ? "Conferida" : "Aguardando conferência",
+    mudou: c.grupoMudou,
+  }));
+  const pagosNoDia = pagamentos.filter((p) => p.dia === dia).map((p) => ({
+    id: p.id,
+    nome: p.nome,
+    tipo: ROTULO_TIPO[p.tipo],
+    dias: [...new Set(p.diarias.map((d) => formatarDataBr(d.dia).slice(0, 5)))].join(", "),
+    pix: p.pix,
+    dinheiro: p.dinheiro,
+    total: totalPagamento(p),
+    aDescontar: p.aDescontar,
+    situacao: situacaoPagamento(p, ehZatti),
+    mudou: p.mudou,
+    desfaz: p.estado === "conferido",
+    semDespesa: p.chave.startsWith("h"),
+  }));
+  const aguardando = doDia.filter((c) => c.estado === "pendente" && !c.grupoDuvida && c.valorInformado !== null).length + pagamentos.filter((p) => p.dia === dia && !p.mudou && situacaoPagamento(p) === "Aguardando conferência").length;
+  // Diárias em aberto: só para a Zatti registrar o que o grupo não mostra.
+  const abertas = !ehZatti ? [] : (await listarCheckins(acesso, configuracao.grupoDesde, hoje, true)).checkins.flatMap((c) => {
+    const falta = Math.round(((valorDaDiaria(c) ?? 0) - pagoDaDiaria(c, pagamentos)) * 100) / 100;
+    return falta > 0 ? [{ freelancerId: c.freelancerId, nome: c.funcao ? `${c.nome} (${c.funcao})` : c.nome, dia: c.dia, falta }] : [];
+  });
 
   return (
     <div className="flex flex-col gap-5">
@@ -64,19 +97,9 @@ export default async function FreelancersGrupoPage({ searchParams }: { searchPar
           </div>
         </div>
       )}
-      {repetidos.length > 0 && (
-        <div className="rounded-lg border border-ambar/40 bg-ambar/10 p-3 text-sm text-azul-noite">
-          <p className="font-semibold">Pode ter pagamento em dobro. Só a Zatti vê este aviso.</p>
-          <ul className="mt-1 flex flex-col gap-1">
-            {repetidos.map(([a, b]) => (
-              <li key={`${a.id}-${b.id}`}>
-                {a.nome}: {formatarReais(totalPagamento(a))} em {formatarDataBr(a.data)} e de novo em {formatarDataBr(b.data)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <DiaGrupo dia={dia} desde={configuracao.grupoDesde} checkins={checkins.filter((c) => c.origem === "grupo")} pagamentos={pagamentos} podeConferir={ehZatti} />
+      {ehZatti && <DobrosEmAberto dobros={dobrosEmAberto(pagamentos)} />}
+      <DiaGrupo dia={dia} desde={configuracao.grupoDesde} marca={marca} diarias={diarias} pagamentos={pagosNoDia} aguardando={aguardando} podeConferir={ehZatti} />
+      {ehZatti && <RegistrarDireto abertas={abertas} desde={configuracao.grupoDesde} hoje={hoje} />}
     </div>
   );
 }

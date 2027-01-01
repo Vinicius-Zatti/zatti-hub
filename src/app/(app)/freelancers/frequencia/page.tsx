@@ -10,10 +10,10 @@ import { TabelaRolavel } from "@/components/tabela-rolavel";
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
 const ORDEM = [1, 2, 3, 4, 5, 6, 0];
 
-/** Dias trabalhados por pessoa. Só a Zatti (Vinícius, 01/01/2027): nunca na visão do cliente nem no grupo. */
+/** Dias trabalhados por pessoa. Só Vinícius (01/01/2027), com a mesma trava do Financeiro; o banco repete. */
 export default async function FreelancersFrequenciaPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
   const acesso = await requireFreelancers();
-  if (acesso.role !== "master") redirect("/freelancers");
+  if (!acesso.titularFinanceiro) redirect("/freelancers");
   const params = await searchParams;
   const hoje = hojeIsoBrasil();
   const ate = params.ate && DIA.test(params.ate) && params.ate <= hoje ? params.ate : hoje;
@@ -26,7 +26,7 @@ export default async function FreelancersFrequenciaPage({ searchParams }: { sear
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="font-display text-2xl font-bold text-azul-noite">Frequência por pessoa</h1>
-        <p className="text-sm text-cinza-medio">Quantos dias cada freelancer trabalhou no período. Só a Zatti vê esta tela.</p>
+        <p className="text-sm text-cinza-medio">Quantos dias cada freelancer trabalhou no período. Só você vê esta tela.</p>
       </div>
       <form className="flex flex-wrap items-end gap-3" method="get">
         <label className="flex flex-col gap-1 text-sm font-semibold text-azul-noite">

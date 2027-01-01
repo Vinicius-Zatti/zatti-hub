@@ -120,8 +120,9 @@ export const LIMITE_CHECKINS = 3000;
 
 /** Check-ins da unidade entre dois dias (inclusive), mais recente primeiro. Lista explícita de
  * colunas: os hashes nem estão liberados para a sessão. */
-export async function listarCheckins(acesso: AcessoAtual, desde: string, ate: string): Promise<{ checkins: Checkin[]; cortado: boolean }> {
-  const supabase = await createClient();
+export async function listarCheckins(acesso: AcessoAtual, desde: string, ate: string, doGrupo = false): Promise<{ checkins: Checkin[]; cortado: boolean }> {
+  // Do grupo, o banco só deixa Vinícius ler direto (frequência por pessoa): a tela lê pelo servidor e mostra só o dia ou os totais.
+  const supabase = doGrupo ? createAdminClient() : await createClient();
   const { data, error } = await supabase
     .from("freela_checkins")
     .select(

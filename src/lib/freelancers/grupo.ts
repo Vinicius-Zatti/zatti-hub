@@ -2,10 +2,11 @@
 import type { Checkin } from "./regras";
 
 export type TipoPagamento = "freela" | "passagem" | "combustivel" | "reembolso" | "adiantamento" | "outro" | "duvida";
-export type AvisoPagamento = "financeiro_desligado" | "sem_conta_plano" | "mes_fechado" | "sem_conta_caixa" | "titulo_editado";
+export type AvisoPagamento = "financeiro_desligado" | "sem_conta_plano" | "mes_fechado" | "sem_conta_caixa" | "titulo_editado" | "conciliado";
 
 export type PagamentoGrupo = {
   id: string;
+  chave: string;
   freelancerId: string | null;
   nome: string | null;
   funcao: string | null;
@@ -16,6 +17,10 @@ export type PagamentoGrupo = {
   dinheiro: number;
   pagador: "luciane" | "scheila" | "sergio" | "forcepay" | "outro";
   comprovante: boolean;
+  /** Pago a mais, para descontar depois: fora da despesa destas diárias. */
+  aDescontar: number;
+  /** Chave do outro pagamento do possível dobro, enquanto a Zatti não resolve. */
+  alertaCom: string | null;
   diarias: { dia: string; meio: "pix" | "dinheiro"; valor: number }[];
   estado: "pendente" | "conferido" | "desfazendo";
   /** Soma do que virou despesa. Diária de antes do início fica de fora. */
@@ -52,16 +57,19 @@ export function pagoDaDiaria(c: Pick<Checkin, "freelancerId" | "dia">, pagamento
   );
 }
 
-/** Por que o pagamento não virou despesa, ou que virou. */
-export function situacaoPagamento(p: PagamentoGrupo): string {
+/** Por que o pagamento não virou despesa, ou que virou. O possível dobro só é dito à Zatti. */
+export function situacaoPagamento(p: PagamentoGrupo, ehZatti = true): string {
+  if (p.alertaCom && p.estado === "pendente") return ehZatti ? "Possível pagamento em dobro: confira e resolva" : "Em conferência pela Zatti";
   if (p.estado === "desfazendo") return "Tirando a despesa do Financeiro";
   const direto = p.pagador === "scheila" ? "pelo Pix da Scheila" : p.pagador === "sergio" ? "pelo Pix do Sérgio" : p.pagador === "forcepay" ? "pela ForcePay" : null;
   if (direto) return `Pago direto ${direto}: a despesa entra pelo extrato`;
   if (p.tipo === "duvida" || p.pagador === "outro") return "Esperando resposta no grupo";
   if (p.tipo === "reembolso" || p.tipo === "adiantamento" || p.tipo === "outro") return "A classificar: não é lançado sozinho";
-  if (p.tipo === "freela" && somar(p.diarias, (d) => d.valor) !== totalPagamento(p)) return "Esperando resposta no grupo: de quais dias é";
+  if (p.tipo === "freela" && (centavos(somar(p.diarias, (d) => d.valor)) + centavos(p.aDescontar)) !== centavos(totalPagamento(p))) return "Esperando resposta no grupo: de quais dias é";
   if (p.estado === "pendente") return "Aguardando conferência";
   if (p.aviso === "mes_fechado") return p.tituloGerado ? "Despesa lançada, em mês fechado: não desfaz" : "O mês está fechado no Financeiro";
+  if (p.mudou && p.estado === "pendente") return "Esperando a próxima leitura do grupo";
+  if (p.aviso === "conciliado") return "Despesa ligada à Conciliação: não desfaz por aqui";
   if (p.aviso === "titulo_editado") return "Despesa alterada no Financeiro: não desfaz por aqui";
   if (p.aviso === "sem_conta_plano") return "Falta a conta no Plano de Contas";
   if (p.aviso === "sem_conta_caixa") return "Falta a conta de onde sai o dinheiro";
@@ -75,22 +83,40 @@ export function saiuSemLancar(pagamentos: readonly PagamentoGrupo[]): number {
   return somar(pagamentos.filter((p) => p.pagador === "luciane"), (p) => totalPagamento(p) - p.lancado);
 }
 
-const emDias = (iso: string) => Date.parse(`${iso}T12:00:00Z`) / 86_400_000;
+/** Possíveis dobros em aberto, um por par. Quem acha é o Vini, que também não pergunta deles no grupo. Só para a Zatti. */
+export function dobrosEmAberto(pagamentos: readonly PagamentoGrupo[]): { id: string; nome: string; valor: number; datas: string[] }[] {
+  const vistos = new Set<string>();
+  return pagamentos.flatMap((p) => {
+    if (!p.alertaCom || vistos.has(p.chave)) return [];
+    vistos.add(p.chave).add(p.alertaCom);
+    const outro = pagamentos.find((x) => x.chave === p.alertaCom);
+    return [{ id: p.id, nome: p.nome ?? "A confirmar", valor: totalPagamento(p), datas: [p.data, ...(outro ? [outro.data] : [])].sort() }];
+  });
+}
 
-/** Mesma pessoa e mesmo valor em até 3 dias: pode ser pagamento em dobro. Só para a Zatti (Nara, 01/01/2027). Quem recebe
- * a mesma diária todo dia não aparece: se os dois já quitam diárias de dias certos, está explicado. */
-export function possiveisRepetidos(pagamentos: readonly PagamentoGrupo[]): [PagamentoGrupo, PagamentoGrupo][] {
-  const explicado = (p: PagamentoGrupo) => p.tipo === "freela" && somar(p.diarias, (d) => d.valor) === totalPagamento(p);
-  // Sem setor ainda não se sabe qual dos dois de mesmo nome é: compara pelo nome.
-  const mesma = (a: PagamentoGrupo, b: PagamentoGrupo) =>
-    a.freelancerId !== null && b.freelancerId !== null && (a.freelancerId === b.freelancerId || (a.nome === b.nome && (!a.funcao || !b.funcao)));
-  const lista = pagamentos.filter((p) => p.tipo !== "passagem" && p.tipo !== "combustivel").sort((a, b) => a.data.localeCompare(b.data));
-  return lista.flatMap((a, i) =>
-    lista
-      .slice(i + 1)
-      .filter((b) => emDias(b.data) - emDias(a.data) <= 3 && totalPagamento(a) === totalPagamento(b) && mesma(a, b) && !(explicado(a) && explicado(b)))
-      .map((b): [PagamentoGrupo, PagamentoGrupo] => [a, b]),
-  );
+/** Reparte o valor pago direto pelos dias escolhidos, do mais antigo para o mais novo, sem passar do que falta em cada um. */
+export function repartirDireto(valor: number, dias: readonly { dia: string; falta: number }[]): { dia: string; valor: number }[] {
+  let resta = centavos(valor);
+  return [...dias].sort((a, b) => a.dia.localeCompare(b.dia)).flatMap((d) => {
+    const v = Math.min(resta, centavos(d.falta));
+    resta -= v;
+    return v > 0 ? [{ dia: d.dia, valor: v / 100 }] : [];
+  });
+}
+
+/** Total por dia e função, sem nome de ninguém: é o Histórico do grupo para quem não é Vinícius. */
+export function totaisPorDiaEFuncao(checkins: readonly Pick<Checkin, "dia" | "funcao" | "estado" | "valor" | "valorInformado">[]): { dia: string; funcao: string; freelas: number; custo: number }[] {
+  const mapa = new Map<string, { dia: string; funcao: string; freelas: number; custo: number }>();
+  for (const c of checkins) {
+    if (c.estado === "recusado") continue;
+    const funcao = c.funcao ?? "A confirmar";
+    const chave = `${c.dia}|${funcao}`;
+    const t = mapa.get(chave) ?? { dia: c.dia, funcao, freelas: 0, custo: 0 };
+    t.freelas += 1;
+    t.custo = (centavos(t.custo) + centavos(valorDaDiaria(c))) / 100;
+    mapa.set(chave, t);
+  }
+  return [...mapa.values()].sort((a, b) => b.dia.localeCompare(a.dia) || a.funcao.localeCompare(b.funcao, "pt-BR"));
 }
 
 export type LinhaCusto = { chave: string; freelas: number; custo: number; venda: number | null; percentual: number | null };
@@ -137,7 +163,7 @@ export function custoPorDiaDaSemana(linhas: readonly LinhaCusto[]): (LinhaCusto 
 
 export type FrequenciaPessoa = { freelancerId: string; nome: string; funcao: string | null; dias: number; porSemana: number[]; ultimo: string; total: number };
 
-/** Dias trabalhados por pessoa. Só para a Zatti: nunca vai ao grupo nem à visão do cliente. */
+/** Dias trabalhados por pessoa. Só para Vinícius: nunca vai ao grupo nem à visão do cliente. */
 export function frequenciaPorPessoa(checkins: readonly Pick<Checkin, "freelancerId" | "nome" | "funcao" | "dia" | "estado" | "valor" | "valorInformado">[]): FrequenciaPessoa[] {
   const mapa = new Map<string, FrequenciaPessoa>();
   for (const c of checkins) {
@@ -181,6 +207,7 @@ export function validarFotoGrupo(corpo: unknown): { unidade: string; dados: Reco
     if (!objeto(p) || typeof p.chave !== "string" || !/^g\d{1,9}$/.test(p.chave) || (p.pessoa !== null && !chaves.has(p.pessoa as string))) return null;
     if (!dia(p.dia) || !dia(p.data) || !((p.tipo as string) in ROTULO_TIPO) || !PAGADORES.includes(p.pagador as string) || typeof p.comprovante !== "boolean") return null;
     if (!inteiro(p.pix) || !inteiro(p.dinheiro) || (p.pix as number) + (p.dinheiro as number) === 0 || !Array.isArray(p.diarias)) return null;
+    if (!inteiro(p.a_descontar ?? 0) || !(p.alerta_com == null || /^[gh]\d{1,9}$/.test(String(p.alerta_com)))) return null;
     if (!p.diarias.every((d) => objeto(d) && dia(d.dia) && (d.meio === "pix" || d.meio === "dinheiro") && inteiro(d.valor))) return null;
   }
   const campos = (x: Record<string, unknown>, nomes: string[]) => Object.fromEntries(nomes.map((n) => [n, x[n]]));
@@ -190,7 +217,7 @@ export function validarFotoGrupo(corpo: unknown): { unidade: string; dados: Reco
       desde: corpo.desde,
       pessoas: pessoas.map((p) => ({ ...campos(p, ["chave", "setor"]), nome: (p.nome as string).trim() })),
       diarias: diarias.map((d) => campos(d, ["pessoa", "dia", "valor", "marcada_paga", "duvida"])),
-      pagamentos: pagamentos.map((p) => campos(p, ["chave", "pessoa", "dia", "data", "tipo", "pix", "dinheiro", "pagador", "comprovante", "diarias"])),
+      pagamentos: pagamentos.map((p) => ({ ...campos(p, ["chave", "pessoa", "dia", "data", "tipo", "pix", "dinheiro", "pagador", "comprovante", "a_descontar", "alerta_com"]), diarias: (p.diarias as Record<string, unknown>[]).filter((d) => (d.valor as number) > 0).map((d) => campos(d, ["dia", "meio", "valor"])) })),
     },
   };
 }

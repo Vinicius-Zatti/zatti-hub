@@ -20,6 +20,8 @@ alter table public.freela_configuracoes
 alter table public.freela_configuracoes
   add constraint freela_configuracoes_grupo_contas_check
     check (grupo_desde is null or (grupo_conta_pix_id is not null and grupo_conta_dinheiro_id is not null)),
+  -- Grupo e QR nunca juntos: a mesma diária entraria pelos dois caminhos e a despesa dobraria.
+  add constraint freela_configuracoes_grupo_sem_qr_check check (grupo_desde is null or not ativa),
   add constraint freela_configuracoes_grupo_pix_fk
     foreign key (unidade_id, grupo_conta_pix_id) references public.fin_contas_financeiras(unidade_id, id),
   add constraint freela_configuracoes_grupo_dinheiro_fk
@@ -45,7 +47,8 @@ grant select (valor_informado, marcada_paga, grupo_duvida, grupo_mudou) on publi
 create table if not exists public.freela_pagamentos (
   id uuid primary key default gen_random_uuid(),
   unidade_id text not null references public.unidades(id) on delete restrict,
-  chave text not null check (chave ~ '^g[0-9]{1,9}$'),
+  -- g = lido do grupo; h = pago direto registrado pela Zatti, que o grupo não mostra (extrato da ForcePay).
+  chave text not null check (chave ~ '^[gh][0-9]{1,9}$'),
   freelancer_id uuid,
   -- Dia de trabalho em que foi pago (vira às 5h) e data de verdade do pagamento, que é a da baixa.
   dia date not null,
@@ -55,13 +58,18 @@ create table if not exists public.freela_pagamentos (
   dinheiro numeric(10,2) not null default 0 check (dinheiro >= 0),
   pagador text not null check (pagador in ('luciane', 'scheila', 'sergio', 'forcepay', 'outro')),
   comprovante boolean not null default false,
+  -- Pago a mais, para descontar depois: sai do caixa, mas não é despesa destas diárias.
+  a_descontar numeric(10,2) not null default 0 check (a_descontar >= 0),
+  -- Possível pagamento em dobro (chave do outro). Aberto: não confere nem lança. Só a Zatti vê e resolve.
+  alerta_com text,
+  alerta_resolvido boolean not null default false,
   -- Como o valor se reparte pelas diárias: [{"dia":"2027-01-08","meio":"pix","valor":120}].
   diarias jsonb not null default '[]'::jsonb check (jsonb_typeof(diarias) = 'array'),
   estado text not null default 'pendente' check (estado in ('pendente', 'conferido', 'desfazendo')),
   conferido_por uuid references auth.users(id) on delete restrict,
   conferido_em timestamptz,
   titulo_gerado_em timestamptz,
-  aviso text check (aviso is null or aviso in ('financeiro_desligado', 'sem_conta_plano', 'mes_fechado', 'sem_conta_caixa', 'titulo_editado')),
+  aviso text check (aviso is null or aviso in ('financeiro_desligado', 'sem_conta_plano', 'mes_fechado', 'sem_conta_caixa', 'titulo_editado', 'conciliado')),
   -- O grupo corrigiu depois da conferência: mostra para conferir de novo, nunca muda sozinho.
   mudou boolean not null default false,
   criado_em timestamptz not null default now(),
@@ -105,11 +113,42 @@ declare
 begin
   foreach t in array array['freela_pagamentos', 'freela_pagamento_titulos'] loop
     execute format('drop policy if exists %I on public.%I', t || '_select', t);
-    execute format('create policy %I on public.%I for select to authenticated using (public.usuario_pode_usar_freelancers(unidade_id, ''ver''))', t || '_select', t);
+    execute format('create policy %I on public.%I for select to authenticated using (public.usuario_pode_usar_freelancers(unidade_id, ''ver'') and public.usuario_e_titular_financeiro())', t || '_select', t);
     execute format('drop policy if exists vini_operador_leitura on public.%I', t);
     execute format('create policy vini_operador_leitura on public.%I for select to vini_operador using (true)', t);
   end loop;
 end $$;
+
+-- Frequência por pessoa é só de Vinícius: quem usa o módulo não lê o histórico do grupo direto do banco. As telas do dia
+-- e do custo leem pelo servidor, que entrega só aquele dia ou só os totais.
+drop policy if exists freela_checkins_select on public.freela_checkins;
+create policy freela_checkins_select on public.freela_checkins for select to authenticated
+  using (public.usuario_pode_usar_freelancers(unidade_id, 'ver') and (origem <> 'grupo' or public.usuario_e_titular_financeiro()));
+
+-- Unidade do grupo não recebe diária pelo QR nem à mão, e diária do grupo só muda de estado pela mão da Zatti.
+create or replace function public.freela_grupo_guarda()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.origem = 'grupo' then
+    if tg_op = 'UPDATE' and auth.uid() is not null and new.estado is distinct from old.estado
+       and not (public.usuario_e_master() and public.usuario_pode_usar_freelancers(new.unidade_id, 'editar')) then
+      raise exception 'sem_permissao' using errcode = '42501';
+    end if;
+  elsif (tg_op = 'INSERT' or (new.estado = 'conferido' and old.estado <> 'conferido'))
+    and exists (select 1 from public.freela_configuracoes c where c.unidade_id = new.unidade_id and c.grupo_desde is not null) then
+    raise exception 'usa_grupo' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.freela_grupo_guarda() from public, anon, authenticated;
+drop trigger if exists freela_grupo_guarda on public.freela_checkins;
+create trigger freela_grupo_guarda before insert or update on public.freela_checkins
+  for each row execute function public.freela_grupo_guarda();
 
 -- ══ 3. Títulos do QR: a diária do grupo fica de fora ═════════════════════
 create or replace function public.freela_sincronizar_titulos(p_unidade_id text)
@@ -312,11 +351,11 @@ begin
       raise exception 'parametro_invalido' using errcode = '22023';
     end if;
     select coalesce(jsonb_agg(jsonb_build_object('dia', d ->> 'dia', 'meio', d ->> 'meio', 'valor', round((d ->> 'valor')::numeric / 100, 2)) order by d ->> 'dia', d ->> 'meio'), '[]'::jsonb)
-      into v_repartido from jsonb_array_elements(v_x -> 'diarias') d;
-    insert into public.freela_pagamentos as p (unidade_id, chave, freelancer_id, dia, data, tipo, pix, dinheiro, pagador, comprovante, diarias)
+      into v_repartido from jsonb_array_elements(v_x -> 'diarias') d where (d ->> 'valor')::numeric > 0;
+    insert into public.freela_pagamentos as p (unidade_id, chave, freelancer_id, dia, data, tipo, pix, dinheiro, pagador, comprovante, a_descontar, alerta_com, diarias)
     values (p_unidade_id, v_x ->> 'chave', v_pessoa, (v_x ->> 'dia')::date, (v_x ->> 'data')::date, v_x ->> 'tipo',
             round((v_x ->> 'pix')::numeric / 100, 2), round((v_x ->> 'dinheiro')::numeric / 100, 2), v_x ->> 'pagador',
-            (v_x ->> 'comprovante')::boolean, v_repartido)
+            (v_x ->> 'comprovante')::boolean, coalesce(round((v_x ->> 'a_descontar')::numeric / 100, 2), 0), v_x ->> 'alerta_com', v_repartido)
     on conflict (unidade_id, chave) do update
       set freelancer_id = case when p.estado = 'pendente' then excluded.freelancer_id else p.freelancer_id end,
           dia = case when p.estado = 'pendente' then excluded.dia else p.dia end,
@@ -325,16 +364,17 @@ begin
           pix = case when p.estado = 'pendente' then excluded.pix else p.pix end,
           dinheiro = case when p.estado = 'pendente' then excluded.dinheiro else p.dinheiro end,
           pagador = case when p.estado = 'pendente' then excluded.pagador else p.pagador end,
-          comprovante = excluded.comprovante,
+          comprovante = excluded.comprovante, alerta_com = excluded.alerta_com,
+          a_descontar = case when p.estado = 'pendente' then excluded.a_descontar else p.a_descontar end,
           diarias = case when p.estado = 'pendente' then excluded.diarias else p.diarias end,
-          mudou = p.estado <> 'pendente' and (p.freelancer_id, p.data, p.tipo, p.pix, p.dinheiro, p.pagador, p.diarias)
-            is distinct from (excluded.freelancer_id, excluded.data, excluded.tipo, excluded.pix, excluded.dinheiro, excluded.pagador, excluded.diarias);
+          mudou = p.estado <> 'pendente' and (p.freelancer_id, p.data, p.tipo, p.pix, p.dinheiro, p.pagador, p.a_descontar, p.diarias)
+            is distinct from (excluded.freelancer_id, excluded.data, excluded.tipo, excluded.pix, excluded.dinheiro, excluded.pagador, excluded.a_descontar, excluded.diarias);
   end loop;
   delete from public.freela_pagamentos p
    where p.unidade_id = p_unidade_id and p.dia >= v_desde and p.estado = 'pendente'
      and not exists (select 1 from jsonb_array_elements(p_dados -> 'pagamentos') d where d ->> 'chave' = p.chave);
   update public.freela_pagamentos p set mudou = true
-   where p.unidade_id = p_unidade_id and p.dia >= v_desde and p.estado <> 'pendente' and not p.mudou
+   where p.unidade_id = p_unidade_id and p.dia >= v_desde and p.estado <> 'pendente' and not p.mudou and p.chave like 'g%'
      and not exists (select 1 from jsonb_array_elements(p_dados -> 'pagamentos') d where d ->> 'chave' = p.chave);
 
   -- Cadastro provisório que virou outra pessoa depois da resposta no grupo.
@@ -342,7 +382,13 @@ begin
    where f.unidade_id = p_unidade_id and f.grupo_chave is not null and f.whatsapp is null
      and not exists (select 1 from public.freela_checkins c where c.freelancer_id = f.id)
      and not exists (select 1 from public.freela_pagamentos p where p.freelancer_id = f.id);
-  return jsonb_build_object('situacao', 'ligado', 'diarias', jsonb_array_length(p_dados -> 'diarias'), 'pagamentos', jsonb_array_length(p_dados -> 'pagamentos'));
+  -- De volta ao Vini: o que a Zatti resolveu e registrou aqui, para ele não perguntar no grupo o que já está certo.
+  return jsonb_build_object('situacao', 'ligado',
+    'resolvidos', (select coalesce(jsonb_agg(p.chave order by p.chave), '[]'::jsonb) from public.freela_pagamentos p where p.unidade_id = p_unidade_id and p.alerta_resolvido),
+    'diretos', (select coalesce(jsonb_agg(jsonb_build_object('chave', p.chave, 'pessoa', f.grupo_chave, 'data', p.data, 'valor', (p.pix * 100)::integer, 'pagador', p.pagador,
+        'diarias', (select coalesce(jsonb_agg(jsonb_build_object('dia', d ->> 'dia', 'valor', ((d ->> 'valor')::numeric * 100)::integer)), '[]'::jsonb) from jsonb_array_elements(p.diarias) d)) order by p.chave), '[]'::jsonb)
+      from public.freela_pagamentos p join public.freelancers f on f.id = p.freelancer_id where p.unidade_id = p_unidade_id and p.chave like 'h%'),
+    'diarias', jsonb_array_length(p_dados -> 'diarias'), 'pagamentos', jsonb_array_length(p_dados -> 'pagamentos'));
 end;
 $$;
 revoke all on function public.freela_grupo_receber(text, jsonb) from public, anon, authenticated;
@@ -361,8 +407,31 @@ $$;
 revoke all on function public.freela_grupo_pode_conferir(text) from public, anon;
 grant execute on function public.freela_grupo_pode_conferir(text) to authenticated;
 
+-- Marca do que está na tela: se o grupo mudar um valor entre abrir e conferir, a conferência não passa.
+create or replace function public.freela_grupo_marca_dia(p_unidade_id text, p_dia date)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.freela_grupo_pode_conferir(p_unidade_id) then
+    raise exception 'sem_permissao' using errcode = '42501';
+  end if;
+  return (select md5(coalesce(string_agg(x, ';' order by x), '')) from (
+    select concat_ws('|', c.id, c.valor_informado, c.grupo_duvida, c.estado) as x from public.freela_checkins c
+     where c.unidade_id = p_unidade_id and c.dia = p_dia and c.origem = 'grupo'
+    union all
+    select concat_ws('|', p.id, p.freelancer_id, p.data, p.tipo, p.pix, p.dinheiro, p.a_descontar, p.pagador, p.diarias, p.estado, p.alerta_com, p.alerta_resolvido, p.mudou)
+      from public.freela_pagamentos p where p.unidade_id = p_unidade_id and p.dia = p_dia) q);
+end;
+$$;
+revoke all on function public.freela_grupo_marca_dia(text, date) from public, anon;
+grant execute on function public.freela_grupo_marca_dia(text, date) to authenticated;
+
 -- Confere o dia inteiro: as diárias com valor e sem dúvida, e os pagamentos do dia que já têm destino certo.
-create or replace function public.freela_grupo_conferir_dia(p_unidade_id text, p_dia date)
+create or replace function public.freela_grupo_conferir_dia(p_unidade_id text, p_dia date, p_marca text)
 returns jsonb
 language plpgsql
 security definer
@@ -381,6 +450,9 @@ begin
     return jsonb_build_object('codigo', 'antes_do_inicio');
   end if;
   perform pg_advisory_xact_lock(hashtextextended('freela_titulos:' || p_unidade_id, 0));
+  if p_marca is distinct from public.freela_grupo_marca_dia(p_unidade_id, p_dia) then
+    return jsonb_build_object('codigo', 'mudou_na_tela');
+  end if;
   update public.freela_checkins
      set estado = 'conferido', valor = valor_informado, conferido_por = auth.uid(), conferido_em = now(), grupo_mudou = false
    where unidade_id = p_unidade_id and dia = p_dia and origem = 'grupo' and estado = 'pendente'
@@ -389,9 +461,11 @@ begin
   update public.freela_pagamentos p
      set estado = 'conferido', conferido_por = auth.uid(), conferido_em = now(), mudou = false
    where p.unidade_id = p_unidade_id and p.dia = p_dia and p.estado = 'pendente' and p.pagador <> 'outro'
+     -- Possível dobro em aberto e correção do grupo ainda não relida ficam de fora.
+     and (p.alerta_com is null or p.alerta_resolvido) and not p.mudou
      and (p.tipo in ('passagem', 'combustivel')
           or (p.tipo = 'freela' and p.freelancer_id is not null
-              and (select coalesce(sum((d ->> 'valor')::numeric), 0) from jsonb_array_elements(p.diarias) d) = p.pix + p.dinheiro));
+              and (select coalesce(sum((d ->> 'valor')::numeric), 0) from jsonb_array_elements(p.diarias) d) = p.pix + p.dinheiro - p.a_descontar));
   get diagnostics v_pagamentos = row_count;
   insert into public.logs_auditoria (unidade_id, user_id, acao, entidade, entidade_id, dados_novos)
   values (p_unidade_id, auth.uid(), 'freela_grupo_conferir_dia', 'freela_dia', p_dia::text,
@@ -399,8 +473,8 @@ begin
   return jsonb_build_object('codigo', 'ok', 'diarias', v_diarias, 'pagamentos', v_pagamentos);
 end;
 $$;
-revoke all on function public.freela_grupo_conferir_dia(text, date) from public, anon;
-grant execute on function public.freela_grupo_conferir_dia(text, date) to authenticated;
+revoke all on function public.freela_grupo_conferir_dia(text, date, text) from public, anon;
+grant execute on function public.freela_grupo_conferir_dia(text, date, text) to authenticated;
 
 create or replace function public.freela_grupo_desfazer_pagamento(p_pagamento_id uuid)
 returns text
@@ -411,21 +485,103 @@ as $$
 declare
   v_p record;
 begin
-  select id, unidade_id, estado into v_p from public.freela_pagamentos where id = p_pagamento_id for update;
+  select * into v_p from public.freela_pagamentos where id = p_pagamento_id for update;
   if not found or not public.freela_grupo_pode_conferir(v_p.unidade_id) then
     raise exception 'sem_permissao' using errcode = '42501';
   end if;
   if v_p.estado <> 'conferido' then
     return 'ja_pendente';
   end if;
-  update public.freela_pagamentos set estado = 'desfazendo', aviso = null where id = v_p.id;
-  insert into public.logs_auditoria (unidade_id, user_id, acao, entidade, entidade_id)
-  values (v_p.unidade_id, auth.uid(), 'freela_grupo_desfazer', 'freela_pagamento', v_p.id::text);
+  if v_p.chave like 'h%' then
+    -- Registrado à mão e sem despesa: desfazer é tirar o registro.
+    delete from public.freela_pagamentos where id = v_p.id;
+  else
+    update public.freela_pagamentos set estado = 'desfazendo', aviso = null where id = v_p.id;
+  end if;
+  insert into public.logs_auditoria (unidade_id, user_id, acao, entidade, entidade_id, dados_antigos)
+  values (v_p.unidade_id, auth.uid(), 'freela_grupo_desfazer', 'freela_pagamento', v_p.id::text, to_jsonb(v_p));
   return 'ok';
 end;
 $$;
 revoke all on function public.freela_grupo_desfazer_pagamento(uuid) from public, anon;
 grant execute on function public.freela_grupo_desfazer_pagamento(uuid) to authenticated;
+
+-- Possível dobro conferido pela Zatti: volta ao caminho normal, junto com o par dele.
+create or replace function public.freela_grupo_resolver_alerta(p_pagamento_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_p record;
+begin
+  select * into v_p from public.freela_pagamentos where id = p_pagamento_id for update;
+  if not found or not public.freela_grupo_pode_conferir(v_p.unidade_id) then
+    raise exception 'sem_permissao' using errcode = '42501';
+  end if;
+  update public.freela_pagamentos set alerta_resolvido = true
+   where unidade_id = v_p.unidade_id and alerta_com is not null and (id = v_p.id or (chave = v_p.alerta_com and alerta_com = v_p.chave));
+  insert into public.logs_auditoria (unidade_id, user_id, acao, entidade, entidade_id, dados_antigos)
+  values (v_p.unidade_id, auth.uid(), 'freela_grupo_resolver_alerta', 'freela_pagamento', v_p.id::text, jsonb_build_object('alertaCom', v_p.alerta_com));
+  return 'ok';
+end;
+$$;
+revoke all on function public.freela_grupo_resolver_alerta(uuid) from public, anon;
+grant execute on function public.freela_grupo_resolver_alerta(uuid) to authenticated;
+
+-- Pagamento direto que o grupo não mostra (extrato da ForcePay, da Scheila ou do Sérgio): fecha as diárias, sem despesa,
+-- porque já entra pelo extrato de quem pagou. Sem saber os dias, entra sem dia e não abate nada.
+create or replace function public.freela_grupo_registrar_direto(p_unidade_id text, p_freelancer_id uuid, p_data date, p_valor numeric, p_pagador text, p_diarias jsonb)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_desde date;
+  v_numero integer;
+  v_id uuid;
+begin
+  if not public.freela_grupo_pode_conferir(p_unidade_id) then
+    raise exception 'sem_permissao' using errcode = '42501';
+  end if;
+  select grupo_desde into v_desde from public.freela_configuracoes where unidade_id = p_unidade_id;
+  if v_desde is null or p_data is null or p_data < v_desde or p_data > public.freela_hoje() then
+    return 'dia_invalido';
+  end if;
+  if p_valor is null or p_valor < 1 or p_valor > 100000 or p_pagador is null or p_pagador not in ('scheila', 'sergio', 'forcepay') then
+    return 'valor_invalido';
+  end if;
+  if not exists (select 1 from public.freelancers where id = p_freelancer_id and unidade_id = p_unidade_id and grupo_chave is not null) then
+    return 'nao_encontrado';
+  end if;
+  if jsonb_typeof(p_diarias) is distinct from 'array'
+     or exists (select 1 from jsonb_array_elements(p_diarias) d where coalesce((d ->> 'valor')::numeric, 0) <= 0
+                 or not exists (select 1 from public.freela_checkins c where c.freelancer_id = p_freelancer_id and c.unidade_id = p_unidade_id
+                                 and c.origem = 'grupo' and c.estado <> 'recusado' and c.dia = (d ->> 'dia')::date))
+     or (select count(*) <> count(distinct d ->> 'dia') or coalesce(sum((d ->> 'valor')::numeric), 0) > p_valor from jsonb_array_elements(p_diarias) d) then
+    return 'dias_invalidos';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('freela_titulos:' || p_unidade_id, 0));
+  if exists (select 1 from public.freela_pagamentos where unidade_id = p_unidade_id and chave like 'h%' and freelancer_id = p_freelancer_id
+              and data = p_data and pix = round(p_valor, 2) and pagador = p_pagador) then
+    return 'ja_registrado';
+  end if;
+  select coalesce(max(substr(chave, 2)::integer), 0) + 1 into v_numero from public.freela_pagamentos where unidade_id = p_unidade_id and chave like 'h%';
+  insert into public.freela_pagamentos (unidade_id, chave, freelancer_id, dia, data, tipo, pix, pagador, diarias, estado, conferido_por, conferido_em)
+  values (p_unidade_id, 'h' || v_numero, p_freelancer_id, p_data, p_data, 'freela', round(p_valor, 2), p_pagador,
+          (select coalesce(jsonb_agg(jsonb_build_object('dia', d ->> 'dia', 'meio', 'pix', 'valor', round((d ->> 'valor')::numeric, 2)) order by d ->> 'dia'), '[]'::jsonb) from jsonb_array_elements(p_diarias) d),
+          'conferido', auth.uid(), now())
+  returning id into v_id;
+  insert into public.logs_auditoria (unidade_id, user_id, acao, entidade, entidade_id, dados_novos)
+  values (p_unidade_id, auth.uid(), 'freela_grupo_registrar_direto', 'freela_pagamento', v_id::text,
+          jsonb_build_object('data', p_data, 'valor', p_valor, 'pagador', p_pagador, 'diarias', p_diarias));
+  return 'ok';
+end;
+$$;
+revoke all on function public.freela_grupo_registrar_direto(text, uuid, date, numeric, text, jsonb) from public, anon;
+grant execute on function public.freela_grupo_registrar_direto(text, uuid, date, numeric, text, jsonb) to authenticated;
 
 -- ══ 6. Despesa a partir do pagamento conferido (só o servidor) ═══════════
 create or replace function public.freela_grupo_sincronizar(p_unidade_id text)
@@ -469,15 +625,27 @@ begin
                       and (l.atualizado_em is distinct from l.criado_em or pa.atualizado_em is distinct from pa.criado_em
                            or exists (select 1 from public.fin_baixas b where b.parcela_id = pa.id and b.criado_em is distinct from pa.criado_em)))
         then 'titulo_editado'
+      -- Baixa ligada ao extrato, mesmo com a conciliação já desfeita, não pode ser apagada.
+      when exists (select 1 from public.freela_pagamento_titulos t
+                    left join public.fin_parcelas pa on pa.lancamento_id = t.lancamento_id
+                    left join public.fin_baixas b on b.parcela_id = pa.id
+                    join public.fin_conciliacao_decisao_vinculos v on v.lancamento_id = t.lancamento_id or v.parcela_id = pa.id or v.baixa_id = b.id
+                    where t.pagamento_id = v_p.id) then 'conciliado'
     end;
     if v_aviso is not null then
       update public.freela_pagamentos set estado = 'conferido', aviso = v_aviso where id = v_p.id;
       continue;
     end if;
-    delete from public.fin_lancamentos l using public.freela_pagamento_titulos t where t.pagamento_id = v_p.id and l.id = t.lancamento_id;
+    begin
+      delete from public.fin_lancamentos l using public.freela_pagamento_titulos t where t.pagamento_id = v_p.id and l.id = t.lancamento_id;
+    exception when foreign_key_violation then
+      -- Outro vínculo do Financeiro segura o título: só este volta, os outros pagamentos seguem.
+      update public.freela_pagamentos set estado = 'conferido', aviso = 'conciliado' where id = v_p.id;
+      continue;
+    end;
     delete from public.freela_pagamento_titulos where pagamento_id = v_p.id;
     update public.freela_pagamentos
-       set estado = 'pendente', conferido_por = null, conferido_em = null, titulo_gerado_em = null, aviso = null, mudou = false
+       set estado = 'pendente', conferido_por = null, conferido_em = null, titulo_gerado_em = null, aviso = null -- `mudou` fica: só a próxima leitura do grupo traz o valor novo
      where id = v_p.id;
     v_apagados := v_apagados + 1;
   end loop;
@@ -550,8 +718,12 @@ grant execute on function public.freela_grupo_sincronizar(text) to service_role;
 
 revoke execute on function public.freela_grupo_receber(text, jsonb) from vini_operador;
 revoke execute on function public.freela_grupo_pode_conferir(text) from vini_operador;
-revoke execute on function public.freela_grupo_conferir_dia(text, date) from vini_operador;
+revoke execute on function public.freela_grupo_conferir_dia(text, date, text) from vini_operador;
 revoke execute on function public.freela_grupo_desfazer_pagamento(uuid) from vini_operador;
+revoke execute on function public.freela_grupo_marca_dia(text, date) from vini_operador;
+revoke execute on function public.freela_grupo_resolver_alerta(uuid) from vini_operador;
+revoke execute on function public.freela_grupo_registrar_direto(text, uuid, date, numeric, text, jsonb) from vini_operador;
+revoke execute on function public.freela_grupo_guarda() from vini_operador;
 revoke execute on function public.freela_grupo_sincronizar(text) from vini_operador;
 
 commit;

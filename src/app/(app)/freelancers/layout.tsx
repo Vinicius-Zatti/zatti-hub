@@ -10,14 +10,14 @@ import { carregarConfiguracao } from "@/lib/freelancers/servidor";
 export default async function FreelancersLayout({ children }: { children: React.ReactNode }) {
   const acesso = await requireFreelancers();
   const doGrupo = Boolean((await carregarConfiguracao(acesso))?.grupoDesde);
-  // Unidade que usa o grupo do WhatsApp não tem QR: abre no dia do grupo. Custo é do dono; frequência, só da Zatti.
+  // Unidade que usa o grupo do WhatsApp não tem QR: abre no dia do grupo. Custo é do dono; frequência, só de Vinícius.
   const itens = doGrupo
     ? [
         { label: "Dia", href: "/freelancers/grupo" },
         { label: "Histórico", href: "/freelancers/historico" },
         { label: "Cadastro", href: "/freelancers/cadastro" },
-        ...(acesso.role === "operacional" ? [] : [{ label: "Custo sobre a venda", href: "/freelancers/custo" }]),
-        ...(acesso.role === "master" ? [{ label: "Frequência", href: "/freelancers/frequencia" }] : []),
+        ...(acesso.role === "operacional" || !temPermissao(acesso, "vendas", "ver") ? [] : [{ label: "Custo sobre a venda", href: "/freelancers/custo" }]),
+        ...(acesso.titularFinanceiro ? [{ label: "Frequência", href: "/freelancers/frequencia" }] : []),
       ]
     : [
         { label: "Hoje", href: "/freelancers" },

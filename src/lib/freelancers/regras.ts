@@ -185,6 +185,11 @@ export function mensagemCodigo(codigo: string): string {
     aguarde: "O título anterior ainda está saindo do Contas a Pagar. Recarregue a página e tente de novo.",
     dia_invalido: "Escolha um dia de hoje até 31 dias atrás.",
     ja_existe: "Essa pessoa já tem diária nesse dia.",
+    usa_grupo: "Nesta unidade as diárias vêm do grupo do WhatsApp.",
+    mudou_na_tela: "O grupo mudou algum valor depois que você abriu a tela. Confira de novo.",
+    dias_invalidos: "Os dias escolhidos não batem com o valor pago.",
+    ja_registrado: "Esse pagamento já está registrado.",
+    lancamento_falhou: "Ficou conferido, mas não consegui lançar no Financeiro agora. Tento de novo na próxima leitura do grupo.",
     antes_do_inicio: "Esse dia é de antes do início dos lançamentos: fica só como registro.",
   };
   return mapa[codigo] ?? "Não foi possível salvar. Tente de novo.";

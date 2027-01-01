@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { mensagemSemEdicao } from "@/lib/acesso";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { sincronizarTitulos } from "@/lib/freelancers/servidor";
-import { sincronizarGrupo } from "@/lib/freelancers/grupo-servidor";
+import { avisoDoPagamento, sincronizarGrupo } from "@/lib/freelancers/grupo-servidor";
 import { diariaValida, mensagemCodigo, normalizarWhatsapp } from "@/lib/freelancers/regras";
 
 // Freelancers (gestão e quem o dono liberou). Tudo que grava vai pela sessão da pessoa, nas RPCs
@@ -28,7 +28,7 @@ async function acessoEditar() {
 }
 
 function erroDaRpc(mensagem: string): string {
-  return mensagemCodigo(mensagem.includes("sem_permissao") ? "sem_permissao" : "");
+  return mensagemCodigo(mensagem.includes("sem_permissao") ? "sem_permissao" : mensagem.includes("usa_grupo") ? "usa_grupo" : "");
 }
 
 export async function criarConfiguracaoAction(): Promise<Resultado> {
@@ -167,28 +167,68 @@ export async function lancarPendentesAction(): Promise<Resultado> {
 // ── Diárias e pagamentos que vêm do grupo (01/01/2027): só a Zatti confere ──
 
 /** Confere o dia inteiro. Devolve o que entrou e quanto ainda espera resposta no grupo. */
-export async function conferirDiaGrupoAction(dia: string): Promise<{ ok: true; diarias: number; pagamentos: number } | { erro: string }> {
+export async function conferirDiaGrupoAction(dia: string, marca: string): Promise<{ ok: true; diarias: number; pagamentos: number } | { erro: string }> {
   const { acesso, bloqueio } = await acessoEditar();
   if (bloqueio) return { erro: bloqueio };
   if (acesso.role !== "master") return { erro: mensagemCodigo("sem_permissao") };
   if (!DIA.test(dia)) return { erro: mensagemCodigo("dia_invalido") };
-  const { data, error } = await (await createClient()).rpc("freela_grupo_conferir_dia", { p_unidade_id: acesso.unidadeId, p_dia: dia });
+  const { data, error } = await (await createClient()).rpc("freela_grupo_conferir_dia", { p_unidade_id: acesso.unidadeId, p_dia: dia, p_marca: marca });
   if (error) return { erro: erroDaRpc(error.message) };
   const r = data as { codigo: string; diarias?: number; pagamentos?: number };
   if (r.codigo !== "ok") return { erro: mensagemCodigo(r.codigo) };
-  await sincronizarGrupo(acesso.unidadeId);
+  const lancou = await sincronizarGrupo(acesso.unidadeId);
   revalidar();
+  if (!lancou) return { erro: mensagemCodigo("lancamento_falhou") };
   return { ok: true, diarias: r.diarias ?? 0, pagamentos: r.pagamentos ?? 0 };
 }
 
-export async function desfazerPagamentoGrupoAction(pagamentoId: string): Promise<Resultado> {
+async function soZatti() {
   const { acesso, bloqueio } = await acessoEditar();
-  if (bloqueio) return { erro: bloqueio };
-  if (acesso.role !== "master") return { erro: mensagemCodigo("sem_permissao") };
+  return { acesso, erro: bloqueio ?? (acesso.role !== "master" ? mensagemCodigo("sem_permissao") : null) };
+}
+
+export async function desfazerPagamentoGrupoAction(pagamentoId: string): Promise<Resultado> {
+  const { acesso, erro } = await soZatti();
+  if (erro) return { erro };
   if (!UUID.test(pagamentoId)) return { erro: mensagemCodigo("nao_encontrado") };
   const { data, error } = await (await createClient()).rpc("freela_grupo_desfazer_pagamento", { p_pagamento_id: pagamentoId });
   if (error) return { erro: erroDaRpc(error.message) };
-  await sincronizarGrupo(acesso.unidadeId);
+  const lancou = await sincronizarGrupo(acesso.unidadeId);
+  const aviso = await avisoDoPagamento(acesso.unidadeId, pagamentoId);
   revalidar();
-  return data === "ok" ? { ok: true } : { erro: mensagemCodigo(String(data)) };
+  if (data !== "ok") return { erro: mensagemCodigo(String(data)) };
+  if (!lancou) return { erro: "Não consegui tirar a despesa agora. Tento de novo na próxima leitura do grupo." };
+  return aviso ? { erro: "O Financeiro não deixou desfazer. O motivo está na coluna Financeiro." } : { ok: true };
+}
+
+/** A Zatti conferiu e não é pagamento em dobro. */
+export async function resolverDobroAction(pagamentoId: string): Promise<Resultado> {
+  const { erro } = await soZatti();
+  if (erro) return { erro };
+  if (!UUID.test(pagamentoId)) return { erro: mensagemCodigo("nao_encontrado") };
+  const { error } = await (await createClient()).rpc("freela_grupo_resolver_alerta", { p_pagamento_id: pagamentoId });
+  if (error) return { erro: erroDaRpc(error.message) };
+  revalidar();
+  return { ok: true };
+}
+
+/** Pagamento direto que só aparece no extrato (ForcePay, Scheila, Sérgio): fecha as diárias, sem despesa. */
+export async function registrarDiretoAction(entrada: { freelancerId: string; data: string; valor: number; pagador: string; diarias: { dia: string; valor: number }[] }): Promise<Resultado> {
+  const { acesso, erro } = await soZatti();
+  if (erro) return { erro };
+  if (!UUID.test(entrada.freelancerId)) return { erro: mensagemCodigo("nao_encontrado") };
+  if (!DIA.test(entrada.data)) return { erro: mensagemCodigo("dia_invalido") };
+  if (!Number.isFinite(entrada.valor)) return { erro: "Digite o valor pago." };
+  if (!Array.isArray(entrada.diarias) || !entrada.diarias.every((d) => DIA.test(d.dia) && Number.isFinite(d.valor))) return { erro: mensagemCodigo("dias_invalidos") };
+  const { data, error } = await (await createClient()).rpc("freela_grupo_registrar_direto", {
+    p_unidade_id: acesso.unidadeId,
+    p_freelancer_id: entrada.freelancerId,
+    p_data: entrada.data,
+    p_valor: entrada.valor,
+    p_pagador: entrada.pagador,
+    p_diarias: entrada.diarias.map((d) => ({ dia: d.dia, valor: d.valor })),
+  });
+  if (error) return { erro: erroDaRpc(error.message) };
+  revalidar();
+  return data === "ok" ? { ok: true } : { erro: data === "valor_invalido" ? "Confira o valor e quem pagou." : mensagemCodigo(String(data)) };
 }

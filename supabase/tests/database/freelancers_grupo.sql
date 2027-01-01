@@ -5,7 +5,7 @@
 -- confere; reenviar não dobra; correção depois de conferido só avisa; desfazer tira o título.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(56);
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, aud, role) values
   ('00000000-0000-0000-0000-0000000e1001', 'gestora-fg@teste.local', 'x', now(), 'authenticated', 'authenticated'),
@@ -48,6 +48,13 @@ returns jsonb language sql as $$
       {"chave":"g4","pessoa":"p3","dia":"2027-01-08","data":"2027-01-08","tipo":"passagem","pix":2000,"dinheiro":0,"pagador":"luciane","comprovante":true,"diarias":[]},
       {"chave":"g5","pessoa":null,"dia":"2027-01-08","data":"2027-01-08","tipo":"reembolso","pix":5830,"dinheiro":0,"pagador":"luciane","comprovante":true,"diarias":[]}]'::jsonb) || p_troca
 $$;
+-- A sessão não lê os pagamentos do grupo: o teste busca o id como o servidor.
+create or replace function pg_temp.pag(p_chave text) returns uuid language sql security definer as $$ select id from public.freela_pagamentos where chave = p_chave $$;
+create or replace function pg_temp.conferir(p_dia date) returns jsonb language sql as $$
+  select public.freela_grupo_conferir_dia('org-fg-loja', p_dia, public.freela_grupo_marca_dia('org-fg-loja', p_dia)) $$;
+
+create or replace function pg_temp.freela(p_chave text) returns uuid language sql security definer as $$ select id from public.freelancers where unidade_id = 'org-fg-loja' and grupo_chave = p_chave $$;
+create or replace function pg_temp.diaria(p_chave text, p_dia date) returns uuid language sql security definer as $$ select id from public.freela_checkins where freelancer_id = pg_temp.freela(p_chave) and dia = p_dia $$;
 
 -- ── Acesso ──
 select ok(not has_function_privilege('authenticated', 'public.freela_grupo_receber(text,jsonb)', 'EXECUTE')
@@ -61,7 +68,8 @@ select ok(not has_table_privilege('authenticated', 'public.freela_pagamentos', '
 select is(public.freela_grupo_receber('org-fg-loja', pg_temp.foto()) ->> 'situacao', 'desligado', 'sem data de início não grava');
 select is((select count(*)::int from freela_checkins where unidade_id = 'org-fg-loja'), 0, 'e nada entrou');
 select throws_ok($$ update freela_configuracoes set grupo_desde = '2027-01-05' where unidade_id = 'org-fg-loja' $$, '23514', null, 'ligar exige as duas contas');
-update freela_configuracoes set grupo_desde = '2027-01-05', grupo_conta_pix_id = '00000000-0000-0000-0000-0000000e3001',
+select throws_ok($$ update freela_configuracoes set grupo_desde = '2027-01-05', grupo_conta_pix_id = '00000000-0000-0000-0000-0000000e3001', grupo_conta_dinheiro_id = '00000000-0000-0000-0000-0000000e3002' where unidade_id = 'org-fg-loja' $$, '23514', null, 'e o QR desligado');
+update freela_configuracoes set ativa = false, grupo_desde = '2027-01-05', grupo_conta_pix_id = '00000000-0000-0000-0000-0000000e3001',
   grupo_conta_dinheiro_id = '00000000-0000-0000-0000-0000000e3002' where unidade_id = 'org-fg-loja';
 select is(public.freela_grupo_receber('org-fg-loja', pg_temp.foto()) ->> 'situacao', 'ligado', 'ligado recebe');
 select is((select count(*)::int from freela_checkins where unidade_id = 'org-fg-loja' and origem = 'grupo' and estado = 'pendente'), 5, 'diárias entram aguardando conferência');
@@ -75,13 +83,16 @@ select is((select count(*)::int from fin_lancamentos where unidade_id = 'org-fg-
 
 -- ── Conferência ──
 select pg_temp.como('00000000-0000-0000-0000-0000000e1001');
-select is((select count(*)::int from freela_pagamentos), 5, 'a gestão da unidade vê');
-select throws_ok($$ select public.freela_grupo_conferir_dia('org-fg-loja', '2027-01-08') $$, '42501', 'sem_permissao', 'mas não confere');
+select is((select count(*)::int from freela_pagamentos) + (select count(*)::int from freela_checkins), 0, 'a gestão não lê o histórico por pessoa direto do banco');
+select throws_ok($$ select public.freela_recusar((select pg_temp.diaria('p1', '2027-01-08')), 'não veio') $$, '42501', 'sem_permissao', 'nem muda diária do grupo pela função do QR');
+select throws_ok($$ select public.freela_adicionar_manual('org-fg-loja', pg_temp.freela('p1'), public.freela_hoje()) $$, '23514', 'usa_grupo', 'nem lança diária à mão');
+select throws_ok($$ select public.freela_grupo_conferir_dia('org-fg-loja', '2027-01-08', null) $$, '42501', 'sem_permissao', 'mas não confere');
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002');
-select throws_ok($$ select public.freela_grupo_conferir_dia('org-fg-loja', '2027-01-08') $$, '42501', 'sem_permissao', 'master sem segundo fator não confere');
+select throws_ok($$ select public.freela_grupo_conferir_dia('org-fg-loja', '2027-01-08', null) $$, '42501', 'sem_permissao', 'master sem segundo fator não confere');
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
-select is(public.freela_grupo_conferir_dia('org-fg-loja', '2027-01-04') ->> 'codigo', 'antes_do_inicio', 'dia de antes do início é só registro');
-select is(public.freela_grupo_conferir_dia('org-fg-loja', '2027-01-08'), '{"codigo":"ok","diarias":2,"pagamentos":4}'::jsonb, 'confere o dia, menos a dúvida e o reembolso');
+select is(pg_temp.conferir('2027-01-04') ->> 'codigo', 'antes_do_inicio', 'dia de antes do início é só registro');
+select is(public.freela_grupo_conferir_dia('org-fg-loja', '2027-01-08', 'velha') ->> 'codigo', 'mudou_na_tela', 'valor que mudou depois de abrir a tela não é conferido');
+select is(pg_temp.conferir('2027-01-08'), '{"codigo":"ok","diarias":2,"pagamentos":4}'::jsonb, 'confere o dia, menos a dúvida e o reembolso');
 select pg_temp.servidor();
 select public.freela_sincronizar_titulos('org-fg-loja');
 select is((select count(*)::int from fin_lancamentos where unidade_id = 'org-fg-loja'), 0, 'a diária do grupo não gera título pela regra do QR');
@@ -105,19 +116,65 @@ select is((select count(*)::int from freela_pagamentos where chave = 'g5'), 0, '
 
 -- ── Desfazer ──
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
-select is(public.freela_grupo_desfazer_pagamento((select id from freela_pagamentos where chave = 'g3')), 'ok', 'master desfaz');
+select is(public.freela_grupo_desfazer_pagamento(pg_temp.pag('g3')), 'ok', 'master desfaz');
 select pg_temp.servidor();
 select public.freela_grupo_sincronizar('org-fg-loja');
 select is((select sum(p.valor) from fin_parcelas p where p.unidade_id = 'org-fg-loja'), 80.00, 'os dois títulos do Cleiton saíram');
 select is((select estado from freela_pagamentos where chave = 'g3'), 'pendente', 'e o pagamento volta a aguardar');
 insert into fin_fechamentos (unidade_id, competencia, fechado, atualizado_por) values ('org-fg-loja', '2027-01-01', true, '00000000-0000-0000-0000-0000000e1002');
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
-select is(public.freela_grupo_desfazer_pagamento((select id from freela_pagamentos where chave = 'g1')), 'ok', 'em mês fechado o pedido é aceito, mas não tira a despesa');
+select is(public.freela_grupo_desfazer_pagamento(pg_temp.pag('g1')), 'ok', 'em mês fechado o pedido é aceito, mas não tira a despesa');
 select pg_temp.servidor();
 select public.freela_grupo_sincronizar('org-fg-loja');
 select is((select estado || ' ' || aviso from freela_pagamentos where chave = 'g1'), 'conferido mes_fechado', 'mês fechado não desfaz');
 select is((select sum(p.valor) from fin_parcelas p where p.unidade_id = 'org-fg-loja'), 80.00, 'e a despesa fica');
 select is((select count(*)::int from freelancers where unidade_id = 'org-fg-loja' and whatsapp is null and situacao = 'ativo'), 3, 'quem vem do grupo entra sem WhatsApp');
+
+
+-- ── Conciliação: desfazer um não trava os outros ──
+update fin_fechamentos set fechado = false where unidade_id = 'org-fg-loja';
+create table public.fg_prende (baixa_id uuid references public.fin_baixas(id));
+insert into public.fg_prende select b.id from fin_baixas b join fin_parcelas pa on pa.id = b.parcela_id join freela_pagamento_titulos t on t.lancamento_id = pa.lancamento_id where t.pagamento_id = pg_temp.pag('g1');
+select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
+select public.freela_grupo_desfazer_pagamento(pg_temp.pag('g1'));
+select public.freela_grupo_desfazer_pagamento(pg_temp.pag('g4'));
+select pg_temp.servidor();
+select lives_ok($$ select public.freela_grupo_sincronizar('org-fg-loja') $$, 'título preso a outro registro não derruba o lote');
+select is((select string_agg(chave || ' ' || estado || ' ' || coalesce(aviso, '-'), ', ' order by chave) from freela_pagamentos where chave in ('g1', 'g4')), 'g1 conferido conciliado, g4 pendente -', 'o preso fica, o outro desfaz');
+
+-- ── Correção do grupo, possível dobro e valor a descontar ──
+select ok((select mudou from freela_pagamentos where chave = 'g3'), 'desfeito com correção pendente continua avisado');
+select public.freela_grupo_receber('org-fg-loja', pg_temp.foto(jsonb_build_object('pagamentos', '[
+  {"chave":"g1","pessoa":"p1","dia":"2027-01-08","data":"2027-01-09","tipo":"freela","pix":0,"dinheiro":7000,"pagador":"luciane","comprovante":false,"diarias":[{"dia":"2027-01-08","meio":"dinheiro","valor":7000}]},
+  {"chave":"g6","pessoa":"p2","dia":"2027-01-07","data":"2027-01-07","tipo":"freela","pix":17000,"dinheiro":0,"pagador":"luciane","comprovante":true,"a_descontar":2000,"alerta_com":"g7","diarias":[{"dia":"2027-01-07","meio":"pix","valor":15000},{"dia":"2027-01-08","meio":"dinheiro","valor":0}]},
+  {"chave":"g7","pessoa":"p2","dia":"2027-01-08","data":"2027-01-08","tipo":"freela","pix":17000,"dinheiro":0,"pagador":"forcepay","comprovante":false,"a_descontar":0,"alerta_com":"g6","diarias":[]}]'::jsonb)));
+select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
+select is(pg_temp.conferir('2027-01-07') ->> 'pagamentos', '0', 'possível dobro em aberto não é conferido');
+select is(public.freela_grupo_resolver_alerta(pg_temp.pag('g7')), 'ok', 'a Zatti resolve');
+select is(pg_temp.conferir('2027-01-07') ->> 'pagamentos', '1', 'e aí confere, com os 20 a descontar de fora');
+select pg_temp.servidor();
+select public.freela_grupo_sincronizar('org-fg-loja');
+select is((select sum(t.valor) from freela_pagamento_titulos t where t.pagamento_id = pg_temp.pag('g6')), 150.00, 'a despesa é só a diária, sem o que foi pago a mais');
+
+-- ── Pago direto registrado pela Zatti ──
+select pg_temp.como('00000000-0000-0000-0000-0000000e1001');
+select throws_ok($$ select public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p2'), public.freela_hoje(), 300, 'forcepay', '[]'::jsonb) $$, '42501', 'sem_permissao', 'a gestão não registra');
+select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
+select is(public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p2'), '2027-01-01', 300, 'forcepay', '[]'::jsonb), 'dia_invalido', 'nada antes do início');
+select pg_temp.servidor();
+-- A data do extrato não pode ser futura: o início volta para o teste valer em qualquer dia.
+update freela_configuracoes set grupo_desde = '2026-12-01' where unidade_id = 'org-fg-loja';
+select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
+select is(public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p2'), '2026-12-31', 100, 'forcepay', '[{"dia":"2027-01-08","valor":150}]'::jsonb), 'dias_invalidos', 'diárias não passam do valor pago');
+select is(public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p2'), '2026-12-31', 150, 'forcepay', '[{"dia":"2027-01-08","valor":150}]'::jsonb), 'ok', 'registra e fecha a diária');
+select is(public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p2'), '2026-12-31', 150, 'forcepay', '[]'::jsonb), 'ja_registrado', 'duas vezes, não');
+select pg_temp.servidor();
+select public.freela_grupo_sincronizar('org-fg-loja');
+select is((select count(*)::int from freela_pagamento_titulos where pagamento_id = pg_temp.pag('h1')), 0, 'sem despesa: já vem do extrato');
+create temp table fg_volta as select public.freela_grupo_receber('org-fg-loja', pg_temp.foto()) as r;
+select is((select r -> 'diretos' -> 0 ->> 'valor' from fg_volta), '15000', 'e volta para o Vini, em centavos');
+select is((select r -> 'resolvidos' from fg_volta), '["g6"]'::jsonb, 'com os alertas resolvidos que ainda existem');
+select ok(not (select mudou from freela_pagamentos where chave = 'h1'), 'a foto do grupo não mexe no que a Zatti registrou');
 
 select * from finish();
 rollback;
