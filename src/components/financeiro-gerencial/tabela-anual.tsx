@@ -295,7 +295,7 @@ export function TabelaAnualBloco({
           </thead>
           <tbody>
             {linhas.map((linha) => (
-              <LinhaTabelaAnual key={linha.id} linha={linha} expandidas={expandidas} alternar={alternar} visiveis={visiveis} />
+              <LinhaTabelaAnual key={linha.id} linha={linha} expandidas={expandidas} alternar={alternar} visiveis={visiveis} nomeCompleto={somenteMes !== null} />
             ))}
           </tbody>
         </table>
