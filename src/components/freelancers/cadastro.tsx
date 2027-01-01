@@ -25,7 +25,7 @@ export function CadastroFreelancers({ freelancers, podeEditar }: { freelancers: 
     const digitos = busca.replace(/\D/g, "");
     if (!t) return freelancers;
     return freelancers.filter(
-      (f) => normalizarBusca(f.nome).includes(t) || normalizarBusca(f.funcao ?? "").includes(t) || (digitos.length >= 3 && f.whatsapp.includes(digitos)),
+      (f) => normalizarBusca(f.nome).includes(t) || normalizarBusca(f.funcao ?? "").includes(t) || (digitos.length >= 3 && (f.whatsapp ?? "").includes(digitos)),
     );
   }, [freelancers, busca]);
 
@@ -68,7 +68,7 @@ export function CadastroFreelancers({ freelancers, podeEditar }: { freelancers: 
                     {f.nome}
                   </td>
                   <td className="px-3 py-2">{f.funcao ?? "-"}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{formatarWhatsapp(f.whatsapp)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{formatarWhatsapp(f.whatsapp) || "Veio do grupo"}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{f.diaria !== null ? formatarReais(f.diaria) : "Padrão da unidade"}</td>
                   <td className="px-3 py-2">
                     <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${ROTULO_SITUACAO[f.situacao].classe}`}>
@@ -77,9 +77,13 @@ export function CadastroFreelancers({ freelancers, podeEditar }: { freelancers: 
                   </td>
                   {podeEditar && (
                     <td className="px-3 py-2 text-center">
-                      <button type="button" onClick={() => setEditando(f)} className="rounded-md border border-cinza-claro px-3 py-1.5 text-xs font-semibold text-azul-noite">
-                        Editar
-                      </button>
+                      {f.doGrupo ? (
+                        <span className="text-xs text-cinza-medio">Corrija no grupo</span>
+                      ) : (
+                        <button type="button" onClick={() => setEditando(f)} className="rounded-md border border-cinza-claro px-3 py-1.5 text-xs font-semibold text-azul-noite">
+                          Editar
+                        </button>
+                      )}
                     </td>
                   )}
                 </tr>

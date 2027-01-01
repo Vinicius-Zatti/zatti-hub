@@ -10,6 +10,8 @@ describe("ehRotaPublica", () => {
     expect(ehRotaPublica("/avaliar/dom-quixote/salao")).toBe(true);
     expect(ehRotaPublica("/freela/lucaskinhas-pinhal")).toBe(true);
     expect(ehRotaPublica("/freelancers")).toBe(false);
+    expect(ehRotaPublica("/api/freelancers/grupo")).toBe(true);
+    expect(ehRotaPublica("/freelancers/grupo")).toBe(false);
     expect(ehRotaPublica("/api/avaliacoes/alertas")).toBe(true);
   });
 

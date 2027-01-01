@@ -17,11 +17,14 @@ export const FUNCOES_SUGERIDAS = ["Garçom", "Cozinha", "Chapeiro", "Pizzaiolo",
 export type Freelancer = {
   id: string;
   nome: string;
-  whatsapp: string;
+  /** Nulo = veio do grupo do WhatsApp, sem número cadastrado. */
+  whatsapp: string | null;
   funcao: string | null;
   diaria: number | null;
   situacao: SituacaoFreelancer;
   criadoPeloQr: boolean;
+  /** Cadastro lido do grupo: nome e função se corrigem no grupo, não na tela. */
+  doGrupo: boolean;
 };
 
 export type Checkin = {
@@ -32,10 +35,14 @@ export type Checkin = {
   situacaoFreelancer: SituacaoFreelancer;
   /** Diária do cadastro (nula = padrão da unidade). */
   diariaCadastro: number | null;
-  whatsapp: string;
+  whatsapp: string | null;
   dia: string;
   entradaEm: string;
-  origem: "qr" | "manual";
+  origem: "qr" | "manual" | "grupo";
+  /** Só do grupo: valor escrito na lista, antes da conferência. */
+  valorInformado: number | null;
+  grupoDuvida: boolean;
+  grupoMudou: boolean;
   nomeDigitado: string | null;
   aparelhoRepetido: boolean;
   estado: EstadoCheckin;
@@ -50,7 +57,8 @@ export type Checkin = {
 };
 
 /** "5516999990001" -> "(16) 99999-0001". */
-export function formatarWhatsapp(numero: string): string {
+export function formatarWhatsapp(numero: string | null): string {
+  if (!numero) return "";
   const d = numero.replace(/\D/g, "").replace(/^55/, "");
   if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
   if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
@@ -126,7 +134,9 @@ export const DICAS = {
 } as const;
 
 /** Onde a diária está no Financeiro, em linguagem simples. */
-export function situacaoTitulo(c: Pick<Checkin, "estado" | "lancamentoId" | "tituloGeradoEm" | "tituloAviso" | "pagoNoCaixa" | "tituloARemover">): string {
+export function situacaoTitulo(c: Pick<Checkin, "estado" | "lancamentoId" | "tituloGeradoEm" | "tituloAviso" | "pagoNoCaixa" | "tituloARemover"> & { origem?: Checkin["origem"] }): string {
+  // Diária do grupo não gera título: a despesa nasce do pagamento conferido.
+  if (c.origem === "grupo" && c.estado !== "recusado") return c.estado === "pendente" ? "Aguardando conferência" : "A despesa vem do pagamento";
   if (c.estado === "pendente") return c.tituloARemover ? "Tirando o título do Contas a Pagar" : "Aguardando conferência";
   if (c.estado === "recusado") return "Recusado, sem título";
   if (c.lancamentoId) {
@@ -175,6 +185,7 @@ export function mensagemCodigo(codigo: string): string {
     aguarde: "O título anterior ainda está saindo do Contas a Pagar. Recarregue a página e tente de novo.",
     dia_invalido: "Escolha um dia de hoje até 31 dias atrás.",
     ja_existe: "Essa pessoa já tem diária nesse dia.",
+    antes_do_inicio: "Esse dia é de antes do início dos lançamentos: fica só como registro.",
   };
   return mapa[codigo] ?? "Não foi possível salvar. Tente de novo.";
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CampoBusca } from "@/components/campo-busca";
 import { CampoNumero } from "@/components/campo-numero";
@@ -35,7 +36,7 @@ function casaBusca(c: Checkin, termo: string): boolean {
     normalizarBusca(c.nome).includes(t) ||
     normalizarBusca(c.nomeDigitado ?? "").includes(t) ||
     normalizarBusca(c.funcao ?? "").includes(t) ||
-    (digitos.length >= 3 && c.whatsapp.includes(digitos))
+    (digitos.length >= 3 && (c.whatsapp ?? "").includes(digitos))
   );
 }
 
@@ -83,7 +84,7 @@ export function TabelaCheckins({
                 return (
                   <tr key={c.id} className="border-b border-cinza-claro align-top last:border-0">
                     {mostrarDia && <td className="px-3 py-2 whitespace-nowrap">{formatarDataBr(c.dia)}</td>}
-                    <td className="px-3 py-2 whitespace-nowrap">{c.origem === "manual" ? "À mão" : horaBrasil(c.entradaEm)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{c.origem === "manual" ? "À mão" : c.origem === "grupo" ? "Grupo" : horaBrasil(c.entradaEm)}</td>
                     <td className="max-w-[260px] px-3 py-2">
                       <p className="truncate font-semibold text-azul-noite" title={c.nome}>
                         {c.nome}
@@ -105,10 +106,14 @@ export function TabelaCheckins({
                       {c.estado !== "pendente" && c.conferidoPorNome && <p className="mt-1 text-xs text-cinza-medio">por {c.conferidoPorNome}</p>}
                       {c.motivoRecusa && <p className="mt-1 text-xs text-cinza-medio">{c.motivoRecusa}</p>}
                     </td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap">{c.valor !== null ? formatarReais(c.valor) : "-"}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap">{c.valor !== null ? formatarReais(c.valor) : c.valorInformado !== null ? formatarReais(c.valorInformado) : "-"}</td>
                     <td className="max-w-[240px] px-3 py-2 text-xs text-cinza">{situacaoTitulo(c)}</td>
                     <td className="px-3 py-2 text-center">
-                      {podeEditar ? (
+                      {c.origem === "grupo" ? (
+                        <Link href={`/freelancers/grupo?dia=${c.dia}`} className="text-xs font-semibold text-azul-noite underline">
+                          Ver o dia
+                        </Link>
+                      ) : podeEditar ? (
                         <button
                           type="button"
                           onClick={() => setAberto(c)}
@@ -170,7 +175,7 @@ function ModalConferencia({ checkin: c, diariaPadrao, onFechar }: { checkin: Che
       <div className="flex flex-col gap-4">
         <div>
           <p className="text-xs text-cinza-medio">
-            {formatarDataBr(c.dia)} · {c.origem === "manual" ? "lançado à mão" : `check-in às ${horaBrasil(c.entradaEm)}`}
+            {formatarDataBr(c.dia)} · {c.origem === "manual" ? "lançado à mão" : c.origem === "grupo" ? "lido do grupo" : `check-in às ${horaBrasil(c.entradaEm)}`}
           </p>
           <h2 className="font-display text-2xl font-bold text-azul-noite">{c.nome}</h2>
           <p className="text-sm text-cinza">{[c.funcao, formatarWhatsapp(c.whatsapp)].filter(Boolean).join(" · ")}</p>

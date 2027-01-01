@@ -11,15 +11,21 @@ const DIA = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Histórico: diárias de um período (padrão: do dia 1 do mês até hoje), com os totais. Pendente
  * de outro dia também se confere por aqui. */
-export default async function FreelancersHistoricoPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+export default async function FreelancersHistoricoPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; pessoa?: string; funcao?: string }> }) {
   const acesso = await requireFreelancers();
   const params = await searchParams;
   const hoje = hojeIsoBrasil();
   const ate = params.ate && DIA.test(params.ate) && params.ate <= hoje ? params.ate : hoje;
   const de = params.de && DIA.test(params.de) && params.de <= ate ? params.de : `${ate.slice(0, 8)}01`;
-  const [{ checkins, cortado }, configuracao] = await Promise.all([listarCheckins(acesso, de, ate), carregarConfiguracao(acesso)]);
+  const [{ checkins: doPeriodo, cortado }, configuracao] = await Promise.all([listarCheckins(acesso, de, ate), carregarConfiguracao(acesso)]);
+  // Opções tiradas do próprio período; o que não existe mais é ignorado.
+  const pessoas = [...new Map(doPeriodo.map((c) => [c.freelancerId, c.nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+  const funcoes = [...new Set(doPeriodo.flatMap((c) => (c.funcao ? [c.funcao] : [])))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const pessoa = pessoas.some(([id]) => id === params.pessoa) ? params.pessoa : "";
+  const funcao = funcoes.includes(params.funcao ?? "") ? params.funcao : "";
+  const checkins = doPeriodo.filter((c) => (!pessoa || c.freelancerId === pessoa) && (!funcao || c.funcao === funcao));
   const podeEditar = temPermissao(acesso, "freelancers", "editar");
-  const semTitulo = checkins.filter((c) => c.estado === "conferido" && !c.lancamentoId && !c.tituloGeradoEm).length;
+  const semTitulo = checkins.filter((c) => c.origem !== "grupo" && c.estado === "conferido" && !c.lancamentoId && !c.tituloGeradoEm).length;
   const campo = "rounded-md border border-cinza-claro bg-branco px-3 py-2 text-base sm:text-sm";
 
   return (
@@ -37,11 +43,34 @@ export default async function FreelancersHistoricoPage({ searchParams }: { searc
           Até
           <input type="date" name="ate" defaultValue={ate} max={hoje} className={campo} />
         </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold text-azul-noite">
+          Pessoa
+          <select name="pessoa" defaultValue={pessoa} className={campo}>
+            <option value="">Todas</option>
+            {pessoas.map(([id, nome]) => (
+              <option key={id} value={id}>
+                {nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold text-azul-noite">
+          Função
+          <select name="funcao" defaultValue={funcao} className={campo}>
+            <option value="">Todas</option>
+            {funcoes.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="submit" className="rounded-md bg-azul-noite px-4 py-2 text-sm font-semibold text-branco">
-          Mostrar este período
+          Mostrar com estes filtros
         </button>
       </form>
-      <ResumoFreelancers resumo={resumoDoDia(checkins)} periodo="periodo" />
+      {/* "Pago pelo caixa" e "A pagar" são do QR; no grupo, quem diz é a tela do dia. */}
+      {!configuracao?.grupoDesde && <ResumoFreelancers resumo={resumoDoDia(checkins)} periodo="periodo" />}
       {cortado && <p className="text-sm font-semibold text-ambar">O período tem mais de {LIMITE_CHECKINS} diárias. Diminua as datas para ver todas.</p>}
       {podeEditar && semTitulo > 0 && <LancarPendentes quantidade={semTitulo} />}
       <TabelaCheckins checkins={checkins} diariaPadrao={configuracao?.diariaPadrao ?? null} podeEditar={podeEditar} mostrarDia />

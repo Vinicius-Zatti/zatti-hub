@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { temPermissao } from "@/lib/acesso";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { carregarConfiguracao, listarCheckins, listarFreelancers } from "@/lib/freelancers/servidor";
@@ -19,6 +20,7 @@ export default async function FreelancersHojePage() {
       </div>
     );
   }
+  if (configuracao.grupoDesde) redirect("/freelancers/grupo");
   const hoje = hojeIsoBrasil();
   const [{ checkins }, freelancers] = await Promise.all([listarCheckins(acesso, hoje, hoje), listarFreelancers(acesso)]);
 

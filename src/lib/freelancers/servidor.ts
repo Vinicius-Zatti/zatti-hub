@@ -27,13 +27,17 @@ export type ConfiguracaoFreela = {
   diariaPadrao: number | null;
   contaCaixaId: string | null;
   ativa: boolean;
+  /** Ligado = as diárias vêm do grupo do WhatsApp, com despesa só deste dia em diante. */
+  grupoDesde: string | null;
+  grupoContaPixId: string | null;
+  grupoContaDinheiroId: string | null;
 };
 
 export async function carregarConfiguracao(acesso: AcessoAtual): Promise<ConfiguracaoFreela | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("freela_configuracoes")
-    .select("slug, diaria_padrao, conta_caixa_id, ativa")
+    .select("slug, diaria_padrao, conta_caixa_id, ativa, grupo_desde, grupo_conta_pix_id, grupo_conta_dinheiro_id")
     .eq("unidade_id", acesso.unidadeId)
     .maybeSingle();
   if (error) {
@@ -41,18 +45,27 @@ export async function carregarConfiguracao(acesso: AcessoAtual): Promise<Configu
     throw new Error("Não foi possível ler a configuração dos freelancers.");
   }
   if (!data) return null;
-  const c = data as { slug: string; diaria_padrao: number | string | null; conta_caixa_id: string | null; ativa: boolean };
-  return { slug: c.slug, diariaPadrao: c.diaria_padrao === null ? null : Number(c.diaria_padrao), contaCaixaId: c.conta_caixa_id, ativa: c.ativa };
+  const c = data as { slug: string; diaria_padrao: number | string | null; conta_caixa_id: string | null; ativa: boolean; grupo_desde: string | null; grupo_conta_pix_id: string | null; grupo_conta_dinheiro_id: string | null };
+  return {
+    slug: c.slug,
+    diariaPadrao: c.diaria_padrao === null ? null : Number(c.diaria_padrao),
+    contaCaixaId: c.conta_caixa_id,
+    ativa: c.ativa,
+    grupoDesde: c.grupo_desde,
+    grupoContaPixId: c.grupo_conta_pix_id,
+    grupoContaDinheiroId: c.grupo_conta_dinheiro_id,
+  };
 }
 
 type LinhaFreelancer = {
   id: string;
   nome: string;
-  whatsapp: string;
+  whatsapp: string | null;
   funcao: string | null;
   diaria: number | string | null;
   situacao: SituacaoFreelancer;
   criado_por: string | null;
+  grupo_chave: string | null;
 };
 
 function paraFreelancer(f: LinhaFreelancer): Freelancer {
@@ -63,7 +76,8 @@ function paraFreelancer(f: LinhaFreelancer): Freelancer {
     funcao: f.funcao,
     diaria: f.diaria === null ? null : Number(f.diaria),
     situacao: f.situacao,
-    criadoPeloQr: f.criado_por === null,
+    criadoPeloQr: f.criado_por === null && f.grupo_chave === null,
+    doGrupo: f.grupo_chave !== null,
   };
 }
 
@@ -71,7 +85,7 @@ export async function listarFreelancers(acesso: AcessoAtual): Promise<Freelancer
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("freelancers")
-    .select("id, nome, whatsapp, funcao, diaria, situacao, criado_por")
+    .select("id, nome, whatsapp, funcao, diaria, situacao, criado_por, grupo_chave")
     .eq("unidade_id", acesso.unidadeId)
     .order("nome")
     .limit(2000);
@@ -84,7 +98,10 @@ type LinhaCheckin = {
   freelancer_id: string;
   dia: string;
   entrada_em: string;
-  origem: "qr" | "manual";
+  origem: "qr" | "manual" | "grupo";
+  valor_informado: number | string | null;
+  grupo_duvida: boolean;
+  grupo_mudou: boolean;
   nome_digitado: string | null;
   aparelho_repetido: boolean;
   estado: EstadoCheckin;
@@ -108,7 +125,7 @@ export async function listarCheckins(acesso: AcessoAtual, desde: string, ate: st
   const { data, error } = await supabase
     .from("freela_checkins")
     .select(
-      "id, freelancer_id, dia, entrada_em, origem, nome_digitado, aparelho_repetido, estado, valor, pago_no_caixa, motivo_recusa, conferido_por, lancamento_id, titulo_gerado_em, titulo_a_remover, titulo_aviso, freelancers(id, nome, whatsapp, funcao, diaria, situacao, criado_por)",
+      "id, freelancer_id, dia, entrada_em, origem, nome_digitado, aparelho_repetido, estado, valor, pago_no_caixa, motivo_recusa, conferido_por, lancamento_id, titulo_gerado_em, titulo_a_remover, titulo_aviso, valor_informado, grupo_duvida, grupo_mudou, freelancers(id, nome, whatsapp, funcao, diaria, situacao, criado_por, grupo_chave)",
     )
     .eq("unidade_id", acesso.unidadeId)
     .gte("dia", desde)
@@ -131,10 +148,13 @@ export async function listarCheckins(acesso: AcessoAtual, desde: string, ate: st
       funcao: l.freelancers?.funcao ?? null,
       situacaoFreelancer: l.freelancers?.situacao ?? "ativo",
       diariaCadastro: l.freelancers?.diaria == null ? null : Number(l.freelancers.diaria),
-      whatsapp: l.freelancers?.whatsapp ?? "",
+      whatsapp: l.freelancers?.whatsapp ?? null,
       dia: l.dia,
       entradaEm: l.entrada_em,
       origem: l.origem,
+      valorInformado: l.valor_informado === null ? null : Number(l.valor_informado),
+      grupoDuvida: l.grupo_duvida,
+      grupoMudou: l.grupo_mudou,
       nomeDigitado: l.nome_digitado,
       aparelhoRepetido: l.aparelho_repetido,
       estado: l.estado,
@@ -152,7 +172,7 @@ export async function listarCheckins(acesso: AcessoAtual, desde: string, ate: st
 
 /** Nome de quem conferiu (perfis não é legível pela sessão de todo mundo). Só ids que já vieram
  * dos check-ins que a sessão leu. */
-async function nomesDeQuemConferiu(acesso: AcessoAtual, ids: (string | null)[]): Promise<Map<string, string>> {
+export async function nomesDeQuemConferiu(acesso: AcessoAtual, ids: (string | null)[]): Promise<Map<string, string>> {
   const unicos = [...new Set(ids.filter((i): i is string => !!i))];
   if (unicos.length === 0) return new Map();
   if (acesso.usuarioNome && unicos.length === 1 && unicos[0] === acesso.userId) return new Map([[acesso.userId, acesso.usuarioNome]]);

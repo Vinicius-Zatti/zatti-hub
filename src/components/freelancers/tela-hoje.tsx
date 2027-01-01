@@ -50,7 +50,7 @@ function ModalManual({ freelancers, hoje, onFechar }: { freelancers: Freelancer[
   const [dia, setDia] = useState(hoje);
   const [erro, setErro] = useState<string | null>(null);
   const opcoes = freelancers
-    .filter((f) => f.situacao !== "inativo")
+    .filter((f) => f.situacao !== "inativo" && !f.doGrupo)
     .map((f) => ({ id: f.id, label: `${f.nome}${f.funcao ? ` (${f.funcao})` : ""} - ${formatarWhatsapp(f.whatsapp)}` }));
 
   return (

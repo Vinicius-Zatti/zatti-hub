@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { mensagemSemEdicao } from "@/lib/acesso";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { sincronizarTitulos } from "@/lib/freelancers/servidor";
+import { sincronizarGrupo } from "@/lib/freelancers/grupo-servidor";
 import { diariaValida, mensagemCodigo, normalizarWhatsapp } from "@/lib/freelancers/regras";
 
 // Freelancers (gestão e quem o dono liberou). Tudo que grava vai pela sessão da pessoa, nas RPCs
@@ -161,4 +162,33 @@ export async function lancarPendentesAction(): Promise<Resultado> {
   await sincronizarTitulos(acesso.unidadeId);
   revalidar();
   return { ok: true };
+}
+
+// ── Diárias e pagamentos que vêm do grupo (01/01/2027): só a Zatti confere ──
+
+/** Confere o dia inteiro. Devolve o que entrou e quanto ainda espera resposta no grupo. */
+export async function conferirDiaGrupoAction(dia: string): Promise<{ ok: true; diarias: number; pagamentos: number } | { erro: string }> {
+  const { acesso, bloqueio } = await acessoEditar();
+  if (bloqueio) return { erro: bloqueio };
+  if (acesso.role !== "master") return { erro: mensagemCodigo("sem_permissao") };
+  if (!DIA.test(dia)) return { erro: mensagemCodigo("dia_invalido") };
+  const { data, error } = await (await createClient()).rpc("freela_grupo_conferir_dia", { p_unidade_id: acesso.unidadeId, p_dia: dia });
+  if (error) return { erro: erroDaRpc(error.message) };
+  const r = data as { codigo: string; diarias?: number; pagamentos?: number };
+  if (r.codigo !== "ok") return { erro: mensagemCodigo(r.codigo) };
+  await sincronizarGrupo(acesso.unidadeId);
+  revalidar();
+  return { ok: true, diarias: r.diarias ?? 0, pagamentos: r.pagamentos ?? 0 };
+}
+
+export async function desfazerPagamentoGrupoAction(pagamentoId: string): Promise<Resultado> {
+  const { acesso, bloqueio } = await acessoEditar();
+  if (bloqueio) return { erro: bloqueio };
+  if (acesso.role !== "master") return { erro: mensagemCodigo("sem_permissao") };
+  if (!UUID.test(pagamentoId)) return { erro: mensagemCodigo("nao_encontrado") };
+  const { data, error } = await (await createClient()).rpc("freela_grupo_desfazer_pagamento", { p_pagamento_id: pagamentoId });
+  if (error) return { erro: erroDaRpc(error.message) };
+  await sincronizarGrupo(acesso.unidadeId);
+  revalidar();
+  return data === "ok" ? { ok: true } : { erro: mensagemCodigo(String(data)) };
 }
