@@ -38,7 +38,7 @@ export function TotaisPorFuncao({ totais }: { totais: ReturnType<typeof totaisPo
               <td className="px-3 py-2 whitespace-nowrap text-azul-noite">{formatarDataBr(t.dia)}</td>
               <td className="px-3 py-2">{t.funcao}</td>
               <td className="px-3 py-2 text-right">{t.freelas}</td>
-              <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(t.custo)}</td>
+              <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(t.custo)}{t.faltam > 0 && <span className="block text-xs font-semibold text-ambar">parcial, {t.faltam === 1 ? "falta 1 valor" : `faltam ${t.faltam} valores`}</span>}</td>
             </tr>
           ))}
         </tbody>

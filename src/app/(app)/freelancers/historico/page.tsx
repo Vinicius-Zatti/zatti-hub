@@ -3,7 +3,7 @@ import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { carregarConfiguracao, listarCheckins, LIMITE_CHECKINS } from "@/lib/freelancers/servidor";
 import { hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { resumoDoDia } from "@/lib/freelancers/regras";
-import { totaisPorDiaEFuncao } from "@/lib/freelancers/grupo";
+import { nomeComSetor, totaisPorDiaEFuncao } from "@/lib/freelancers/grupo";
 import { TotaisPorFuncao } from "@/components/freelancers/totais-grupo";
 import { ResumoFreelancers } from "@/components/freelancers/resumo";
 import { TabelaCheckins } from "@/components/freelancers/tabela-checkins";
@@ -28,7 +28,7 @@ export default async function FreelancersHistoricoPage({ searchParams }: { searc
   const soTotais = Boolean(configuracao?.grupoDesde) && !acesso.titularFinanceiro;
   // Opções tiradas do próprio período; o que não existe mais é ignorado.
   // Filtro por pessoa é quase a frequência: só Vinícius.
-  const pessoas = !acesso.titularFinanceiro ? [] : [...new Map(doPeriodo.map((c) => [c.freelancerId, c.origem === "grupo" && c.funcao ? `${c.nome} (${c.funcao})` : c.nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+  const pessoas = !acesso.titularFinanceiro ? [] : [...new Map(doPeriodo.map((c) => [c.freelancerId, c.origem === "grupo" ? nomeComSetor(c) : c.nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
   const funcoes = [...new Set(doPeriodo.flatMap((c) => (c.funcao ? [c.funcao] : [])))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const pessoa = pessoas.some(([id]) => id === params.pessoa) ? params.pessoa : "";
   const funcao = funcoes.includes(params.funcao ?? "") ? params.funcao : "";

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { carregarConfiguracao, listarCheckins } from "@/lib/freelancers/servidor";
 import { listarPagamentosGrupo } from "@/lib/freelancers/grupo-servidor";
-import { dobrosEmAberto, pagoDaDiaria, ROTULO_TIPO, saiuSemLancar, situacaoPagamento, totaisPorDiaEFuncao, totalPagamento, valorDaDiaria } from "@/lib/freelancers/grupo";
+import { dobrosEmAberto, faltaDaDiaria, nomeComSetor, pagoDaDiaria, pagoSemDizerOsDias, ROTULO_TIPO, saiuSemLancar, situacaoPagamento, totaisDoDia, totaisPorDiaEFuncao, totalPagamento, valorDaDiaria } from "@/lib/freelancers/grupo";
 import { formatarReais } from "@/lib/freelancers/regras";
 import { createClient } from "@/lib/supabase/server";
 import { listarContasFinanceirasComSaldos } from "@/lib/banco/financeiro-gerencial";
@@ -53,6 +53,7 @@ export default async function FreelancersGrupoPage({ searchParams }: { searchPar
     funcao: c.funcao,
     valor: valorDaDiaria(c),
     pago: pagoDaDiaria(c, pagamentos),
+    ...faltaDaDiaria(c, pagamentos),
     situacao: c.estado === "recusado" ? "Recusada" : c.grupoDuvida ? "Esperando resposta no grupo" : c.estado === "conferido" ? "Conferida" : "Aguardando conferência",
     mudou: c.grupoMudou,
   }));
@@ -73,9 +74,12 @@ export default async function FreelancersGrupoPage({ searchParams }: { searchPar
   }));
   const aguardando = doDia.filter((c) => c.estado === "pendente" && !c.grupoDuvida && c.valorInformado !== null).length + pagamentos.filter((p) => p.dia === dia && !p.mudou && situacaoPagamento(p) === "Aguardando conferência").length;
   // Diárias em aberto: só para a Zatti registrar o que o grupo não mostra.
-  const abertas = !ehZatti ? [] : (await listarCheckins(acesso, configuracao.grupoDesde, hoje, true)).checkins.flatMap((c) => {
-    const falta = Math.round(((valorDaDiaria(c) ?? 0) - pagoDaDiaria(c, pagamentos)) * 100) / 100;
-    return falta > 0 ? [{ freelancerId: c.freelancerId, nome: c.funcao ? `${c.nome} (${c.funcao})` : c.nome, dia: c.dia, falta }] : [];
+  const todas = ehZatti ? (await listarCheckins(acesso, configuracao.grupoDesde, hoje, true)).checkins : [];
+  const semDias = pagoSemDizerOsDias(todas, pagamentos);
+  const abertas = todas.flatMap((c) => {
+    // "PG" na lista já foi pago e fica de fora. O que pode estar pago entra com aviso.
+    const falta = c.marcadaPaga ? 0 : Math.round(((valorDaDiaria(c) ?? 0) - pagoDaDiaria(c, pagamentos)) * 100) / 100;
+    return falta > 0 ? [{ freelancerId: c.freelancerId, nome: nomeComSetor(c), dia: c.dia, falta, semDias: semDias.get(c.freelancerId) ?? 0 }] : [];
   });
 
   return (
@@ -107,7 +111,7 @@ export default async function FreelancersGrupoPage({ searchParams }: { searchPar
         </div>
       )}
       {ehZatti && <DobrosEmAberto dobros={dobrosEmAberto(pagamentos)} />}
-      <DiaGrupo dia={dia} desde={configuracao.grupoDesde} marca={marca} diarias={diarias} pagamentos={pagosNoDia} aguardando={aguardando} podeConferir={ehZatti} />
+      <DiaGrupo dia={dia} desde={configuracao.grupoDesde} marca={marca} diarias={diarias} totais={totaisDoDia(dia, doDia, pagamentos)} pagamentos={pagosNoDia} aguardando={aguardando} podeConferir={ehZatti} />
       {ehZatti && <RegistrarDireto abertas={abertas} desde={configuracao.grupoDesde} hoje={hoje} />}
     </div>
   );

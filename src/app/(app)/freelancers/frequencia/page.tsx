@@ -63,13 +63,13 @@ export default async function FreelancersFrequenciaPage({ searchParams }: { sear
               {pessoas.map((p) => (
                 <tr key={p.freelancerId} className="border-b border-cinza-claro last:border-0">
                   <td className="max-w-[220px] truncate px-3 py-2 font-semibold text-azul-noite" title={p.nome}>{p.nome}</td>
-                  <td className="px-3 py-2">{p.funcao ?? "-"}</td>
+                  <td className="px-3 py-2">{p.funcao ?? "A confirmar"}</td>
                   <td className="px-3 py-2 text-right font-semibold">{p.dias}</td>
                   {ORDEM.map((n) => (
                     <td key={n} className="px-3 py-2 text-right">{p.porSemana[n] || "-"}</td>
                   ))}
                   <td className="px-3 py-2 whitespace-nowrap">{formatarDataBr(p.ultimo)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(p.total)}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(p.total)}{p.faltam > 0 && <span className="block text-xs font-semibold text-ambar">parcial, {p.faltam === 1 ? "falta 1 valor" : `faltam ${p.faltam} valores`}</span>}</td>
                 </tr>
               ))}
             </tbody>

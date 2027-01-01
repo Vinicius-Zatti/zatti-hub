@@ -8,11 +8,11 @@ import { conferirDiaGrupoAction, desfazerPagamentoGrupoAction } from "@/app/(app
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { formatarReais } from "@/lib/freelancers/regras";
 
-export type LinhaDiaria = { id: string; nome: string; funcao: string | null; valor: number | null; pago: number; situacao: string; mudou: boolean };
+export type LinhaDiaria = { id: string; nome: string; funcao: string | null; valor: number | null; pago: number; falta: number | null; aviso: string | null; situacao: string; mudou: boolean };
 export type LinhaPagamento = { id: string; nome: string | null; tipo: string; dias: string; pix: number; dinheiro: number; total: number; aDescontar: number; situacao: string; mudou: boolean; desfaz: boolean; semDespesa: boolean };
 
 /** As diárias e os pagamentos de um dia do grupo, com a conferência do dia inteiro. As linhas já vêm prontas do servidor. */
-export function DiaGrupo({ dia, desde, marca, diarias, pagamentos, aguardando, podeConferir }: { dia: string; desde: string; marca: string | null; diarias: LinhaDiaria[]; pagamentos: LinhaPagamento[]; aguardando: number; podeConferir: boolean }) {
+export function DiaGrupo({ dia, desde, marca, diarias, totais, pagamentos, aguardando, podeConferir }: { dia: string; desde: string; marca: string | null; diarias: LinhaDiaria[]; totais: { pago: number; semProva: number; falta: number; aConfirmar: number }; pagamentos: LinhaPagamento[]; aguardando: number; podeConferir: boolean }) {
   const router = useRouter();
   const [ocupado, startTransition] = useTransition();
   const [mensagem, setMensagem] = useState<{ erro: boolean; texto: string } | null>(null);
@@ -65,11 +65,12 @@ export function DiaGrupo({ dia, desde, marca, diarias, pagamentos, aguardando, p
                   return (
                     <tr key={c.id} className="border-b border-cinza-claro last:border-0">
                       <td className="max-w-[220px] truncate px-3 py-2 font-semibold text-azul-noite" title={c.nome}>{c.nome}</td>
-                      <td className="px-3 py-2">{c.funcao ?? "-"}</td>
+                      <td className="px-3 py-2">{c.funcao ?? "A confirmar"}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">{valor === null ? "A confirmar" : formatarReais(valor)}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(pago)}</td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap">{valor === null ? "-" : formatarReais(Math.max(0, valor - pago))}</td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap">{c.falta === null ? "A confirmar" : formatarReais(c.falta)}</td>
                       <td className="px-3 py-2 text-xs text-cinza">
+                        {c.aviso && <span className="block font-semibold text-azul-noite">{c.aviso}</span>}
                         {c.situacao}
                         {c.mudou && <span className="block font-semibold text-vermelho">O grupo corrigiu depois da conferência</span>}
                       </td>
@@ -80,6 +81,11 @@ export function DiaGrupo({ dia, desde, marca, diarias, pagamentos, aguardando, p
             </table>
           </TabelaRolavel>
         )}
+        <p className="text-sm text-azul-noite">
+          Pago no dia: <strong>{formatarReais(totais.pago)}</strong>
+          {totais.semProva > 0 && ` (${formatarReais(totais.semProva)} marcados como pagos, falta dizer o meio)`}. Falta pagar do dia: <strong>{formatarReais(totais.falta)}</strong>
+          {totais.aConfirmar > 0 && `, mais ${totais.aConfirmar} a confirmar`}.
+        </p>
       </section>
 
       <section className="flex flex-col gap-2">

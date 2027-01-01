@@ -44,7 +44,7 @@ export function DobrosEmAberto({ dobros }: { dobros: { id: string; nome: string;
   );
 }
 
-export function RegistrarDireto({ abertas, desde, hoje }: { abertas: { freelancerId: string; nome: string; dia: string; falta: number }[]; desde: string; hoje: string }) {
+export function RegistrarDireto({ abertas, desde, hoje }: { abertas: { freelancerId: string; nome: string; dia: string; falta: number; semDias: number }[]; desde: string; hoje: string }) {
   const router = useRouter();
   const [ocupado, startTransition] = useTransition();
   const [pessoa, setPessoa] = useState("");
@@ -93,6 +93,9 @@ export function RegistrarDireto({ abertas, desde, hoje }: { abertas: { freelance
           <input type="text" inputMode="decimal" value={valor} placeholder="450,00" onChange={(e) => setValor(e.target.value)} className={campo} />
         </label>
       </div>
+      {daPessoa[0]?.semDias > 0 && (
+        <p className="text-sm font-semibold text-ambar">Esta pessoa já recebeu {formatarReais(daPessoa[0].semDias)} sem dizer de quais dias. Confira antes de registrar outro pagamento.</p>
+      )}
       {daPessoa.length > 0 && (
         <fieldset className="flex flex-wrap gap-3 text-sm text-azul-noite">
           <legend className="mb-1 font-semibold">Dias que este pagamento quita (sem saber, deixe sem marcar)</legend>

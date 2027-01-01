@@ -101,6 +101,9 @@ type LinhaCheckin = {
   origem: "qr" | "manual" | "grupo";
   valor_informado: number | string | null;
   grupo_duvida: boolean;
+  marcada_paga: boolean;
+  sem_prova: number | string;
+  talvez_paga: boolean;
   grupo_mudou: boolean;
   nome_digitado: string | null;
   aparelho_repetido: boolean;
@@ -126,7 +129,7 @@ export async function listarCheckins(acesso: AcessoAtual, desde: string, ate: st
   const { data, error } = await supabase
     .from("freela_checkins")
     .select(
-      "id, freelancer_id, dia, entrada_em, origem, nome_digitado, aparelho_repetido, estado, valor, pago_no_caixa, motivo_recusa, conferido_por, lancamento_id, titulo_gerado_em, titulo_a_remover, titulo_aviso, valor_informado, grupo_duvida, grupo_mudou, freelancers(id, nome, whatsapp, funcao, diaria, situacao, criado_por, grupo_chave)",
+      "id, freelancer_id, dia, entrada_em, origem, nome_digitado, aparelho_repetido, estado, valor, pago_no_caixa, motivo_recusa, conferido_por, lancamento_id, titulo_gerado_em, titulo_a_remover, titulo_aviso, valor_informado, grupo_duvida, marcada_paga, sem_prova, talvez_paga, grupo_mudou, freelancers(id, nome, whatsapp, funcao, diaria, situacao, criado_por, grupo_chave)",
     )
     .eq("unidade_id", acesso.unidadeId)
     .gte("dia", desde)
@@ -155,6 +158,9 @@ export async function listarCheckins(acesso: AcessoAtual, desde: string, ate: st
       origem: l.origem,
       valorInformado: l.valor_informado === null ? null : Number(l.valor_informado),
       grupoDuvida: l.grupo_duvida,
+      marcadaPaga: l.marcada_paga,
+      semProva: Number(l.sem_prova),
+      talvezPaga: l.talvez_paga,
       grupoMudou: l.grupo_mudou,
       nomeDigitado: l.nome_digitado,
       aparelhoRepetido: l.aparelho_repetido,

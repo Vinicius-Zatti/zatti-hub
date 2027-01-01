@@ -5,7 +5,7 @@
 -- confere; reenviar não dobra; correção depois de conferido só avisa; desfazer tira o título.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(75);
+select plan(79);
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, aud, role) values
   ('00000000-0000-0000-0000-0000000e1001', 'gestora-fg@teste.local', 'x', now(), 'authenticated', 'authenticated'),
@@ -40,7 +40,7 @@ returns jsonb language sql as $$
     'diarias', '[{"pessoa":"p1","dia":"2027-01-08","valor":20000,"marcada_paga":true,"duvida":false},
       {"pessoa":"p2","dia":"2027-01-04","valor":15000,"marcada_paga":false,"duvida":false},
       {"pessoa":"p2","dia":"2027-01-07","valor":15000,"marcada_paga":false,"duvida":false},
-      {"pessoa":"p2","dia":"2027-01-08","valor":15000,"marcada_paga":true,"duvida":false},
+      {"pessoa":"p2","dia":"2027-01-08","valor":15000,"marcada_paga":false,"duvida":false},
       {"pessoa":"p3","dia":"2027-01-08","valor":null,"marcada_paga":false,"duvida":true}]'::jsonb,
     'pagamentos', '[{"chave":"g1","pessoa":"p1","dia":"2027-01-08","data":"2027-01-09","tipo":"freela","pix":0,"dinheiro":6000,"pagador":"luciane","comprovante":false,"diarias":[{"dia":"2027-01-08","meio":"dinheiro","valor":6000}]},
       {"chave":"g2","pessoa":"p1","dia":"2027-01-08","data":"2027-01-09","tipo":"freela","pix":14000,"dinheiro":0,"pagador":"scheila","comprovante":false,"diarias":[{"dia":"2027-01-08","meio":"pix","valor":14000}]},
@@ -105,6 +105,10 @@ select is((select count(*)::int from fin_lancamentos where unidade_id = 'org-fg-
 select is((select count(*)::int from fin_parcelas where unidade_id = 'org-fg-loja' and status <> 'quitado'), 0, 'títulos nascem quitados');
 select ok((select bool_and(b.data = '2027-01-09') from fin_baixas b join fin_parcelas p on p.id = b.parcela_id join fin_lancamentos l on l.id = p.lancamento_id
   where l.unidade_id = 'org-fg-loja' and l.descricao like 'Diária%'), 'baixa na data do pagamento');
+select is((select string_agg(distinct descricao, ' | ' order by descricao) from fin_lancamentos where unidade_id = 'org-fg-loja'),
+  'Diária freelancer, cozinha, 08/01/2027 | Diária freelancer, salão, 07/01/2027 | Diária freelancer, salão, 08/01/2027 | Passagem de freelancer, 08/01/2027', 'a despesa não leva o nome');
+select is((select count(*)::int from fin_lancamentos l where l.unidade_id = 'org-fg-loja' and (l.contraparte_id is not null or concat_ws(' ', l.descricao, l.observacao) ~* 'nelson|cleiton|renata')
+  or l.unidade_id = 'org-fg-loja' and not exists (select 1 from freela_pagamento_titulos t where t.lancamento_id = l.id)), 0, 'nem na contraparte ou na observação, e a ligação com o pagamento fica guardada');
 select is((select count(*)::int from fin_lancamentos l join fin_categorias c on c.id = l.categoria_id where l.unidade_id = 'org-fg-loja' and c.codigo_sistema = 'cmo_vale_transporte'), 1, 'passagem em Vale transporte');
 select is((select count(*)::int from freela_pagamento_titulos t join freela_pagamentos p on p.id = t.pagamento_id where p.chave = 'g2'), 0, 'pago direto pela dona não vira despesa');
 
@@ -211,6 +215,11 @@ select is((select count(*)::int from logs_auditoria where acao = 'freela_grupo_d
 select is((select estado from freela_checkins where id = pg_temp.diaria('p1', '2027-01-08')), 'conferido', 'diária do Nelson conferida');
 select public.freela_grupo_receber('org-fg-loja', pg_temp.foto(jsonb_build_object('diarias', '[{"pessoa":"p1","dia":"2027-01-08","valor":22000,"marcada_paga":true,"duvida":false}]'::jsonb)));
 select is((select estado || ' ' || valor_informado || ' ' || grupo_mudou from freela_checkins where id = pg_temp.diaria('p1', '2027-01-08')), 'pendente 220.00 true', 'corrigida no grupo volta para conferir com o valor novo');
+select public.freela_grupo_receber('org-fg-loja', pg_temp.foto(jsonb_build_object('diarias', '[{"pessoa":"p1","dia":"2027-01-08","valor":22000,"marcada_paga":true,"sem_prova":16000,"talvez_paga":false,"duvida":true}]'::jsonb)));
+select is((select sem_prova || ' ' || talvez_paga from freela_checkins where id = pg_temp.diaria('p1', '2027-01-08')), '160.00 false', 'PG sem comprovante guarda quanto falta dizer o meio');
+select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
+select is(public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p1'), '2026-12-31', 20, 'forcepay', '[{"dia":"2027-01-08","valor":20}]'::jsonb), 'dias_invalidos', 'e não aceita pagamento direto por cima');
+select pg_temp.servidor();
 select is((select estado || ' ' || motivo_recusa from freela_checkins where id = pg_temp.diaria('p2', '2027-01-08')), 'recusado tirada no grupo', 'e a que o grupo tirou sai da conta');
 select public.freela_grupo_receber('org-fg-loja', pg_temp.foto());
 select is((select estado from freela_checkins where id = pg_temp.diaria('p2', '2027-01-08')), 'pendente', 'se voltar, volta para conferir');

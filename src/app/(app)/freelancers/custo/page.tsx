@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { temPermissao } from "@/lib/acesso";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { carregarConfiguracao, listarCheckins, LIMITE_CHECKINS } from "@/lib/freelancers/servidor";
-import { vendasPorDia } from "@/lib/freelancers/grupo-servidor";
+import { listarPagamentosGrupo, vendasPorDia } from "@/lib/freelancers/grupo-servidor";
 import { custoPorDia, custoPorDiaDaSemana, DIAS_SEMANA, diaDaSemana, type LinhaCusto } from "@/lib/freelancers/grupo";
 import { formatarReais } from "@/lib/freelancers/regras";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
@@ -17,15 +17,17 @@ const percentual = (v: number | null) => (v === null ? "Sem venda lançada" : `$
 export default async function FreelancersCustoPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
   const acesso = await requireFreelancers();
   if ((acesso.role !== "master" && acesso.role !== "gestao") || !temPermissao(acesso, "vendas", "ver")) redirect("/freelancers");
-  const doGrupo = Boolean((await carregarConfiguracao(acesso))?.grupoDesde);
+  const grupoDesde = (await carregarConfiguracao(acesso))?.grupoDesde ?? null;
+  const doGrupo = Boolean(grupoDesde);
   const params = await searchParams;
   const hoje = hojeIsoBrasil();
   const ate = params.ate && DIA.test(params.ate) && params.ate <= hoje ? params.ate : hoje;
   const de = params.de && DIA.test(params.de) && params.de <= ate ? params.de : `${ate.slice(0, 8)}01`;
   const campo = "rounded-md border border-cinza-claro bg-branco px-3 py-2 text-base sm:text-sm";
-  const [{ checkins, cortado }, vendas] = await Promise.all([listarCheckins(acesso, de, ate, doGrupo), vendasPorDia(acesso, de, ate)]);
-  const dias = custoPorDia(checkins, vendas);
+  const [{ checkins, cortado }, vendas, pagamentos] = await Promise.all([listarCheckins(acesso, de, ate, doGrupo), vendasPorDia(acesso, de, ate), grupoDesde ? listarPagamentosGrupo(acesso, de) : []]);
+  const dias = custoPorDia(checkins, vendas, pagamentos);
   const semana = custoPorDiaDaSemana(dias);
+  const faltam = dias.reduce((s, d) => s + d.faltam, 0);
   const semVenda = dias.filter((d) => d.freelas > 0 && d.venda === null).length;
 
   return (
@@ -34,7 +36,7 @@ export default async function FreelancersCustoPage({ searchParams }: { searchPar
         <h1 className="font-display text-2xl font-bold text-azul-noite">Custo de freelancer sobre a venda</h1>
         <p className="flex items-center gap-1 text-sm text-cinza-medio">
           Quanto da venda de cada dia foi para diária de freelancer.
-          <DicaCalculo rotulo="Custo sobre a venda" texto="Soma das diárias do dia, pagas ou não, dividida pela venda total do dia no Consolidado de Vendas. Passagem, reembolso e adiantamento ficam de fora." />
+          <DicaCalculo rotulo="Custo sobre a venda" texto="Soma das diárias do dia, pagas ou não, dividida pela venda total do dia no Consolidado de Vendas. Passagem, reembolso e adiantamento ficam de fora. Diária sem valor na lista, ou paga sem dizer o dia, não entra na soma até responderem no grupo." />
         </p>
       </div>
       <form className="flex flex-wrap items-end gap-3" method="get">
@@ -51,6 +53,7 @@ export default async function FreelancersCustoPage({ searchParams }: { searchPar
         </button>
       </form>
       {cortado && <p className="text-sm font-semibold text-ambar">O período tem mais de {LIMITE_CHECKINS} diárias. Diminua as datas para ver todas.</p>}
+      {faltam > 0 && <p className="text-sm font-semibold text-ambar">Custo parcial, {faltam === 1 ? "falta 1 valor" : `faltam ${faltam} valores`}: entram quando responderem no grupo.</p>}
       {semVenda > 0 && (
         <p className="text-sm font-semibold text-ambar">
           {semVenda === 1 ? "1 dia com freelancer está sem a venda lançada" : `${semVenda} dias com freelancer estão sem a venda lançada`} no Consolidado de Vendas: o percentual aparece quando a venda entrar.
@@ -85,9 +88,9 @@ function Tabela({ titulo, coluna, linhas, rotulo }: { titulo: string; coluna: st
                 <tr key={l.chave} className="border-b border-cinza-claro last:border-0">
                   <td className="px-3 py-2 font-semibold whitespace-nowrap text-azul-noite">{rotulo(l)}</td>
                   <td className="px-3 py-2 text-right">{l.freelas.toLocaleString("pt-BR")}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(l.custo)}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(l.custo)}{l.faltam > 0 && <span className="block text-xs font-semibold text-ambar">parcial, {l.faltam === 1 ? "falta 1 valor" : `faltam ${l.faltam} valores`}</span>}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{l.venda === null ? "-" : formatarReais(l.venda)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{percentual(l.percentual)}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">{percentual(l.percentual)}{l.faltam > 0 && l.percentual !== null && " (parcial)"}</td>
                 </tr>
               ))}
             </tbody>

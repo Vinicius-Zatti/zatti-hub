@@ -43,9 +43,13 @@ alter table public.freela_checkins add constraint freela_checkins_origem_check c
 alter table public.freela_checkins
   add column if not exists valor_informado numeric(10,2) check (valor_informado is null or valor_informado between 1 and 10000),
   add column if not exists marcada_paga boolean not null default false,
+  -- "PG" na lista sem comprovante: quanto falta dizer o meio, igual ao resumo do grupo (conta os outros dias do mesmo PG).
+  add column if not exists sem_prova numeric(10,2) not null default 0 check (sem_prova >= 0),
+  -- Há pagamento da pessoa que cobre esta diária e ainda não diz de quais dias é: não é dívida.
+  add column if not exists talvez_paga boolean not null default false,
   add column if not exists grupo_duvida boolean not null default false,
   add column if not exists grupo_mudou boolean not null default false;
-grant select (valor_informado, marcada_paga, grupo_duvida, grupo_mudou) on public.freela_checkins to authenticated;
+grant select (valor_informado, marcada_paga, sem_prova, talvez_paga, grupo_duvida, grupo_mudou) on public.freela_checkins to authenticated;
 
 create table if not exists public.freela_pagamentos (
   id uuid primary key default gen_random_uuid(),
@@ -380,11 +384,11 @@ begin
     if v_valor not between 1 and 10000 then
       v_valor := null;
     end if;
-    insert into public.freela_checkins as c (unidade_id, freelancer_id, dia, entrada_em, origem, valor_informado, marcada_paga, grupo_duvida)
+    insert into public.freela_checkins as c (unidade_id, freelancer_id, dia, entrada_em, origem, valor_informado, marcada_paga, sem_prova, talvez_paga, grupo_duvida)
     values (p_unidade_id, v_pessoa, (v_x ->> 'dia')::date, ((v_x ->> 'dia') || ' 12:00-03')::timestamptz, 'grupo', v_valor,
-            (v_x ->> 'marcada_paga')::boolean, (v_x ->> 'duvida')::boolean)
+            (v_x ->> 'marcada_paga')::boolean, coalesce(round((v_x ->> 'sem_prova')::numeric / 100, 2), 0), coalesce((v_x ->> 'talvez_paga')::boolean, false), (v_x ->> 'duvida')::boolean)
     on conflict (freelancer_id, dia) do update
-      set valor_informado = excluded.valor_informado, marcada_paga = excluded.marcada_paga, grupo_duvida = excluded.grupo_duvida,
+      set valor_informado = excluded.valor_informado, marcada_paga = excluded.marcada_paga, sem_prova = excluded.sem_prova, talvez_paga = excluded.talvez_paga, grupo_duvida = excluded.grupo_duvida,
           -- Corrigida depois da conferência: volta para conferir com o valor novo (a despesa nasce do pagamento, não daqui).
           grupo_mudou = c.grupo_mudou or (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa is not distinct from 'tirada no grupo',
           estado = case when (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa is not distinct from 'tirada no grupo' then 'pendente' else c.estado end,
@@ -485,7 +489,7 @@ begin
     raise exception 'sem_permissao' using errcode = '42501';
   end if;
   return (select md5(coalesce(string_agg(x, ';' order by x), '')) from (
-    select concat_ws('|', c.id, c.valor_informado, c.grupo_duvida, c.estado) as x from public.freela_checkins c
+    select concat_ws('|', c.id, c.valor_informado, c.marcada_paga, c.sem_prova, c.talvez_paga, c.grupo_duvida, c.estado) as x from public.freela_checkins c
      where c.unidade_id = p_unidade_id and c.dia = p_dia and c.origem = 'grupo'
     union all
     select concat_ws('|', p.id, p.freelancer_id, p.data, p.tipo, p.pix, p.dinheiro, p.a_descontar, p.pagador, p.diarias, p.estado, p.alerta_com, p.alerta_aberto, p.mudou)
@@ -633,6 +637,7 @@ begin
      or exists (select 1 from jsonb_array_elements(p_diarias) d where coalesce((d ->> 'valor')::numeric, 0) <= 0
                  or not exists (select 1 from public.freela_checkins c where c.freelancer_id = p_freelancer_id and c.unidade_id = p_unidade_id
                                  and c.origem = 'grupo' and c.estado <> 'recusado' and c.dia = (d ->> 'dia')::date
+                                 and not c.marcada_paga -- a lista diz que já foi paga
                                  -- Nunca passa do que falta na diária.
                                  and (d ->> 'valor')::numeric <= coalesce(c.valor, c.valor_informado, 0) - (
                                    select coalesce(sum((x ->> 'valor')::numeric), 0) from public.freela_pagamentos p, jsonb_array_elements(p.diarias) x
@@ -732,7 +737,7 @@ begin
 
   -- 2. Conferidos sem título. Pago direto pela dona não entra: a despesa já vem do extrato dela.
   for v_p in
-    select p.*, f.nome, f.funcao from public.freela_pagamentos p left join public.freelancers f on f.id = p.freelancer_id
+    select p.*, f.funcao from public.freela_pagamentos p left join public.freelancers f on f.id = p.freelancer_id
      where p.unidade_id = p_unidade_id and p.estado = 'conferido' and p.titulo_gerado_em is null
        and p.pagador = 'luciane' and p.tipo in ('freela', 'passagem', 'combustivel') and p.dia >= v_cfg.grupo_desde
      order by p.data, p.chave for update of p
@@ -768,8 +773,9 @@ begin
       v_conta := case when v_l.tem_pix then v_cfg.grupo_conta_pix_id else v_cfg.grupo_conta_dinheiro_id end;
       insert into public.fin_lancamentos (unidade_id, tipo, categoria_id, descricao, data_competencia, conta_financeira_id, observacao, origem, criado_por)
       values (p_unidade_id, 'despesa', v_categoria,
-              left(case v_p.tipo when 'freela' then 'Diária freelancer' when 'passagem' then 'Passagem' else 'Combustível' end
-                   || coalesce(' - ' || v_p.nome, '') || coalesce(' (' || v_p.funcao || ')', '') || ' - ' || to_char(v_l.dia, 'DD/MM/YYYY'), 200),
+              -- Sem o nome: quem vê o Financeiro não pode montar a frequência de cada um. Quem recebeu fica em freela_pagamento_titulos.
+              left(case v_p.tipo when 'freela' then 'Diária freelancer' when 'passagem' then 'Passagem de freelancer' else 'Combustível de freelancer' end
+                   || coalesce(', ' || v_p.funcao, '') || ', ' || to_char(v_l.dia, 'DD/MM/YYYY'), 200),
               v_l.dia, v_conta, 'Pagamento conferido, lido do grupo de freelancers.', 'freelancer', v_p.conferido_por)
       returning id into v_lancamento;
       insert into public.fin_parcelas (unidade_id, lancamento_id, numero, total_parcelas, valor, data_prevista, conta_financeira_id)

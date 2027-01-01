@@ -42,6 +42,10 @@ export type Checkin = {
   /** Só do grupo: valor escrito na lista, antes da conferência. */
   valorInformado: number | null;
   grupoDuvida: boolean;
+  /** Só do grupo: "PG" na lista; quanto dele está sem comprovante; e pagamento que pode ser desta diária. */
+  marcadaPaga: boolean;
+  semProva: number;
+  talvezPaga: boolean;
   grupoMudou: boolean;
   nomeDigitado: string | null;
   aparelhoRepetido: boolean;

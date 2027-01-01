@@ -59,6 +59,48 @@ export function pagoDaDiaria(c: Pick<Checkin, "freelancerId" | "dia">, pagamento
   );
 }
 
+type DiariaPaga = Pick<Checkin, "freelancerId" | "dia" | "estado" | "valor" | "valorInformado" | "marcadaPaga" | "semProva" | "talvezPaga">;
+
+/** Quanto falta pagar da diária e, quando não é dívida, o porquê. "PG" sem comprovante não é dívida: falta só dizer o meio. */
+export function faltaDaDiaria(c: DiariaPaga, pagamentos: readonly PagamentoGrupo[]): { falta: number | null; aviso: string | null } {
+  const valor = valorDaDiaria(c);
+  if (c.estado === "recusado") return { falta: 0, aviso: null };
+  if (valor === null) return c.marcadaPaga ? { falta: 0, aviso: "Marcado como pago, valor a confirmar" } : { falta: null, aviso: "Valor a confirmar" };
+  const resta = (centavos(valor) - centavos(pagoDaDiaria(c, pagamentos))) / 100;
+  if (resta <= 0) return { falta: 0, aviso: null };
+  if (c.marcadaPaga) return { falta: 0, aviso: c.semProva > 0 ? "Marcado como pago, falta dizer o meio" : "Marcado como pago, pagamento em conferência" };
+  if (c.talvezPaga) return { falta: null, aviso: "Pode já estar pago: falta dizer os dias do pagamento" };
+  return { falta: resta, aviso: null };
+}
+
+/** Os totais do dia, com a mesma conta do resumo que vai ao grupo. O registro direto feito aqui não está no resumo. */
+export function totaisDoDia(dia: string, checkins: readonly DiariaPaga[], pagamentos: readonly PagamentoGrupo[]): { pago: number; semProva: number; falta: number; aConfirmar: number } {
+  const doDia = checkins.filter((c) => c.dia === dia && c.estado !== "recusado");
+  const faltas = doDia.map((c) => faltaDaDiaria(c, pagamentos).falta);
+  const semProva = somar(doDia, (c) => c.semProva);
+  return {
+    pago: (centavos(somar(pagamentos.filter((p) => p.dia === dia && p.tipo === "freela" && p.chave.startsWith("g")), totalPagamento)) + centavos(semProva)) / 100,
+    semProva,
+    falta: somar(faltas, (f) => f),
+    aConfirmar: faltas.filter((f) => f === null).length,
+  };
+}
+
+/** Quanto cada pessoa já recebeu sem dizer de quais dias: aviso para não registrar pagamento por cima. */
+export function pagoSemDizerOsDias(checkins: readonly DiariaPaga[], pagamentos: readonly PagamentoGrupo[]): Map<string, number> {
+  const mapa = new Map<string, number>();
+  const por = (id: string | null, v: number) => {
+    if (id && v > 0) mapa.set(id, (centavos(mapa.get(id)) + centavos(v)) / 100);
+  };
+  for (const p of pagamentos) if (p.tipo === "freela" || p.tipo === "duvida") por(p.freelancerId, semDia(p));
+  for (const c of checkins) por(c.freelancerId, c.semProva);
+  return mapa;
+}
+const semDia = (p: PagamentoGrupo) => (centavos(totalPagamento(p)) - centavos(p.aDescontar) - centavos(somar(p.diarias, (d) => d.valor))) / 100;
+
+/** Nome para escolher numa lista: com o setor, porque há mais de um com o mesmo nome. */
+export const nomeComSetor = (c: { nome: string; funcao: string | null }) => `${c.nome}, ${c.funcao ?? "setor a confirmar"}`;
+
 /** Por que o pagamento não virou despesa, ou que virou. O possível dobro só é dito à Zatti. */
 export function situacaoPagamento(p: PagamentoGrupo, ehZatti = true): string {
   if (p.alertaCom && p.estado === "pendente") return ehZatti ? "Possível pagamento em dobro: confira e resolva" : "Aguardando conferência";
@@ -106,37 +148,43 @@ export function repartirDireto(valor: number, dias: readonly { dia: string; falt
 }
 
 /** Total por dia e função, sem nome de ninguém: é o Histórico do grupo para quem não é Vinícius. */
-export function totaisPorDiaEFuncao(checkins: readonly Pick<Checkin, "dia" | "funcao" | "estado" | "valor" | "valorInformado">[]): { dia: string; funcao: string; freelas: number; custo: number }[] {
-  const mapa = new Map<string, { dia: string; funcao: string; freelas: number; custo: number }>();
+export function totaisPorDiaEFuncao(checkins: readonly Pick<Checkin, "dia" | "funcao" | "estado" | "valor" | "valorInformado">[]): { dia: string; funcao: string; freelas: number; custo: number; faltam: number }[] {
+  const mapa = new Map<string, { dia: string; funcao: string; freelas: number; custo: number; faltam: number }>();
   for (const c of checkins) {
     if (c.estado === "recusado") continue;
     const funcao = c.funcao ?? "A confirmar";
     const chave = `${c.dia}|${funcao}`;
-    const t = mapa.get(chave) ?? { dia: c.dia, funcao, freelas: 0, custo: 0 };
+    const t = mapa.get(chave) ?? { dia: c.dia, funcao, freelas: 0, custo: 0, faltam: 0 };
     t.freelas += 1;
+    if (valorDaDiaria(c) === null) t.faltam += 1;
     t.custo = (centavos(t.custo) + centavos(valorDaDiaria(c))) / 100;
     mapa.set(chave, t);
   }
   return [...mapa.values()].sort((a, b) => b.dia.localeCompare(a.dia) || a.funcao.localeCompare(b.funcao, "pt-BR"));
 }
 
-export type LinhaCusto = { chave: string; freelas: number; custo: number; venda: number | null; percentual: number | null };
-const linha = (chave: string, freelas: number, custo: number, venda: number | null): LinhaCusto => ({
+/** `faltam`: diárias do dia sem valor e quem recebeu por dias que ainda não disse quais. O custo fica parcial, nunca inventado. */
+export type LinhaCusto = { chave: string; freelas: number; custo: number; faltam: number; venda: number | null; percentual: number | null };
+const linha = (chave: string, freelas: number, custo: number, faltam: number, venda: number | null): LinhaCusto => ({
   chave,
   freelas,
   custo,
+  faltam,
   venda,
   percentual: venda && venda > 0 ? (custo / venda) * 100 : null,
 });
 
-type DiariaCusto = Pick<Checkin, "dia" | "estado" | "valor" | "valorInformado">;
+type DiariaCusto = Pick<Checkin, "freelancerId" | "dia" | "estado" | "valor" | "valorInformado">;
 
 /** Custo de freela e venda de cada dia. Dia sem venda lançada aparece sem percentual, nunca com zero. */
-export function custoPorDia(checkins: readonly DiariaCusto[], vendas: ReadonlyMap<string, number>): LinhaCusto[] {
+export function custoPorDia(checkins: readonly DiariaCusto[], vendas: ReadonlyMap<string, number>, pagamentos: readonly PagamentoGrupo[] = []): LinhaCusto[] {
   const dias = [...new Set([...checkins.map((c) => c.dia), ...vendas.keys()])].sort().reverse();
   return dias.map((dia) => {
     const doDia = checkins.filter((c) => c.dia === dia && c.estado !== "recusado");
-    return linha(dia, doDia.length, somar(doDia, valorDaDiaria), vendas.get(dia) ?? null);
+    const semValor = doDia.filter((c) => valorDaDiaria(c) === null).length;
+    // Pagamento agendado é acumulado de outros dias: não diz nada sobre este.
+    const foraDaLista = new Set(pagamentos.filter((p) => p.dia === dia && p.tipo === "freela" && p.pagador !== "forcepay" && p.chave.startsWith("g") && semDia(p) > 0 && !doDia.some((c) => c.freelancerId === p.freelancerId)).map((p) => p.freelancerId));
+    return linha(dia, doDia.length, somar(doDia, valorDaDiaria), doDia.length ? semValor + foraDaLista.size : 0, vendas.get(dia) ?? null);
   });
 }
 
@@ -156,21 +204,23 @@ export function custoPorDiaDaSemana(linhas: readonly LinhaCusto[]): (LinhaCusto 
       dias: doDia.length,
       freelas: Math.round((doDia.reduce((s, l) => s + l.freelas, 0) / doDia.length) * 10) / 10,
       custo: media(somar(doDia, (l) => l.custo), doDia.length),
+      faltam: doDia.reduce((s, l) => s + l.faltam, 0),
       venda: comVenda.length ? media(venda, comVenda.length) : null,
       percentual: venda > 0 ? (somar(comVenda, (l) => l.custo) / venda) * 100 : null,
     }];
   });
 }
 
-export type FrequenciaPessoa = { freelancerId: string; nome: string; funcao: string | null; dias: number; porSemana: number[]; ultimo: string; total: number };
+export type FrequenciaPessoa = { freelancerId: string; nome: string; funcao: string | null; dias: number; porSemana: number[]; ultimo: string; total: number; faltam: number };
 
 /** Dias trabalhados por pessoa. Só para Vinícius: nunca vai ao grupo nem à visão do cliente. */
 export function frequenciaPorPessoa(checkins: readonly Pick<Checkin, "freelancerId" | "nome" | "funcao" | "dia" | "estado" | "valor" | "valorInformado">[]): FrequenciaPessoa[] {
   const mapa = new Map<string, FrequenciaPessoa>();
   for (const c of checkins) {
     if (c.estado === "recusado") continue;
-    const p = mapa.get(c.freelancerId) ?? { freelancerId: c.freelancerId, nome: c.nome, funcao: c.funcao, dias: 0, porSemana: [0, 0, 0, 0, 0, 0, 0], ultimo: c.dia, total: 0 };
+    const p = mapa.get(c.freelancerId) ?? { freelancerId: c.freelancerId, nome: c.nome, funcao: c.funcao, dias: 0, porSemana: [0, 0, 0, 0, 0, 0, 0], ultimo: c.dia, total: 0, faltam: 0 };
     p.dias += 1;
+    if (valorDaDiaria(c) === null) p.faltam += 1;
     p.porSemana[diaDaSemana(c.dia)] += 1;
     if (c.dia > p.ultimo) p.ultimo = c.dia;
     p.total = (centavos(p.total) + centavos(valorDaDiaria(c))) / 100;
@@ -202,7 +252,7 @@ export function validarFotoGrupo(corpo: unknown): { unidade: string; dados: Reco
   const dia = (v: unknown) => typeof v === "string" && DIA.test(v);
   for (const d of diarias) {
     if (!objeto(d) || !chaves.has(d.pessoa as string) || !dia(d.dia) || (d.valor !== null && !inteiro(d.valor))) return null;
-    if (typeof d.marcada_paga !== "boolean" || typeof d.duvida !== "boolean") return null;
+    if (typeof d.marcada_paga !== "boolean" || typeof d.duvida !== "boolean" || !inteiro(d.sem_prova ?? 0) || !["boolean", "undefined"].includes(typeof d.talvez_paga)) return null;
   }
   for (const p of pagamentos) {
     if (!objeto(p) || typeof p.chave !== "string" || !/^g\d{1,9}$/.test(p.chave) || (p.pessoa !== null && !chaves.has(p.pessoa as string))) return null;
@@ -222,7 +272,7 @@ export function validarFotoGrupo(corpo: unknown): { unidade: string; dados: Reco
       desde: corpo.desde,
       pessoas: pessoas.map((p) => ({ ...campos(p, ["chave", "setor"]), nome: (p.nome as string).trim() })),
       juntadas: juntadas.map((j) => campos(j, ["de", "para"])),
-      diarias: diarias.map((d) => campos(d, ["pessoa", "dia", "valor", "marcada_paga", "duvida"])),
+      diarias: diarias.map((d) => campos(d, ["pessoa", "dia", "valor", "marcada_paga", "sem_prova", "talvez_paga", "duvida"])),
       pagamentos: pagamentos.map((p) => ({ ...campos(p, ["chave", "pessoa", "dia", "data", "tipo", "pix", "dinheiro", "pagador", "comprovante", "a_descontar", "alerta_com", "favorecido"]), diarias: (p.diarias as Record<string, unknown>[]).filter((d) => (d.valor as number) > 0).map((d) => campos(d, ["dia", "meio", "valor"])) })),
     },
   };
