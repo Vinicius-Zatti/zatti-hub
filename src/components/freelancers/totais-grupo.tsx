@@ -19,6 +19,17 @@ export function EscolherDia({ dia, hoje }: { dia: string; hoje: string }) {
 }
 
 /** Freelas do grupo sem nome de ninguém: quantos e quanto, por dia e função. */
+/** Soma com diária sem valor: diz que é parcial e quantas faltam. Sem nenhum valor ainda, nunca mostra zero. */
+export function ValorParcial({ valor, faltam }: { valor: number; faltam: number }) {
+  if (faltam === 0) return <>{formatarReais(valor)}</>;
+  return (
+    <>
+      {valor > 0 ? formatarReais(valor) : "A confirmar"}
+      <span className="block text-xs font-semibold text-ambar">{valor > 0 && "parcial, "}{faltam === 1 ? "falta 1 valor" : `faltam ${faltam} valores`}</span>
+    </>
+  );
+}
+
 export function TotaisPorFuncao({ totais }: { totais: ReturnType<typeof totaisPorDiaEFuncao> }) {
   if (totais.length === 0) return <p className="rounded-lg border border-cinza-claro bg-branco p-4 text-sm text-cinza-medio">Nenhuma diária lida do grupo neste período.</p>;
   return (
@@ -38,7 +49,7 @@ export function TotaisPorFuncao({ totais }: { totais: ReturnType<typeof totaisPo
               <td className="px-3 py-2 whitespace-nowrap text-azul-noite">{formatarDataBr(t.dia)}</td>
               <td className="px-3 py-2">{t.funcao}</td>
               <td className="px-3 py-2 text-right">{t.freelas}</td>
-              <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(t.custo)}{t.faltam > 0 && <span className="block text-xs font-semibold text-ambar">parcial, {t.faltam === 1 ? "falta 1 valor" : `faltam ${t.faltam} valores`}</span>}</td>
+              <td className="px-3 py-2 text-right whitespace-nowrap"><ValorParcial valor={t.custo} faltam={t.faltam} /></td>
             </tr>
           ))}
         </tbody>

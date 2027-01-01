@@ -91,6 +91,7 @@ describe("custo sobre a venda", () => {
     const [dia] = custoPorDia([diaria("a", "2027-01-08", 200), diaria("b", "2027-01-08", null)], new Map([["2027-01-08", 2000]]), [wendel, agendado]);
     expect(dia).toMatchObject({ freelas: 2, custo: 200, faltam: 2, percentual: 10 });
     expect(custoPorDiaDaSemana([dia])[0].faltam).toBe(2);
+    expect(custoPorDia([diaria("b", "2027-01-08", null)], new Map([["2027-01-08", 2000]]))[0].percentual).toBeNull();
     expect(totaisPorDiaEFuncao([diaria("b", "2027-01-08", null)])[0]).toMatchObject({ custo: 0, faltam: 1 });
     expect(frequenciaPorPessoa([diaria("b", "2027-01-08", null)])[0]).toMatchObject({ dias: 1, total: 0, faltam: 1 });
   });

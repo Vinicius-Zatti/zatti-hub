@@ -7,6 +7,7 @@ import { custoPorDia, custoPorDiaDaSemana, DIAS_SEMANA, diaDaSemana, type LinhaC
 import { formatarReais } from "@/lib/freelancers/regras";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { DicaCalculo } from "@/components/dica-calculo";
+import { ValorParcial } from "@/components/freelancers/totais-grupo";
 import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 
@@ -88,9 +89,9 @@ function Tabela({ titulo, coluna, linhas, rotulo }: { titulo: string; coluna: st
                 <tr key={l.chave} className="border-b border-cinza-claro last:border-0">
                   <td className="px-3 py-2 font-semibold whitespace-nowrap text-azul-noite">{rotulo(l)}</td>
                   <td className="px-3 py-2 text-right">{l.freelas.toLocaleString("pt-BR")}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(l.custo)}{l.faltam > 0 && <span className="block text-xs font-semibold text-ambar">parcial, {l.faltam === 1 ? "falta 1 valor" : `faltam ${l.faltam} valores`}</span>}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap"><ValorParcial valor={l.custo} faltam={l.faltam} /></td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{l.venda === null ? "-" : formatarReais(l.venda)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{percentual(l.percentual)}{l.faltam > 0 && l.percentual !== null && " (parcial)"}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">{l.venda !== null && l.percentual === null && l.faltam > 0 ? "A confirmar" : percentual(l.percentual)}{l.faltam > 0 && l.percentual !== null && " (parcial)"}</td>
                 </tr>
               ))}
             </tbody>

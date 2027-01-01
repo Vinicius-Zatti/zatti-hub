@@ -171,7 +171,7 @@ const linha = (chave: string, freelas: number, custo: number, faltam: number, ve
   custo,
   faltam,
   venda,
-  percentual: venda && venda > 0 ? (custo / venda) * 100 : null,
+  percentual: venda && venda > 0 && !(custo === 0 && faltam > 0) ? (custo / venda) * 100 : null,
 });
 
 type DiariaCusto = Pick<Checkin, "freelancerId" | "dia" | "estado" | "valor" | "valorInformado">;
@@ -196,7 +196,8 @@ export function custoPorDiaDaSemana(linhas: readonly LinhaCusto[]): (LinhaCusto 
   return [1, 2, 3, 4, 5, 6, 0].flatMap((n) => {
     const doDia = linhas.filter((l) => diaDaSemana(l.chave) === n);
     if (doDia.length === 0) return [];
-    const comVenda = doDia.filter((l) => l.venda !== null);
+    // Dia sem nenhum valor informado não puxa o percentual para baixo.
+    const comVenda = doDia.filter((l) => l.venda !== null && !(l.custo === 0 && l.faltam > 0));
     const venda = somar(comVenda, (l) => l.venda);
     const media = (v: number, q: number) => Math.round((v / q) * 100) / 100;
     return [{

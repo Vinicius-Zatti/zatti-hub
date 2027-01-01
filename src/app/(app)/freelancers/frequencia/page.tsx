@@ -2,8 +2,8 @@ import { redirect } from "next/navigation";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { listarCheckins, LIMITE_CHECKINS } from "@/lib/freelancers/servidor";
 import { DIAS_SEMANA, frequenciaPorPessoa } from "@/lib/freelancers/grupo";
-import { formatarReais } from "@/lib/freelancers/regras";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
+import { ValorParcial } from "@/components/freelancers/totais-grupo";
 import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 
@@ -69,7 +69,7 @@ export default async function FreelancersFrequenciaPage({ searchParams }: { sear
                     <td key={n} className="px-3 py-2 text-right">{p.porSemana[n] || "-"}</td>
                   ))}
                   <td className="px-3 py-2 whitespace-nowrap">{formatarDataBr(p.ultimo)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{formatarReais(p.total)}{p.faltam > 0 && <span className="block text-xs font-semibold text-ambar">parcial, {p.faltam === 1 ? "falta 1 valor" : `faltam ${p.faltam} valores`}</span>}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap"><ValorParcial valor={p.total} faltam={p.faltam} /></td>
                 </tr>
               ))}
             </tbody>
