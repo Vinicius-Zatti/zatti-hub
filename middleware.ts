@@ -22,6 +22,8 @@ export const ROTAS_PUBLICAS_EXATAS = new Set([
   "/api/garante/avisos", "/api/garante/avisos/enviados",
   // Acesso de equipe pelo Vini (09/11/2026): token do escopo 'equipe', que age em nome de um master.
   "/api/equipe/acesso",
+  // Freelancers lidos do grupo pelo Vini (01/01/2027): token de integração na própria rota.
+  "/api/freelancers/grupo",
   // Alerta de nota baixa das Avaliações (12/11/2026): mesmo token do escopo 'garante'.
   "/api/avaliacoes/alertas", "/api/avaliacoes/alertas/enviados",
   // Agente financeiro (07/12/2026): token de sessão da conta do agente, conferido na própria rota.
