@@ -41,7 +41,7 @@ export default async function FreelancersHistoricoPage({ searchParams }: { searc
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="font-display text-2xl font-bold text-azul-noite">Histórico de diárias</h1>
-        <p className="text-sm text-cinza-medio">Todas as diárias do período, conferidas ou não. Uma pendente de outro dia também se confere por aqui.</p>
+        <p className="text-sm text-cinza-medio">{soTotais ? "Quantos freelancers e quanto em diárias, por dia e função." : "Todas as diárias do período, conferidas ou não. Uma pendente de outro dia também se confere por aqui."}</p>
       </div>
       <form className="flex flex-wrap items-end gap-3" method="get">
         <label className="flex flex-col gap-1 text-sm font-semibold text-azul-noite">
