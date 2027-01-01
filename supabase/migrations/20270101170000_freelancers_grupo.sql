@@ -560,7 +560,9 @@ begin
   if v_p.chave like 'h%' then
     -- Registrado à mão e sem despesa: desfazer é tirar o registro.
     delete from public.freela_pagamentos where id = v_p.id;
-    update public.freela_pagamentos set alerta_com = null where unidade_id = v_p.unidade_id and alerta_com = v_p.chave;
+    -- O número pode voltar a ser usado: nem o alerta nem o "já resolvido" dele ficam para trás.
+    update public.freela_pagamentos set alerta_com = nullif(alerta_com, v_p.chave), alertas_resolvidos = array_remove(alertas_resolvidos, v_p.chave)
+     where unidade_id = v_p.unidade_id and (alerta_com = v_p.chave or v_p.chave = any (alertas_resolvidos));
   else
     update public.freela_pagamentos set estado = 'desfazendo', aviso = null where id = v_p.id;
   end if;
@@ -616,6 +618,7 @@ begin
   if not public.freela_grupo_pode_conferir(p_unidade_id) then
     raise exception 'sem_permissao' using errcode = '42501';
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('freela_titulos:' || p_unidade_id, 0));
   select grupo_desde into v_desde from public.freela_configuracoes where unidade_id = p_unidade_id;
   if v_desde is null or p_data is null or p_data < v_desde or p_data > public.freela_hoje() then
     return 'dia_invalido';
@@ -637,7 +640,6 @@ begin
      or (select count(*) <> count(distinct d ->> 'dia') or coalesce(sum((d ->> 'valor')::numeric), 0) > p_valor from jsonb_array_elements(p_diarias) d) then
     return 'dias_invalidos';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('freela_titulos:' || p_unidade_id, 0));
   if exists (select 1 from public.freela_pagamentos where unidade_id = p_unidade_id and chave like 'h%' and freelancer_id = p_freelancer_id
               and data = p_data and pix = round(p_valor, 2) and pagador = p_pagador) then
     return 'ja_registrado';

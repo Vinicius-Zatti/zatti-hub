@@ -5,7 +5,7 @@
 -- confere; reenviar não dobra; correção depois de conferido só avisa; desfazer tira o título.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(74);
+select plan(75);
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, aud, role) values
   ('00000000-0000-0000-0000-0000000e1001', 'gestora-fg@teste.local', 'x', now(), 'authenticated', 'authenticated'),
@@ -198,7 +198,15 @@ select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
 select public.freela_grupo_desfazer_pagamento(pg_temp.pag('h2')) as r \gset
 select pg_temp.servidor();
 select ok((select alerta_com is null from freela_pagamentos where chave = 'g8') and not exists (select 1 from freela_pagamentos where chave = 'h2'), 'tirar o registro tira o alerta dele');
-select is((select (dados_antigos ->> 'pix')::numeric from logs_auditoria where acao = 'freela_grupo_desfazer' and dados_antigos ->> 'chave' = 'h2' and user_id = '00000000-0000-0000-0000-0000000e1002'), 50.00, 'e a auditoria guarda quem tirou e o valor de antes');
+select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
+select public.freela_grupo_desfazer_pagamento(pg_temp.pag('h3')) as r \gset
+select public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p3'), '2026-12-30', 70, 'forcepay', '[]'::jsonb) as r \gset
+select public.freela_grupo_resolver_alerta(pg_temp.pag('g8')) as r \gset
+select public.freela_grupo_desfazer_pagamento(pg_temp.pag('h2')) as r \gset
+select public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p3'), '2026-12-30', 70, 'forcepay', '[]'::jsonb) as r \gset
+select pg_temp.servidor();
+select ok((select alerta_aberto from freela_pagamentos where chave = 'g8'), 'registro novo com número reaproveitado não herda o resolvido');
+select is((select count(*)::int from logs_auditoria where acao = 'freela_grupo_desfazer' and dados_antigos ->> 'chave' = 'h2' and (dados_antigos ->> 'pix')::numeric = 50 and user_id = '00000000-0000-0000-0000-0000000e1002'), 1, 'e a auditoria guarda quem tirou e o valor de antes');
 
 select is((select estado from freela_checkins where id = pg_temp.diaria('p1', '2027-01-08')), 'conferido', 'diária do Nelson conferida');
 select public.freela_grupo_receber('org-fg-loja', pg_temp.foto(jsonb_build_object('diarias', '[{"pessoa":"p1","dia":"2027-01-08","valor":22000,"marcada_paga":true,"duvida":false}]'::jsonb)));
@@ -208,7 +216,7 @@ select public.freela_grupo_receber('org-fg-loja', pg_temp.foto());
 select is((select estado from freela_checkins where id = pg_temp.diaria('p2', '2027-01-08')), 'pendente', 'se voltar, volta para conferir');
 
 select public.freela_grupo_receber('org-fg-loja', pg_temp.foto(jsonb_build_object('juntadas', '[{"de":"p3","para":"p1"}]'::jsonb)));
-select is((select freelancer_id from freela_pagamentos where chave = 'h3'), pg_temp.freela('p1'), 'o registro direto acompanha a pessoa certa');
+select is((select freelancer_id from freela_pagamentos where chave = 'h2'), pg_temp.freela('p1'), 'o registro direto acompanha a pessoa certa');
 
 -- Datas longe de hoje, para valer em qualquer dia: 90 dias atrás, quitado e conferido, e ontem.
 insert into freela_checkins (unidade_id, freelancer_id, dia, entrada_em, origem, valor_informado, estado, valor, conferido_por, conferido_em)
