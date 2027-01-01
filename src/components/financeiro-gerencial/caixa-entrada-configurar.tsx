@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { configurarAlertaAction, configurarCaixaAction, ligarParcelasAConferirAction } from "@/app/(app)/financeiro-gerencial/caixa-entrada/actions";
 import { Interruptor } from "@/components/avaliacoes/ui";
+import { NumeroDaZatti } from "@/components/financeiro-gerencial/numero-da-zatti";
 import { SeletorComBusca } from "@/components/financeiro-gerencial/seletor-com-busca";
 import type { ConfigCaixa, DestinatarioAlerta } from "@/lib/banco/caixa-entrada";
 
@@ -31,7 +32,8 @@ export function CaixaEntradaConfigurar({ config, alertas }: { config: ConfigCaix
         <div className="grid gap-4 border-t border-cinza-claro p-4 lg:grid-cols-3">
           <ListaTelefones
             titulo="WhatsApp autorizado a mandar documentos"
-            explicacao="Quem estiver nesta lista pode mandar foto, PDF ou XML da nota para o WhatsApp do Vinícius (Vini). O documento cai aqui na Caixa de Entrada desta unidade, já lido. Mensagem de número fora da lista é ignorada."
+            explicacao="Quem estiver nesta lista pode mandar foto, PDF ou XML da nota para o WhatsApp da Zatti, no número abaixo. O documento cai aqui na Caixa de Entrada desta unidade, já lido. Nota de número fora da lista não entra."
+            extra={<NumeroDaZatti />}
             itens={config.remetentes}
             adicionar={(nome, telefone) => configurarCaixaAction({ acao: "adicionar_remetente", nome, telefone })}
             remover={(id) => configurarCaixaAction({ acao: "remover_remetente", id })}
@@ -63,12 +65,14 @@ export function CaixaEntradaConfigurar({ config, alertas }: { config: ConfigCaix
 function ListaTelefones({
   titulo,
   explicacao,
+  extra,
   itens,
   adicionar,
   remover,
 }: {
   titulo: string;
   explicacao: string;
+  extra?: ReactNode;
   itens: { id: string; nome: string; telefone: string }[];
   adicionar: (nome: string, telefone: string) => Promise<Resposta>;
   remover: (id: string) => Promise<Resposta>;
@@ -103,6 +107,7 @@ function ListaTelefones({
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-bold text-azul-noite">{titulo}</h3>
       <p className="text-xs text-cinza-medio">{explicacao}</p>
+      {extra}
       <ul className="flex flex-col gap-1">
         {itens.map((i) => (
           <li key={i.id} className="flex items-center justify-between gap-2 rounded-md bg-off-white px-2 py-1.5 text-sm">
