@@ -3,7 +3,7 @@ import { temPermissao } from "@/lib/acesso";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { carregarConfiguracao, listarCheckins, LIMITE_CHECKINS } from "@/lib/freelancers/servidor";
 import { listarPagamentosGrupo, vendasPorDia } from "@/lib/freelancers/grupo-servidor";
-import { custoPorDia, custoPorDiaDaSemana, DIAS_SEMANA, diaDaSemana, type LinhaCusto } from "@/lib/freelancers/grupo";
+import { custoPorDia, custoPorDiaDaSemana, DIAS_SEMANA, diaDaSemana, type LinhaCusto, type LinhaSemana } from "@/lib/freelancers/grupo";
 import { formatarReais } from "@/lib/freelancers/regras";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { DicaCalculo } from "@/components/dica-calculo";
@@ -66,7 +66,7 @@ export default async function FreelancersCustoPage({ searchParams }: { searchPar
   );
 }
 
-function Tabela({ titulo, coluna, linhas, rotulo }: { titulo: string; coluna: string; linhas: LinhaCusto[]; rotulo: (l: LinhaCusto) => string }) {
+function Tabela({ titulo, coluna, linhas, rotulo }: { titulo: string; coluna: string; linhas: (LinhaCusto | LinhaSemana)[]; rotulo: (l: LinhaCusto | LinhaSemana) => string }) {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="font-display text-lg font-bold text-azul-noite">{titulo}</h2>
@@ -87,11 +87,16 @@ function Tabela({ titulo, coluna, linhas, rotulo }: { titulo: string; coluna: st
             <tbody>
               {linhas.map((l) => (
                 <tr key={l.chave} className="border-b border-cinza-claro last:border-0">
-                  <td className="px-3 py-2 font-semibold whitespace-nowrap text-azul-noite">{rotulo(l)}</td>
-                  <td className="px-3 py-2 text-right">{l.freelas.toLocaleString("pt-BR")}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap"><ValorParcial valor={l.custo} faltam={l.faltam} /></td>
+                  <td className="px-3 py-2 font-semibold whitespace-nowrap text-azul-noite">
+                    {rotulo(l)}
+                    {"deFora" in l && l.deFora > 0 && (
+                      <span className="block text-xs font-semibold text-ambar">{l.deFora === 1 ? "1 dia ficou de fora" : `${l.deFora} dias ficaram de fora`}, com valor a confirmar</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right">{l.custo === null ? "-" : l.freelas.toLocaleString("pt-BR")}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">{l.custo === null ? "A confirmar" : <ValorParcial valor={l.custo} faltam={l.faltam} />}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{l.venda === null ? "-" : formatarReais(l.venda)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{l.venda !== null && l.percentual === null && l.faltam > 0 ? "A confirmar" : percentual(l.percentual)}{l.faltam > 0 && l.percentual !== null && " (parcial)"}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">{l.custo === null || (l.venda !== null && l.percentual === null && l.faltam > 0) ? "A confirmar" : percentual(l.percentual)}{l.faltam > 0 && l.percentual !== null && " (parcial)"}</td>
                 </tr>
               ))}
             </tbody>

@@ -6,13 +6,14 @@ import { Th } from "@/components/tabela";
 import { TabelaRolavel } from "@/components/tabela-rolavel";
 import { conferirDiaGrupoAction, desfazerPagamentoGrupoAction } from "@/app/(app)/freelancers/actions";
 import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
+import { faltaPorExtenso } from "@/lib/freelancers/grupo";
 import { formatarReais } from "@/lib/freelancers/regras";
 
 export type LinhaDiaria = { id: string; nome: string; funcao: string | null; valor: number | null; pago: number; falta: number | null; aviso: string | null; situacao: string; mudou: boolean };
 export type LinhaPagamento = { id: string; nome: string | null; tipo: string; dias: string; pix: number; dinheiro: number; total: number; aDescontar: number; situacao: string; mudou: boolean; desfaz: boolean; semDespesa: boolean };
 
 /** As diárias e os pagamentos de um dia do grupo, com a conferência do dia inteiro. As linhas já vêm prontas do servidor. */
-export function DiaGrupo({ dia, desde, marca, diarias, totais, pagamentos, aguardando, podeConferir }: { dia: string; desde: string; marca: string | null; diarias: LinhaDiaria[]; totais: { pago: number; semProva: number; falta: number; aConfirmar: number }; pagamentos: LinhaPagamento[]; aguardando: number; podeConferir: boolean }) {
+export function DiaGrupo({ dia, passado, desde, marca, diarias, totais, pagamentos, aguardando, podeConferir }: { dia: string; passado: boolean; desde: string; marca: string | null; diarias: LinhaDiaria[]; totais: { pago: number; semProva: number; falta: number; aConfirmar: number }; pagamentos: LinhaPagamento[]; aguardando: number; podeConferir: boolean }) {
   const router = useRouter();
   const [ocupado, startTransition] = useTransition();
   const [mensagem, setMensagem] = useState<{ erro: boolean; texto: string } | null>(null);
@@ -83,8 +84,8 @@ export function DiaGrupo({ dia, desde, marca, diarias, totais, pagamentos, aguar
         )}
         <p className="text-sm text-azul-noite">
           Pago no dia: <strong>{formatarReais(totais.pago)}</strong>
-          {totais.semProva > 0 && ` (${formatarReais(totais.semProva)} marcados como pagos, falta dizer o meio)`}. Falta pagar do dia: <strong>{formatarReais(totais.falta)}</strong>
-          {totais.aConfirmar > 0 && `, mais ${totais.aConfirmar} a confirmar`}.
+          {totais.semProva > 0 && ` (${formatarReais(totais.semProva)} marcados como pagos, falta dizer o meio)`}. Falta pagar do dia: <strong>{faltaPorExtenso(totais.falta, totais.aConfirmar)}</strong>.
+          {passado && <span className="block text-xs text-cinza-medio">Situação de hoje, com os pagamentos feitos depois deste dia.</span>}
         </p>
       </section>
 

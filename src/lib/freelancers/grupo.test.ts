@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { custoPorDia, custoPorDiaDaSemana, frequenciaPorPessoa, dobrosEmAberto, faltaDaDiaria, pagoDaDiaria, pagoSemDizerOsDias, repartirDireto, saiuSemLancar, situacaoPagamento, totaisDoDia, totaisPorDiaEFuncao, validarFotoGrupo, valorDaDiaria, type PagamentoGrupo } from "./grupo";
+import { custoPorDia, custoPorDiaDaSemana, frequenciaPorPessoa, dobrosEmAberto, faltaDaDiaria, faltaPorExtenso, naoPagosDeVariosDias, pagoDaDiaria, pagoSemDizerOsDias, repartirDireto, saiuSemLancar, situacaoPagamento, totaisDoDia, totaisPorDiaEFuncao, validarFotoGrupo, valorDaDiaria, type PagamentoGrupo } from "./grupo";
 import { formatarWhatsapp, situacaoTitulo } from "./regras";
 
 const pagamento = (x: Partial<PagamentoGrupo> = {}): PagamentoGrupo => ({
@@ -90,11 +90,17 @@ describe("custo sobre a venda", () => {
     const agendado = pagamento({ chave: "g10", freelancerId: "r", pagador: "forcepay", pix: 240, dinheiro: 0, diarias: [] });
     const [dia] = custoPorDia([diaria("a", "2027-01-08", 200), diaria("b", "2027-01-08", null)], new Map([["2027-01-08", 2000]]), [wendel, agendado]);
     expect(dia).toMatchObject({ freelas: 2, custo: 200, faltam: 2, percentual: 10 });
-    expect(custoPorDiaDaSemana([dia])[0].faltam).toBe(2);
+    expect(custoPorDiaDaSemana([dia])[0]).toMatchObject({ dias: 0, deFora: 1, custo: null, percentual: null });
     expect(custoPorDia([], new Map([["2027-01-08", 2000]]), [wendel])[0]).toMatchObject({ faltam: 1, percentual: null });
     expect(custoPorDia([diaria("b", "2027-01-08", null)], new Map([["2027-01-08", 2000]]))[0].percentual).toBeNull();
     expect(totaisPorDiaEFuncao([diaria("b", "2027-01-08", null)])[0]).toMatchObject({ custo: 0, faltam: 1 });
     expect(frequenciaPorPessoa([diaria("b", "2027-01-08", null)])[0]).toMatchObject({ dias: 1, total: 0, faltam: 1 });
+  });
+
+  it("dia incompleto fica fora da média da semana, não entra como zero", () => {
+    const vendas = new Map([["2027-01-05", 8300], ["2027-01-12", 5000]]);
+    const [terca] = custoPorDiaDaSemana(custoPorDia([diaria("a", "2027-01-05", 830), diaria("a", "2027-01-12", null), diaria("b", "2027-01-12", 300)], vendas));
+    expect(terca).toMatchObject({ chave: "Terça", dias: 1, deFora: 1, freelas: 1, custo: 830, venda: 8300, percentual: 10 });
   });
 
   it("vale o conferido; antes dele, o da lista; recusada não conta", () => {
@@ -120,6 +126,19 @@ describe("falta pagar", () => {
 
   it("os totais do dia batem com o resumo do grupo", () => {
     expect(totaisDoDia("2027-01-08", [nelson, josimar, c("a", 100), c("v", null)], [pagamento(), recebeu])).toEqual({ pago: 260, semProva: 200, falta: 40, aConfirmar: 2 });
+  });
+
+  it("sem valor conhecido não diz zero", () => {
+    expect(faltaPorExtenso(0, 6)).toBe("6 valores a confirmar");
+    expect(faltaPorExtenso(390, 1)).toMatch(/390,00, mais 1 valor a confirmar$/);
+    expect(faltaPorExtenso(0, 0)).toMatch(/0,00$/);
+  });
+
+  it("PG de 3 dias que não foi pago avisa o total, sem entrar como pago", () => {
+    const c3 = c("x", 120, { semProva: 360 });
+    expect(naoPagosDeVariosDias([c3, nelson])).toEqual([{ nome: "x, setor a confirmar", dia: "2027-01-08", valor: 360 }]);
+    expect(totaisDoDia("2027-01-08", [c3], [])).toMatchObject({ pago: 0, falta: 120 });
+    expect(pagoSemDizerOsDias([c3], []).size).toBe(0);
   });
 
   it("avisa quem já recebeu sem dizer os dias", () => {

@@ -1,5 +1,5 @@
 // Freelancers que vêm do grupo (01/01/2027): contas puras, sem Next nem Supabase.
-import type { Checkin } from "./regras";
+import { formatarReais, type Checkin } from "./regras";
 
 export type TipoPagamento = "freela" | "passagem" | "combustivel" | "reembolso" | "adiantamento" | "outro" | "duvida";
 export type AvisoPagamento = "financeiro_desligado" | "sem_conta_plano" | "mes_fechado" | "sem_conta_caixa" | "titulo_editado" | "conciliado";
@@ -77,7 +77,7 @@ export function faltaDaDiaria(c: DiariaPaga, pagamentos: readonly PagamentoGrupo
 export function totaisDoDia(dia: string, checkins: readonly DiariaPaga[], pagamentos: readonly PagamentoGrupo[]): { pago: number; semProva: number; falta: number; aConfirmar: number } {
   const doDia = checkins.filter((c) => c.dia === dia && c.estado !== "recusado");
   const faltas = doDia.map((c) => faltaDaDiaria(c, pagamentos).falta);
-  const semProva = somar(doDia, (c) => c.semProva);
+  const semProva = somar(doDia, (c) => (c.marcadaPaga ? c.semProva : 0));
   return {
     pago: (centavos(somar(pagamentos.filter((p) => p.dia === dia && p.tipo === "freela" && p.chave.startsWith("g")), totalPagamento)) + centavos(semProva)) / 100,
     semProva,
@@ -93,10 +93,22 @@ export function pagoSemDizerOsDias(checkins: readonly DiariaPaga[], pagamentos: 
     if (id && v > 0) mapa.set(id, (centavos(mapa.get(id)) + centavos(v)) / 100);
   };
   for (const p of pagamentos) if (p.tipo === "freela" || p.tipo === "duvida") por(p.freelancerId, semDia(p));
-  for (const c of checkins) por(c.freelancerId, c.semProva);
+  for (const c of checkins) if (c.marcadaPaga) por(c.freelancerId, c.semProva);
   return mapa;
 }
 const semDia = (p: PagamentoGrupo) => (centavos(totalPagamento(p)) - centavos(p.aDescontar) - centavos(somar(p.diarias, (d) => d.valor))) / 100;
+
+/** PG de vários dias que o grupo disse não ter pagado: os outros dias podem não estar em lista nenhuma. Só para a Zatti. */
+export function naoPagosDeVariosDias(checkins: readonly (DiariaPaga & { nome: string; funcao: string | null })[]): { nome: string; dia: string; valor: number }[] {
+  return checkins.filter((c) => !c.marcadaPaga && c.semProva > 0 && c.estado !== "recusado").map((c) => ({ nome: nomeComSetor(c), dia: c.dia, valor: c.semProva }));
+}
+
+/** "R$ 390,00, mais 2 valores a confirmar". Sem nenhum valor conhecido, não diz zero. */
+export function faltaPorExtenso(valor: number, aConfirmar: number): string {
+  const quantos = `${aConfirmar} ${aConfirmar === 1 ? "valor" : "valores"} a confirmar`;
+  if (aConfirmar === 0) return formatarReais(valor);
+  return valor > 0 ? `${formatarReais(valor)}, mais ${quantos}` : quantos;
+}
 
 /** Nome para escolher numa lista: com o setor, porque há mais de um com o mesmo nome. */
 export const nomeComSetor = (c: { nome: string; funcao: string | null }) => `${c.nome}, ${c.funcao ?? "setor a confirmar"}`;
@@ -191,21 +203,25 @@ export function custoPorDia(checkins: readonly DiariaCusto[], vendas: ReadonlyMa
 export const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
 export const diaDaSemana = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 
-/** Média por dia da semana (segunda a domingo). O percentual só usa os dias que têm venda. */
-export function custoPorDiaDaSemana(linhas: readonly LinhaCusto[]): (LinhaCusto & { dias: number })[] {
+export type LinhaSemana = Omit<LinhaCusto, "custo"> & { custo: number | null; dias: number; deFora: number };
+
+/** Média por dia da semana (segunda a domingo), só com os dias completos: dia com valor a confirmar puxaria a média para
+ * baixo. Diz quantos ficaram de fora. O percentual só usa os dias que têm venda. */
+export function custoPorDiaDaSemana(linhas: readonly LinhaCusto[]): LinhaSemana[] {
   return [1, 2, 3, 4, 5, 6, 0].flatMap((n) => {
-    const doDia = linhas.filter((l) => diaDaSemana(l.chave) === n);
-    if (doDia.length === 0) return [];
-    // Dia sem nenhum valor informado não puxa o percentual para baixo.
-    const comVenda = doDia.filter((l) => l.venda !== null && !(l.custo === 0 && l.faltam > 0));
+    const todos = linhas.filter((l) => diaDaSemana(l.chave) === n);
+    if (todos.length === 0) return [];
+    const doDia = todos.filter((l) => l.faltam === 0);
+    const comVenda = doDia.filter((l) => l.venda !== null);
     const venda = somar(comVenda, (l) => l.venda);
     const media = (v: number, q: number) => Math.round((v / q) * 100) / 100;
     return [{
       chave: DIAS_SEMANA[n],
       dias: doDia.length,
-      freelas: Math.round((doDia.reduce((s, l) => s + l.freelas, 0) / doDia.length) * 10) / 10,
-      custo: media(somar(doDia, (l) => l.custo), doDia.length),
-      faltam: doDia.reduce((s, l) => s + l.faltam, 0),
+      deFora: todos.length - doDia.length,
+      freelas: doDia.length ? Math.round((doDia.reduce((s, l) => s + l.freelas, 0) / doDia.length) * 10) / 10 : 0,
+      custo: doDia.length ? media(somar(doDia, (l) => l.custo), doDia.length) : null,
+      faltam: 0,
       venda: comVenda.length ? media(venda, comVenda.length) : null,
       percentual: venda > 0 ? (somar(comVenda, (l) => l.custo) / venda) * 100 : null,
     }];

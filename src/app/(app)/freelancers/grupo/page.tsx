@@ -2,14 +2,14 @@ import { redirect } from "next/navigation";
 import { requireFreelancers } from "@/lib/freelancers/acesso";
 import { carregarConfiguracao, listarCheckins } from "@/lib/freelancers/servidor";
 import { listarPagamentosGrupo } from "@/lib/freelancers/grupo-servidor";
-import { dobrosEmAberto, faltaDaDiaria, nomeComSetor, pagoDaDiaria, pagoSemDizerOsDias, ROTULO_TIPO, saiuSemLancar, situacaoPagamento, totaisDoDia, totaisPorDiaEFuncao, totalPagamento, valorDaDiaria } from "@/lib/freelancers/grupo";
+import { dobrosEmAberto, faltaDaDiaria, naoPagosDeVariosDias, nomeComSetor, pagoDaDiaria, pagoSemDizerOsDias, ROTULO_TIPO, saiuSemLancar, situacaoPagamento, totaisDoDia, totaisPorDiaEFuncao, totalPagamento, valorDaDiaria } from "@/lib/freelancers/grupo";
 import { formatarReais } from "@/lib/freelancers/regras";
 import { createClient } from "@/lib/supabase/server";
 import { listarContasFinanceirasComSaldos } from "@/lib/banco/financeiro-gerencial";
 import { formatarDataBr, hojeIsoBrasil } from "@/lib/financeiro-gerencial/datas";
 import { EscolherDia, TotaisPorFuncao } from "@/components/freelancers/totais-grupo";
 import { DiaGrupo } from "@/components/freelancers/dia-grupo";
-import { DobrosEmAberto, RegistrarDireto } from "@/components/freelancers/zatti-grupo";
+import { DobrosEmAberto, NaoPagos, RegistrarDireto } from "@/components/freelancers/zatti-grupo";
 import { DicaCalculo } from "@/components/dica-calculo";
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -111,7 +111,8 @@ export default async function FreelancersGrupoPage({ searchParams }: { searchPar
         </div>
       )}
       {ehZatti && <DobrosEmAberto dobros={dobrosEmAberto(pagamentos)} />}
-      <DiaGrupo dia={dia} desde={configuracao.grupoDesde} marca={marca} diarias={diarias} totais={totaisDoDia(dia, doDia, pagamentos)} pagamentos={pagosNoDia} aguardando={aguardando} podeConferir={ehZatti} />
+      {ehZatti && <NaoPagos lista={naoPagosDeVariosDias(todas)} />}
+      <DiaGrupo dia={dia} passado={dia < ontem(hoje)} desde={configuracao.grupoDesde} marca={marca} diarias={diarias} totais={totaisDoDia(dia, doDia, pagamentos)} pagamentos={pagosNoDia} aguardando={aguardando} podeConferir={ehZatti} />
       {ehZatti && <RegistrarDireto abertas={abertas} desde={configuracao.grupoDesde} hoje={hoje} />}
     </div>
   );

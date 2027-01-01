@@ -42,7 +42,8 @@ export type Checkin = {
   /** Só do grupo: valor escrito na lista, antes da conferência. */
   valorInformado: number | null;
   grupoDuvida: boolean;
-  /** Só do grupo: "PG" na lista; quanto dele está sem comprovante; e pagamento que pode ser desta diária. */
+  /** Só do grupo: "PG" na lista; quanto dele está sem comprovante; e pagamento que pode ser desta diária.
+   * `semProva` sem `marcadaPaga`: total de um PG de vários dias que o grupo disse não ter pagado (aviso só para a Zatti). */
   marcadaPaga: boolean;
   semProva: number;
   talvezPaga: boolean;

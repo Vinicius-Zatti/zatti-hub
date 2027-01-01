@@ -44,6 +44,20 @@ export function DobrosEmAberto({ dobros }: { dobros: { id: string; nome: string;
   );
 }
 
+export function NaoPagos({ lista }: { lista: { nome: string; dia: string; valor: number }[] }) {
+  if (lista.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-ambar/40 bg-ambar/10 p-3 text-sm text-azul-noite">
+      <p className="font-semibold">Estava como PG de vários dias e o grupo disse que não foi pago. Confira se os outros dias estão nas listas. O aviso sai quando o total for pago.</p>
+      {lista.map((x) => (
+        <p key={`${x.nome}-${x.dia}`}>
+          {x.nome}: {formatarReais(x.valor)} no total, na lista de {formatarDataBr(x.dia)}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function RegistrarDireto({ abertas, desde, hoje }: { abertas: { freelancerId: string; nome: string; dia: string; falta: number; semDias: number }[]; desde: string; hoje: string }) {
   const router = useRouter();
   const [ocupado, startTransition] = useTransition();
