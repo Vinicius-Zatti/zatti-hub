@@ -386,12 +386,12 @@ begin
     on conflict (freelancer_id, dia) do update
       set valor_informado = excluded.valor_informado, marcada_paga = excluded.marcada_paga, grupo_duvida = excluded.grupo_duvida,
           -- Corrigida depois da conferência: volta para conferir com o valor novo (a despesa nasce do pagamento, não daqui).
-          grupo_mudou = c.grupo_mudou or (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa = 'tirada no grupo',
-          estado = case when (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa = 'tirada no grupo' then 'pendente' else c.estado end,
+          grupo_mudou = c.grupo_mudou or (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa is not distinct from 'tirada no grupo',
+          estado = case when (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa is not distinct from 'tirada no grupo' then 'pendente' else c.estado end,
           valor = case when c.estado = 'conferido' and c.valor is not distinct from excluded.valor_informado then c.valor end,
           motivo_recusa = nullif(c.motivo_recusa, 'tirada no grupo'),
-          conferido_por = case when (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa = 'tirada no grupo' then null else c.conferido_por end,
-          conferido_em = case when (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa = 'tirada no grupo' then null else c.conferido_em end
+          conferido_por = case when (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa is not distinct from 'tirada no grupo' then null else c.conferido_por end,
+          conferido_em = case when (c.estado = 'conferido' and c.valor is distinct from excluded.valor_informado) or c.motivo_recusa is not distinct from 'tirada no grupo' then null else c.conferido_em end
       where c.origem = 'grupo';
   end loop;
   delete from public.freela_checkins c using public.freelancers f
