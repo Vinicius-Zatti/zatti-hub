@@ -33,7 +33,7 @@ export function DfcVisualizacao({
   const periodo = mes === null ? "do ano" : "do mês";
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 pb-10">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-azul-noite">
