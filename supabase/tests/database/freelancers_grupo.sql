@@ -5,7 +5,7 @@
 -- confere; reenviar não dobra; correção depois de conferido só avisa; desfazer tira o título.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(36);
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, aud, role) values
   ('00000000-0000-0000-0000-0000000e1001', 'gestora-fg@teste.local', 'x', now(), 'authenticated', 'authenticated'),
@@ -91,7 +91,7 @@ select is((select sum(p.valor) from fin_parcelas p where p.unidade_id = 'org-fg-
 select is((select sum(b.valor) from fin_baixas b where b.conta_financeira_id = '00000000-0000-0000-0000-0000000e3001'), 170.00, 'Pix sai da conta da gerente');
 select is((select sum(b.valor) from fin_baixas b where b.conta_financeira_id = '00000000-0000-0000-0000-0000000e3002'), 210.00, 'dinheiro sai do caixa da loja');
 select is((select count(*)::int from fin_lancamentos where unidade_id = 'org-fg-loja' and data_competencia < '2027-01-05'), 0, 'nada antes do início');
-select is((select count(*)::int from fin_parcelas where unidade_id = 'org-fg-loja' and status <> 'pago'), 0, 'títulos nascem quitados');
+select is((select count(*)::int from fin_parcelas where unidade_id = 'org-fg-loja' and status <> 'quitado'), 0, 'títulos nascem quitados');
 select ok((select bool_and(b.data = '2027-01-09') from fin_baixas b join fin_parcelas p on p.id = b.parcela_id join fin_lancamentos l on l.id = p.lancamento_id
   where l.unidade_id = 'org-fg-loja' and l.descricao like 'Diária%'), 'baixa na data do pagamento');
 select is((select count(*)::int from fin_lancamentos l join fin_categorias c on c.id = l.categoria_id where l.unidade_id = 'org-fg-loja' and c.codigo_sistema = 'cmo_vale_transporte'), 1, 'passagem em Vale transporte');
@@ -112,7 +112,7 @@ select is((select sum(p.valor) from fin_parcelas p where p.unidade_id = 'org-fg-
 select is((select estado from freela_pagamentos where chave = 'g3'), 'pendente', 'e o pagamento volta a aguardar');
 insert into fin_fechamentos (unidade_id, competencia, fechado, atualizado_por) values ('org-fg-loja', '2027-01-01', true, '00000000-0000-0000-0000-0000000e1002');
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
-select public.freela_grupo_desfazer_pagamento((select id from freela_pagamentos where chave = 'g1'));
+select is(public.freela_grupo_desfazer_pagamento((select id from freela_pagamentos where chave = 'g1')), 'ok', 'em mês fechado o pedido é aceito, mas não tira a despesa');
 select pg_temp.servidor();
 select public.freela_grupo_sincronizar('org-fg-loja');
 select is((select estado || ' ' || aviso from freela_pagamentos where chave = 'g1'), 'conferido mes_fechado', 'mês fechado não desfaz');

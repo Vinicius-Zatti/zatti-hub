@@ -19,7 +19,7 @@ export default async function FreelancersHistoricoPage({ searchParams }: { searc
   const de = params.de && DIA.test(params.de) && params.de <= ate ? params.de : `${ate.slice(0, 8)}01`;
   const [{ checkins: doPeriodo, cortado }, configuracao] = await Promise.all([listarCheckins(acesso, de, ate), carregarConfiguracao(acesso)]);
   // Opções tiradas do próprio período; o que não existe mais é ignorado.
-  const pessoas = [...new Map(doPeriodo.map((c) => [c.freelancerId, c.nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+  const pessoas = [...new Map(doPeriodo.map((c) => [c.freelancerId, c.origem === "grupo" && c.funcao ? `${c.nome} (${c.funcao})` : c.nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
   const funcoes = [...new Set(doPeriodo.flatMap((c) => (c.funcao ? [c.funcao] : [])))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const pessoa = pessoas.some(([id]) => id === params.pessoa) ? params.pessoa : "";
   const funcao = funcoes.includes(params.funcao ?? "") ? params.funcao : "";

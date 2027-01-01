@@ -20,7 +20,7 @@ type LinhaPagamento = {
   titulo_gerado_em: string | null;
   aviso: PagamentoGrupo["aviso"];
   mudou: boolean;
-  freelancers: { nome: string } | null;
+  freelancers: { nome: string; funcao: string | null } | null;
   freela_pagamento_titulos: { valor: number | string; lancamento_id: string | null }[];
 };
 
@@ -31,7 +31,7 @@ export async function listarPagamentosGrupo(acesso: AcessoAtual, desde: string):
     supabase
       .from("freela_pagamentos")
       .select(
-        "id, freelancer_id, dia, data, tipo, pix, dinheiro, pagador, comprovante, diarias, estado, titulo_gerado_em, aviso, mudou, freelancers(nome), freela_pagamento_titulos(valor, lancamento_id)",
+        "id, freelancer_id, dia, data, tipo, pix, dinheiro, pagador, comprovante, diarias, estado, titulo_gerado_em, aviso, mudou, freelancers(nome, funcao), freela_pagamento_titulos(valor, lancamento_id)",
       )
       .eq("unidade_id", acesso.unidadeId)
       .gte("dia", desde)
@@ -42,6 +42,7 @@ export async function listarPagamentosGrupo(acesso: AcessoAtual, desde: string):
     id: l.id,
     freelancerId: l.freelancer_id,
     nome: l.freelancers?.nome ?? null,
+    funcao: l.freelancers?.funcao ?? null,
     dia: l.dia,
     data: l.data,
     tipo: l.tipo,

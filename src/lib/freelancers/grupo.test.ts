@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { custoPorDia, custoPorDiaDaSemana, frequenciaPorPessoa, pagoDaDiaria, saiuSemLancar, situacaoPagamento, validarFotoGrupo, valorDaDiaria, type PagamentoGrupo } from "./grupo";
+import { custoPorDia, custoPorDiaDaSemana, frequenciaPorPessoa, pagoDaDiaria, possiveisRepetidos, saiuSemLancar, situacaoPagamento, validarFotoGrupo, valorDaDiaria, type PagamentoGrupo } from "./grupo";
 import { formatarWhatsapp, situacaoTitulo } from "./regras";
 
 const pagamento = (x: Partial<PagamentoGrupo> = {}): PagamentoGrupo => ({
-  id: "1", freelancerId: "a", nome: "Nelson", dia: "2027-01-08", data: "2027-01-09", tipo: "freela", pix: 0, dinheiro: 60, pagador: "luciane", comprovante: false,
+  id: "1", freelancerId: "a", nome: "Nelson", funcao: "cozinha", dia: "2027-01-08", data: "2027-01-09", tipo: "freela", pix: 0, dinheiro: 60, pagador: "luciane", comprovante: false,
   diarias: [{ dia: "2027-01-08", meio: "dinheiro", valor: 60 }], estado: "pendente", lancado: 0, tituloGerado: false, aviso: null, mudou: false, ...x,
 });
 const diaria = (freelancerId: string, dia: string, valorInformado: number | null, estado: "pendente" | "conferido" | "recusado" = "pendente") => ({ freelancerId, nome: freelancerId, funcao: null, dia, estado, valor: null, valorInformado });
@@ -12,6 +12,7 @@ describe("pagamentos do grupo", () => {
   it("diz por que não virou despesa", () => {
     expect(situacaoPagamento(pagamento())).toBe("Aguardando conferência");
     expect(situacaoPagamento(pagamento({ pagador: "scheila" }))).toContain("direto pelo Pix da Scheila");
+    expect(situacaoPagamento(pagamento({ pagador: "forcepay" }))).toContain("direto pela ForcePay");
     expect(situacaoPagamento(pagamento({ tipo: "reembolso" }))).toContain("A classificar");
     expect(situacaoPagamento(pagamento({ dinheiro: 100 }))).toContain("de quais dias");
     expect(situacaoPagamento(pagamento({ estado: "conferido", tituloGerado: true, lancado: 60 }))).toBe("Despesa lançada e paga");
@@ -31,6 +32,22 @@ describe("pagamentos do grupo", () => {
       pagamento({ id: "3", tipo: "reembolso", pix: 58.3, dinheiro: 0, diarias: [] }),
       pagamento({ id: "4", pix: 300, dinheiro: 150, estado: "conferido", tituloGerado: true, lancado: 300 }),
     ])).toBe(208.3);
+  });
+});
+
+describe("possível pagamento em dobro", () => {
+  const p600 = (id: string, data: string, x: Partial<PagamentoGrupo> = {}) => pagamento({ id, data, freelancerId: "r", nome: "Rodrigo", funcao: "bar", pix: 600, dinheiro: 0, diarias: [], ...x });
+
+  it("600 pela ForcePay num dia e 600 pela gerente no outro", () => {
+    const pares = possiveisRepetidos([p600("2", "2027-01-16"), p600("1", "2027-01-15", { pagador: "forcepay", freelancerId: "sem-setor", funcao: null })]);
+    expect(pares.map(([a, b]) => [a.id, b.id])).toEqual([["1", "2"]]);
+  });
+
+  it("não avisa com mais de 3 dias, outro valor, homônimo de outro setor ou diárias certas de dias diferentes", () => {
+    expect(possiveisRepetidos([p600("1", "2027-01-15"), p600("2", "2027-01-19")])).toEqual([]);
+    expect(possiveisRepetidos([p600("1", "2027-01-15"), p600("2", "2027-01-16", { pix: 500 })])).toEqual([]);
+    expect(possiveisRepetidos([p600("1", "2027-01-15"), p600("2", "2027-01-16", { freelancerId: "s", funcao: "salão" })])).toEqual([]);
+    expect(possiveisRepetidos([pagamento(), pagamento({ id: "2", data: "2027-01-10", diarias: [{ dia: "2027-01-09", meio: "dinheiro", valor: 60 }] })])).toEqual([]);
   });
 });
 

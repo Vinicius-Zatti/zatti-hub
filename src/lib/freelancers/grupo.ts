@@ -8,12 +8,13 @@ export type PagamentoGrupo = {
   id: string;
   freelancerId: string | null;
   nome: string | null;
+  funcao: string | null;
   dia: string;
   data: string;
   tipo: TipoPagamento;
   pix: number;
   dinheiro: number;
-  pagador: "luciane" | "scheila" | "sergio" | "outro";
+  pagador: "luciane" | "scheila" | "sergio" | "forcepay" | "outro";
   comprovante: boolean;
   diarias: { dia: string; meio: "pix" | "dinheiro"; valor: number }[];
   estado: "pendente" | "conferido" | "desfazendo";
@@ -54,7 +55,8 @@ export function pagoDaDiaria(c: Pick<Checkin, "freelancerId" | "dia">, pagamento
 /** Por que o pagamento não virou despesa, ou que virou. */
 export function situacaoPagamento(p: PagamentoGrupo): string {
   if (p.estado === "desfazendo") return "Tirando a despesa do Financeiro";
-  if (p.pagador === "scheila" || p.pagador === "sergio") return `Pago direto pelo Pix ${p.pagador === "scheila" ? "da Scheila" : "do Sérgio"}: a despesa entra pelo extrato`;
+  const direto = p.pagador === "scheila" ? "pelo Pix da Scheila" : p.pagador === "sergio" ? "pelo Pix do Sérgio" : p.pagador === "forcepay" ? "pela ForcePay" : null;
+  if (direto) return `Pago direto ${direto}: a despesa entra pelo extrato`;
   if (p.tipo === "duvida" || p.pagador === "outro") return "Esperando resposta no grupo";
   if (p.tipo === "reembolso" || p.tipo === "adiantamento" || p.tipo === "outro") return "A classificar: não é lançado sozinho";
   if (p.tipo === "freela" && somar(p.diarias, (d) => d.valor) !== totalPagamento(p)) return "Esperando resposta no grupo: de quais dias é";
@@ -71,6 +73,24 @@ export function situacaoPagamento(p: PagamentoGrupo): string {
 /** O que saiu da mão da gerente e ainda não virou despesa: explica a diferença entre o saldo da conta e o dinheiro real. */
 export function saiuSemLancar(pagamentos: readonly PagamentoGrupo[]): number {
   return somar(pagamentos.filter((p) => p.pagador === "luciane"), (p) => totalPagamento(p) - p.lancado);
+}
+
+const emDias = (iso: string) => Date.parse(`${iso}T12:00:00Z`) / 86_400_000;
+
+/** Mesma pessoa e mesmo valor em até 3 dias: pode ser pagamento em dobro. Só para a Zatti (Nara, 01/01/2027). Quem recebe
+ * a mesma diária todo dia não aparece: se os dois já quitam diárias de dias certos, está explicado. */
+export function possiveisRepetidos(pagamentos: readonly PagamentoGrupo[]): [PagamentoGrupo, PagamentoGrupo][] {
+  const explicado = (p: PagamentoGrupo) => p.tipo === "freela" && somar(p.diarias, (d) => d.valor) === totalPagamento(p);
+  // Sem setor ainda não se sabe qual dos dois de mesmo nome é: compara pelo nome.
+  const mesma = (a: PagamentoGrupo, b: PagamentoGrupo) =>
+    a.freelancerId !== null && b.freelancerId !== null && (a.freelancerId === b.freelancerId || (a.nome === b.nome && (!a.funcao || !b.funcao)));
+  const lista = pagamentos.filter((p) => p.tipo !== "passagem" && p.tipo !== "combustivel").sort((a, b) => a.data.localeCompare(b.data));
+  return lista.flatMap((a, i) =>
+    lista
+      .slice(i + 1)
+      .filter((b) => emDias(b.data) - emDias(a.data) <= 3 && totalPagamento(a) === totalPagamento(b) && mesma(a, b) && !(explicado(a) && explicado(b)))
+      .map((b): [PagamentoGrupo, PagamentoGrupo] => [a, b]),
+  );
 }
 
 export type LinhaCusto = { chave: string; freelas: number; custo: number; venda: number | null; percentual: number | null };
@@ -138,7 +158,7 @@ const PRIVADO = /[\w.+-]+@[\w-]+\.\w+|[0-9a-f]{8}-[0-9a-f]{4}-|\d(?:[\d.\-\s/()]
 const objeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const inteiro = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000_000;
 const SETORES = ["cozinha", "salão", "lavação", "bar"];
-const PAGADORES = ["luciane", "scheila", "sergio", "outro"];
+const PAGADORES = ["luciane", "scheila", "sergio", "forcepay", "outro"];
 
 /** Confere a foto antes do banco e devolve só os campos conhecidos. Nulo = recusada. Nome com cara de chave, CPF ou telefone não passa. */
 export function validarFotoGrupo(corpo: unknown): { unidade: string; dados: Record<string, unknown> } | null {

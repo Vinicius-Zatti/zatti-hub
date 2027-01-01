@@ -4,7 +4,8 @@
 -- - A despesa nasce do PAGAMENTO conferido: competência no dia trabalhado, baixa na data do pagamento. Pix sai da conta
 --   de quem paga ("Luciane - adiantamentos"), dinheiro sai do caixa da loja. O Pix da dona para quem paga é
 --   transferência entre contas, lançada no Financeiro: nada dobra com o extrato.
--- - Pago direto pela dona (Scheila ou Sérgio): registrado, sem despesa. Já entra pelo extrato dela.
+-- - Pago direto (Pix da Scheila ou do Sérgio, ou agendado na ForcePay): registrado, sem despesa. Já entra pelo extrato
+--   da conta que pagou, e não mexe no saldo da gerente.
 -- - Passagem e combustível vão para Vale transporte e Vale combustível. Reembolso, adiantamento, outro e dúvida não são
 --   lançados: aparecem somados como "saiu e ainda não foi lançado".
 -- - Nada antes de `grupo_desde`. Só a Zatti (master com segundo fator) confere.
@@ -52,7 +53,7 @@ create table if not exists public.freela_pagamentos (
   tipo text not null check (tipo in ('freela', 'passagem', 'combustivel', 'reembolso', 'adiantamento', 'outro', 'duvida')),
   pix numeric(10,2) not null default 0 check (pix >= 0),
   dinheiro numeric(10,2) not null default 0 check (dinheiro >= 0),
-  pagador text not null check (pagador in ('luciane', 'scheila', 'sergio', 'outro')),
+  pagador text not null check (pagador in ('luciane', 'scheila', 'sergio', 'forcepay', 'outro')),
   comprovante boolean not null default false,
   -- Como o valor se reparte pelas diárias: [{"dia":"2027-01-08","meio":"pix","valor":120}].
   diarias jsonb not null default '[]'::jsonb check (jsonb_typeof(diarias) = 'array'),
