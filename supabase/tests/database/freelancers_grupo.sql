@@ -136,8 +136,8 @@ delete from fin_fechamentos where unidade_id = 'org-fg-loja';
 create table public.fg_prende (baixa_id uuid references public.fin_baixas(id));
 insert into public.fg_prende select b.id from fin_baixas b join fin_parcelas pa on pa.id = b.parcela_id join freela_pagamento_titulos t on t.lancamento_id = pa.lancamento_id where t.pagamento_id = pg_temp.pag('g1');
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
-select public.freela_grupo_desfazer_pagamento(pg_temp.pag('g1'));
-select public.freela_grupo_desfazer_pagamento(pg_temp.pag('g4'));
+select public.freela_grupo_desfazer_pagamento(pg_temp.pag('g1')) as r \gset
+select public.freela_grupo_desfazer_pagamento(pg_temp.pag('g4')) as r \gset
 select pg_temp.servidor();
 select lives_ok($$ select public.freela_grupo_sincronizar('org-fg-loja') $$, 'título preso a outro registro não derruba o lote');
 select is((select string_agg(chave || ' ' || estado || ' ' || coalesce(aviso, '-'), ', ' order by chave) from freela_pagamentos where chave in ('g1', 'g4')), 'g1 conferido conciliado, g4 pendente -', 'o preso fica, o outro desfaz');
@@ -184,18 +184,18 @@ select pg_temp.servidor();
 select is((select jsonb_array_length(diarias) from freela_pagamentos where chave = 'h2'), 0, 'e nada é abatido');
 insert into freela_pagamentos (unidade_id, chave, freelancer_id, dia, data, tipo, pix, pagador) select 'org-fg-loja', 'g8', pg_temp.freela('p3'), '2026-12-31', '2026-12-31', 'freela', 70, 'luciane';
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
-select public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p3'), '2026-12-30', 70, 'forcepay', '[]'::jsonb);
+select public.freela_grupo_registrar_direto('org-fg-loja', pg_temp.freela('p3'), '2026-12-30', 70, 'forcepay', '[]'::jsonb) as r \gset
 select pg_temp.servidor();
 select is((select alerta_com from freela_pagamentos where chave = 'g8' and alerta_aberto), 'h3', 'mesmo valor em até 3 dias acende o alerta na hora');
 select public.freela_grupo_receber('org-fg-loja', pg_temp.foto(jsonb_build_object('desde', '2026-12-01', 'pagamentos', '[{"chave":"g8","pessoa":"p3","dia":"2026-12-31","data":"2026-12-31","tipo":"freela","pix":7000,"dinheiro":0,"pagador":"luciane","comprovante":false,"alerta_com":null,"diarias":[]}]'::jsonb)));
 select is((select alerta_com from freela_pagamentos where chave = 'g8'), 'h3', 'e a foto de quem ainda não sabe não apaga');
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
-select public.freela_grupo_resolver_alerta(pg_temp.pag('g8'));
+select public.freela_grupo_resolver_alerta(pg_temp.pag('g8')) as r \gset
 select pg_temp.servidor();
 update freela_pagamentos set alerta_com = 'h2' where chave = 'g8';
 select ok((select alerta_aberto from freela_pagamentos where chave = 'g8'), 'resolver um par não esconde o dobro com outro pagamento');
 select pg_temp.como('00000000-0000-0000-0000-0000000e1002', 'aal2');
-select public.freela_grupo_desfazer_pagamento(pg_temp.pag('h2'));
+select public.freela_grupo_desfazer_pagamento(pg_temp.pag('h2')) as r \gset
 select pg_temp.servidor();
 select ok((select alerta_com is null from freela_pagamentos where chave = 'g8') and not exists (select 1 from freela_pagamentos where chave = 'h2'), 'tirar o registro tira o alerta dele');
 select is((select (dados_antigos ->> 'pix')::numeric from logs_auditoria where acao = 'freela_grupo_desfazer' and dados_antigos ->> 'chave' = 'h2' and user_id = '00000000-0000-0000-0000-0000000e1002'), 50.00, 'e a auditoria guarda quem tirou e o valor de antes');
