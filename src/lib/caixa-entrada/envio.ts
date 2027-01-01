@@ -21,6 +21,8 @@ export function tipoPelaExtensao(nome: string): TipoPassagem | null {
   return ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : null;
 }
 
+/** Dono da pasta de passagem do que chega pelo WhatsApp (não há pessoa logada). */
+export const DONO_PASSAGEM_VINI = "vini-whatsapp";
 export const pastaDePassagem = (unidadeId: string, usuarioId: string) => `${PASTA}/${unidadeId}/${usuarioId}`;
 
 /** Só o que a própria pessoa acabou de subir, na unidade aberta. */

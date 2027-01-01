@@ -2,7 +2,9 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { conferirToken, respostaDeRecusa } from "@/lib/integracao/token";
-import { lerEntrada, receberArquivo } from "@/lib/caixa-entrada/processar";
+import { DONO_PASSAGEM_VINI, passagemDaPessoa } from "@/lib/caixa-entrada/envio";
+import { lerEntrada, receberArquivo, receberDaPassagem } from "@/lib/caixa-entrada/processar";
+import { remetenteDoWhatsapp } from "@/lib/caixa-entrada/remetente-whatsapp";
 import { chaveDaNfe } from "@/lib/caixa-entrada/nfe-xml";
 import { ErroPublico } from "@/lib/erros";
 
@@ -10,7 +12,7 @@ import { ErroPublico } from "@/lib/erros";
 // Drive da unidade ou, desde 23/11/2026, e-mail encaminhado por remetente autorizado para
 // conta+apelido da unidade) e, desde 30/10/2026, o XML que o robô da SEFAZ baixou (canal "sefaz", token
 // próprio). Só guarda e lê; quem lança é uma pessoa na tela da Caixa de Entrada.
-// Corpo limitado pela Vercel (4,5 MB): o arquivo vai em base64 até ~3 MB.
+// Corpo limitado pela Vercel (4,5 MB): o arquivo vai em base64 até ~3 MB; do WhatsApp, maior que isso (até 10 MB) sobe pela rota `passagem`.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -23,8 +25,10 @@ const entrada = z.discriminatedUnion("canal", [
     // Arquivo mandado num grupo autorizado (02/12/2026): a unidade sai do grupo, o telefone é de quem mandou.
     grupoId: z.string().regex(/^[0-9A-Za-z@._-]{6,120}$/).optional(),
     nomeArquivo: z.string().min(1).max(200),
-    base64: z.string().min(4),
-  }).strict(),
+    base64: z.string().min(4).optional(),
+    // Arquivo de 3 a 10 MB (01/01/2027): já subiu pela rota `passagem`, aqui vem só o caminho.
+    caminho: z.string().max(300).optional(),
+  }).strict().refine((e) => Boolean(e.base64) !== Boolean(e.caminho)),
   z.object({
     canal: z.literal("drive"),
     unidadeId: z.string().min(1).max(80),
@@ -66,22 +70,12 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   let unidadeId: string;
   let remetente: string;
-  if (corpo.canal === "whatsapp" && corpo.grupoId) {
-    const tel = !corpo.telefone ? "" : corpo.telefone.length <= 11 ? `55${corpo.telefone}` : corpo.telefone;
-    const { data } = await admin.from("fin_caixa_entrada_grupos").select("unidade_id, nome").eq("grupo_id", corpo.grupoId).eq("ativo", true).maybeSingle();
-    const g = data as { unidade_id: string; nome: string } | null;
+  if (corpo.canal === "whatsapp") {
+    if (!corpo.grupoId && !corpo.telefone) return NextResponse.json({ erro: "entrada_invalida" }, { status: 400 });
     // Grupo não autorizado responde igual a número não cadastrado: não revela o que existe.
-    if (!g) return NextResponse.json({ erro: "remetente_nao_cadastrado" }, { status: 404 });
-    unidadeId = g.unidade_id;
-    remetente = tel ? `Grupo ${g.nome.slice(0, 70)} (WhatsApp final ${tel.slice(-4)})` : `Grupo ${g.nome.slice(0, 90)}`;
-  } else if (corpo.canal === "whatsapp") {
-    if (!corpo.telefone) return NextResponse.json({ erro: "entrada_invalida" }, { status: 400 });
-    const tel = corpo.telefone.length <= 11 ? `55${corpo.telefone}` : corpo.telefone;
-    const { data } = await admin.from("fin_caixa_entrada_remetentes").select("unidade_id, nome").eq("telefone", tel).eq("ativo", true).maybeSingle();
-    const r = data as { unidade_id: string; nome: string } | null;
+    const r = await remetenteDoWhatsapp(admin, corpo);
     if (!r) return NextResponse.json({ erro: "remetente_nao_cadastrado" }, { status: 404 });
-    unidadeId = r.unidade_id;
-    remetente = `${r.nome} (WhatsApp final ${tel.slice(-4)})`;
+    ({ unidadeId, remetente } = r);
   } else if (corpo.canal === "email") {
     // Apelido desconhecido e remetente fora da lista respondem igual: não revela o que existe.
     const { data: end } = await admin.from("fin_caixa_entrada_enderecos").select("unidade_id").eq("apelido", corpo.apelido).maybeSingle();
@@ -122,9 +116,11 @@ export async function POST(request: NextRequest) {
     remetente = "Pasta do Google Drive";
   }
   const { data: un } = await admin.from("unidades").select("nome").eq("id", unidadeId).single();
-  const bytes = new Uint8Array(Buffer.from(corpo.base64, "base64"));
+  const receber = (bytes: Uint8Array) => receberArquivo({ unidadeId, canal: corpo.canal, remetente, nomeArquivo: corpo.nomeArquivo, bytes, criadoPor: null });
+  const caminho = corpo.canal === "whatsapp" ? corpo.caminho : undefined;
+  if (caminho && !passagemDaPessoa(caminho, unidadeId, DONO_PASSAGEM_VINI)) return NextResponse.json({ erro: "entrada_invalida" }, { status: 400 });
   try {
-    const r = await receberArquivo({ unidadeId, canal: corpo.canal, remetente, nomeArquivo: corpo.nomeArquivo, bytes, criadoPor: null });
+    const r = caminho ? await receberDaPassagem(caminho, receber) : await receber(new Uint8Array(Buffer.from(corpo.base64 ?? "", "base64")));
     if (r.novo || r.situacao === "recebido") after(() => lerEntrada(r.id, null).catch(() => undefined));
     return NextResponse.json(
       { ok: true, novo: r.novo, unidadeNome: (un as { nome: string } | null)?.nome ?? "" },
