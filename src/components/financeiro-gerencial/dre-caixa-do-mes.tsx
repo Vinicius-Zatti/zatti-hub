@@ -5,6 +5,7 @@ import { DicaCalculo } from "@/components/dica-calculo";
 import { ModalFlutuante } from "@/components/modal-flutuante";
 import { formatarNumero } from "@/components/financeiro-gerencial/tabela-anual";
 import type { CaixaDoMes, LinhaCaixaDoMes } from "@/lib/financeiro-gerencial/caixa-do-mes";
+import { formatarDataBr } from "@/lib/financeiro-gerencial/datas";
 import { MESES_POR_EXTENSO } from "@/lib/financeiro-gerencial/dre-avisos";
 import { EXPLICACAO_CALCULO } from "@/lib/financeiro-gerencial/explicacoes-dre";
 
@@ -62,7 +63,7 @@ export function DreCaixaDoMes({ ano, caixa, onFechar }: { ano: number; caixa: Ca
         {caixa.semBaixas ? (
           <div role="status" className="rounded-lg border border-ambar bg-ambar/10 p-4 text-sm text-cinza">
             <p className="font-semibold text-azul-noite">Ainda não dá para dizer quanto sobrou ou faltou.</p>
-            <p className="mt-1">Nenhum pagamento ou recebimento foi lançado em {mes}. Falta dar baixa nas contas ou conciliar o extrato.</p>
+            <p className="mt-1">Nenhum pagamento ou recebimento de {mes} entra no caixa. Falta dar baixa, conciliar o extrato ou conferir a data do saldo inicial das contas.</p>
           </div>
         ) : (
           <div className="rounded-lg border border-cinza-claro bg-branco p-4">
@@ -94,7 +95,7 @@ export function DreCaixaDoMes({ ano, caixa, onFechar }: { ano: number; caixa: Ca
         {!caixa.semBaixas && (
           <>
             <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-bold text-azul-noite">{faltou ? "De onde veio o que faltou" : "Para onde foi o dinheiro"}</h3>
+              <h3 className="text-sm font-bold text-azul-noite">{faltou ? "De onde veio o que faltou" : "O que aconteceu com o saldo das contas"}</h3>
               <ul className={CLASSE_LISTA}>
                 <Linha rotulo="Caixa do mês" valor={formatarNumero(caixa.caixa)} />
                 <Lista linhas={caixa.aportes} />
@@ -106,6 +107,11 @@ export function DreCaixaDoMes({ ano, caixa, onFechar }: { ano: number; caixa: Ca
                 />
               </ul>
               <p className="text-xs text-cinza-medio">{fraseSaldo}</p>
+              {caixa.ultimosLancamentos.length > 0 && (
+                <p className="text-xs text-cinza-medio">
+                  Último lançamento do mês em cada conta: {caixa.ultimosLancamentos.map((u) => `${u.conta}, ${formatarDataBr(u.data).slice(0, 5)}`).join("; ")}.
+                </p>
+              )}
             </section>
 
             <section className="flex flex-col gap-2">

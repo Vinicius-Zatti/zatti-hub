@@ -82,12 +82,15 @@ export const lerFlagsConciliacao = cache(async (unidadeId: string): Promise<Flag
 });
 
 /** Movimentos do extrato ainda na fila (a conciliar ou a revisar), por mês do ano (AAAA-MM). É só um
- * aviso do "Ver caixa" da DRE: falha de leitura devolve `null` e nunca derruba a DRE. */
-export async function contarExtratoPendentePorMes(unidadeId: string, ano: number): Promise<Record<string, number> | null> {
-  const { habilitada } = await lerFlagsConciliacao(unidadeId);
-  if (!habilitada) return {};
+ * aviso do "Ver caixa" da DRE: o que não deu para conferir devolve `null`, nunca zero, e não derruba a
+ * DRE. Quem só vê o Financeiro não lê o extrato (a RLS devolve vazio sem erro): também é `null`. */
+export async function contarExtratoPendentePorMes(unidadeId: string, ano: number, podeEditarFinanceiro: boolean): Promise<Record<string, number> | null> {
   try {
     const supabase = await createClient();
+    const { data: unidade, error } = await supabase.from("unidades").select("conciliacao_habilitada").eq("id", unidadeId).maybeSingle();
+    if (error || !unidade) return null;
+    if (!(unidade as { conciliacao_habilitada: boolean }).conciliacao_habilitada) return {};
+    if (!podeEditarFinanceiro) return null;
     const linhas = await buscarTudo<{ data: string }>((de, ate) =>
       supabase
         .from("fin_movimentos_importados")

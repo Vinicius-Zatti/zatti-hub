@@ -35,18 +35,20 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
     // Detalhe das contas (08/12/2026): clicar no valor mostra os lançamentos que o formam.
     listarLancamentos(acesso.unidadeId, { de: `${ano}-01-01`, ate: `${ano}-12-31` }),
     // "Ver caixa" do Resultado Econômico (01/01/2027).
-    listarContasFinanceiras(acesso.unidadeId),
-    carregarTransferencias(acesso.unidadeId),
-    contarExtratoPendentePorMes(acesso.unidadeId, ano),
+    // Leitura só do "Ver caixa": se falhar, a DRE abre sem o botão.
+    listarContasFinanceiras(acesso.unidadeId).catch(() => null),
+    carregarTransferencias(acesso.unidadeId).catch(() => null),
+    contarExtratoPendentePorMes(acesso.unidadeId, ano, temPermissao(acesso, "financeiro", "editar")),
   ]);
 
   // Mesmo cálculo do Painel M.E.G.A. (função compartilhada, sem fórmula nova).
   const { dreAnual, estoquesDoAno } = montarDreAnualDaUnidade({ ano, todosLancamentos, categorias, estoques, parametros, reversoes });
 
   // Quem abre a DRE abre a DFC (mesma barreira, `requireRelatorioFinanceiro`): o caixa não mostra nada a mais.
-  const caixaPorMes = montarCaixaDosMeses({
+  const caixaPorMes = !contas || !transferencias ? [] : montarCaixaDosMeses({
     ano,
     linhasDre: dreAnual.linhas,
+    cmvProvisorioPorMes: dreAnual.cmvProvisorioPorMes,
     lancamentos: todosLancamentos,
     baixas,
     contas,

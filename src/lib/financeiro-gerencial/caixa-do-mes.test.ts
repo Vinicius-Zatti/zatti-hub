@@ -67,7 +67,7 @@ function calcular(params: {
     });
   });
   const dre = montarDreAnual(dres, 2026, Array(12).fill(0), new Date(`${hoje}T12:00:00`), { incluirMesesFuturos: true });
-  const meses = montarCaixaDosMeses({ ano: 2026, linhasDre: dre.linhas, lancamentos, baixas, contas, categorias: CATEGORIAS, transferencias, extratoPendente, hoje });
+  const meses = montarCaixaDosMeses({ ano: 2026, linhasDre: dre.linhas, cmvProvisorioPorMes: dre.cmvProvisorioPorMes, lancamentos, baixas, contas, categorias: CATEGORIAS, transferencias, extratoPendente, hoje });
   const dfc = montarDfcAnual({
     ano: 2026,
     movimentos: montarMovimentosCaixa({ visao: "realizado", lancamentos, baixas, contas }),
@@ -166,7 +166,7 @@ describe("Caixa do mês ao lado do Resultado Econômico", () => {
     expect(valor(nov, "antes_do_saldo")).toBe(15);
     // Parcela cancelada com baixa: o dinheiro saiu, a DRE não conta. Aparece, não some.
     expect(valor(nov, "sem_explicacao")).toBe(-9);
-    expect(Object.fromEntries(nov.aportes.map((l) => [l.id, l.valor]))).toEqual({ socio_voltou: -25, socio_direto: 60, origem_outros: -30 });
+    expect(Object.fromEntries(nov.aportes.map((l) => [l.id, l.valor]))).toEqual({ socio_voltou: -25, socio_pagou: 60, origem_outros: -30 });
   });
 
   it("mês sem nenhuma baixa não diz quanto sobrou; mês que não começou não tem botão", () => {
@@ -184,9 +184,34 @@ describe("Caixa do mês ao lado do Resultado Econômico", () => {
     const contas = [conta("bb", "Banco"), conta("cora", "Cora"), conta("cartao", "Cartão", { tipo: "cartao_credito" }), conta("velha", "Antiga", { ativo: false })];
     expect(calcular({ lancamentos, baixas, contas, extratoPendente: { "2026-11": 10 } }).meses[10]!.avisos).toEqual([
       "10 movimentos do extrato de novembro ainda sem conciliar.",
-      "Nenhum movimento lançado em novembro em: Cora. Confira se falta o extrato.",
+      "Nenhum pagamento ou recebimento lançado em novembro em: Cora. Confira se falta o extrato.",
     ]);
     expect(calcular({ lancamentos, baixas, contas: [contas[0]], extratoPendente: null }).meses[10]!.avisos).toEqual(["Não foi possível conferir se há extrato sem conciliar."]);
+  });
+
+  it("não parece completo: conta que começa no meio, baixa antes do saldo e banco só com transferência", () => {
+    const { lancamentos, baixas } = montar([{ categoriaId: "venda", competencia: "2026-10-05", parcelas: [{ valor: 100, vence: "2026-10-05", baixas: [[100, "2026-10-05"]] }] }]);
+    const meio = calcular({ lancamentos, baixas, contas: [conta("bb", "Banco", { dataSaldoInicial: "2026-10-15" })] }).meses[9]!;
+    expect(meio.semBaixas).toBe(true);
+    expect(meio.avisos).toEqual(["O que aconteceu antes do saldo inicial da conta não entra neste caixa: Banco (começa em 15/10/2026)."]);
+
+    const parado = calcular({
+      lancamentos,
+      baixas,
+      contas: [conta("bb", "Banco"), conta("cora", "Cora")],
+      transferencias: [{ id: "t", contaOrigemId: "bb", contaDestinoId: "cora", valor: 10, data: "2026-10-09" }],
+    }).meses[9]!;
+    expect(parado.avisos).toEqual(["Nenhum pagamento ou recebimento lançado em outubro em: Cora. Confira se falta o extrato."]);
+    expect(parado.ultimosLancamentos).toEqual([{ conta: "Banco", data: "2026-10-09" }, { conta: "Cora", data: "2026-10-09" }]);
+  });
+
+  it("estoque sem o final e venda recebida na conta do sócio têm o nome certo", () => {
+    const { lancamentos, baixas } = montar([{ categoriaId: "venda", competencia: "2026-10-05", parcelas: [{ valor: 500, vence: "2026-10-05", baixas: [[500, "2026-10-05", "socio"]] }] }]);
+    const estoque = { estoqueInicialMercadorias: 80, estoqueInicialEmbalagens: 0, estoqueFinalMercadorias: 0, estoqueFinalEmbalagens: 0, receitaVendasProdutos: 0 } as EstoqueMensal;
+    const r = calcular({ lancamentos, baixas, contas: [conta("bb", "Banco"), conta("socio", "Sócio - aportes", { tipo: "caixa" })], estoque: { "2026-10": estoque } });
+    conferirQueFecha(r);
+    expect(r.meses[9]!.ponte.find((l) => l.id === "estoque")).toMatchObject({ rotulo: "Estoque inicial do mês (falta informar o estoque final)", valor: 80 });
+    expect(r.meses[9]!.aportes).toMatchObject([{ id: "socio_recebeu", valor: -500 }]);
   });
 
   it("conta de aporte é reconhecida pelo nome", () => {

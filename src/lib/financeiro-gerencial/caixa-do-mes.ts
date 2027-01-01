@@ -28,6 +28,8 @@ export type CaixaDoMes = {
   ponte: LinhaCaixaDoMes[];
   /** Nenhum pagamento nem recebimento no mês: não dá para dizer quanto sobrou ou faltou. */
   semBaixas: boolean;
+  /** Dia do último lançamento do mês em cada banco ou carteira: mostra extrato lançado só até a metade. */
+  ultimosLancamentos: { conta: string; data: string }[];
   /** Motivos para o caixa estar incompleto. Vazio = nada pendente encontrado. */
   avisos: string[];
 };
@@ -39,6 +41,10 @@ export type ExtratoPendente = Record<string, number> | null;
  * conta ("Sergio - aportes"). Conta sem "aporte" no nome entra no saldo das contas. */
 export function ehContaDeAporte(conta: Pick<ContaFinanceira, "nome">): boolean {
   return /\baportes?\b/i.test(conta.nome);
+}
+
+function ehBancoAtivo(conta: ContaFinanceira): boolean {
+  return conta.ativo && (conta.tipo === "banco" || conta.tipo === "carteira_digital");
 }
 
 function reais(v: number): string {
@@ -58,6 +64,8 @@ export function montarCaixaDosMeses(params: {
   ano: number;
   /** Linhas da DRE do ano, como estão na tela. */
   linhasDre: LinhaDreAnual[];
+  /** Meses sem estoque final informado (CMV e resultado provisórios). */
+  cmvProvisorioPorMes: boolean[];
   lancamentos: LancamentoBase[];
   baixas: BaixaBase[];
   contas: ContaFinanceira[];
@@ -67,7 +75,7 @@ export function montarCaixaDosMeses(params: {
   /** AAAA-MM-DD no fuso de Brasília. Mês que ainda não começou vem `null`. */
   hoje: string;
 }): (CaixaDoMes | null)[] {
-  const { ano, linhasDre, lancamentos, baixas, contas, categorias, transferencias, extratoPendente, hoje } = params;
+  const { ano, linhasDre, cmvProvisorioPorMes, lancamentos, baixas, contas, categorias, transferencias, extratoPendente, hoje } = params;
   const movimentos = montarMovimentosCaixa({ visao: "realizado", lancamentos, baixas, contas });
   const dfc = montarDfcAnual({ ano, movimentos, categorias, aberturas: aberturasDasContas(contas), divisorMedia: null });
   const porConta = contas.map((conta) => ({
@@ -115,10 +123,16 @@ export function montarCaixaDosMeses(params: {
         { id: `${conta.id}_colocou`, rotulo: `Dinheiro que veio de "${conta.nome}"`, valor: soma((m) => ehTransferencia(m) && m.valor < 0) },
         { id: `${conta.id}_voltou`, rotulo: `Dinheiro que foi para "${conta.nome}"`, valor: soma((m) => ehTransferencia(m) && m.valor > 0) },
         {
-          id: `${conta.id}_direto`,
-          rotulo: `Contas da casa pagas direto por "${conta.nome}"`,
-          valor: soma((m) => !ehTransferencia(m)),
-          dica: "Pagamentos menos recebimentos lançados direto nessa conta, sem passar pelas contas da casa.",
+          id: `${conta.id}_pagou`,
+          rotulo: `Gastos da casa pagos direto por "${conta.nome}"`,
+          valor: soma((m) => !ehTransferencia(m) && m.tipo === "despesa"),
+          dica: "Pagos por essa conta, sem passar pelas contas da casa.",
+        },
+        {
+          id: `${conta.id}_recebeu`,
+          rotulo: `Vendas da casa recebidas direto em "${conta.nome}"`,
+          valor: soma((m) => !ehTransferencia(m) && m.tipo === "receita"),
+          dica: "Entraram nessa conta, sem passar pelas contas da casa.",
         },
       );
     }
@@ -195,21 +209,23 @@ export function montarCaixaDosMeses(params: {
         id: "pagos_de_outros",
         rotulo: "Gastos de outros meses pagos neste mês",
         valor: menos(pagosDeOutros),
-        dica: "Saíram da conta neste mês, mas estão no resultado de outro mês.",
+        dica: "Saíram da conta neste mês, mas estão no resultado de outro mês. Pagamento estornado volta a somar.",
       },
       {
         id: "recebidos_de_outros",
         rotulo: "Vendas de outros meses que entraram neste mês",
         valor: somarValores(recebidosDeOutros),
-        dica: "Entraram na conta neste mês, mas estão no resultado de outro mês.",
+        dica: "Entraram na conta neste mês, mas estão no resultado de outro mês. Recebimento estornado desconta.",
       },
       { id: "pagos_antes", rotulo: "Gastos deste mês que já tinham sido pagos antes", valor: somarValores(pagosAntes) },
       { id: "recebidos_antes", rotulo: "Vendas deste mês que já tinham entrado antes", valor: menos(recebidosAntes) },
       {
         id: "estoque",
-        rotulo: "Mudança no estoque",
+        rotulo: cmvProvisorioPorMes[mes] ? "Estoque inicial do mês (falta informar o estoque final)" : "Mudança no estoque",
         valor: somarValores([valorDaLinha(linhasDre, "cmv", mes), -valorDaLinha(linhasDre, "cmc", mes)]),
-        dica: "Estoque inicial menos estoque final. Muda o CMV do resultado, mas não mexe na conta.",
+        dica: cmvProvisorioPorMes[mes]
+          ? "Sem o estoque final, o estoque inicial inteiro entra como custo e o resultado econômico é provisório. Isso não mexe na conta."
+          : "Estoque inicial menos estoque final. Muda o CMV do resultado, mas não mexe na conta.",
       },
       {
         id: "antes_do_saldo",
@@ -222,7 +238,7 @@ export function montarCaixaDosMeses(params: {
       id: "sem_explicacao",
       rotulo: "Diferença ainda sem explicação",
       valor: somarValores([caixa, -resultadoEconomico, ...ponte.map((l) => -l.valor)]),
-      dica: "Sobra da conta. Costuma ser pagamento ligado a uma parcela cancelada. Vale conferir os lançamentos do mês.",
+      dica: "É o que sobra depois de todas as linhas acima. Pode ser pagamento ou estorno de uma parcela cancelada. Vale conferir os lançamentos do mês.",
     });
 
     // ── O que pode estar faltando ──
@@ -241,10 +257,21 @@ export function montarCaixaDosMeses(params: {
     if (pendentes > 0) avisos.push(`${pendentes} ${pendentes === 1 ? "movimento" : "movimentos"} do extrato de ${nomeMes} ainda sem conciliar.`);
     const paradas = porConta.filter(
       ({ conta, movimentos: daConta }) =>
-        conta.ativo && (conta.tipo === "banco" || conta.tipo === "carteira_digital") && conta.dataSaldoInicial <= inicio && !daConta.some((m) => noMes(m.data)),
+        ehBancoAtivo(conta) && conta.dataSaldoInicial <= inicio && !daConta.some((m) => noMes(m.data) && m.categoriaId !== CATEGORIA_TRANSFERENCIA),
     );
+    // A DFC não conta o que veio antes do saldo inicial: conta que começa no meio do mês traz só uma parte dele.
+    const comecaramDepois = contas.filter(
+      (c) =>
+        c.dataSaldoInicial > inicio &&
+        ((ehBancoAtivo(c) && c.dataSaldoInicial <= fim) || baixas.some((b) => b.contaFinanceiraId === c.id && noMes(b.data) && b.data < c.dataSaldoInicial)),
+    );
+    if (comecaramDepois.length > 0) {
+      avisos.push(
+        `O que aconteceu antes do saldo inicial da conta não entra neste caixa: ${comecaramDepois.map((c) => `${c.nome} (começa em ${formatarDataBr(c.dataSaldoInicial)})`).join(", ")}.`,
+      );
+    }
     if (!semBaixas && paradas.length > 0) {
-      avisos.push(`Nenhum movimento lançado em ${nomeMes} em: ${paradas.map((c) => c.conta.nome).join(", ")}. Confira se falta o extrato.`);
+      avisos.push(`Nenhum pagamento ou recebimento lançado em ${nomeMes} em: ${paradas.map((c) => c.conta.nome).join(", ")}. Confira se falta o extrato.`);
     }
 
     const fixas = new Set(["nao_pagos", "provisoes", "nao_recebidos"]);
@@ -258,6 +285,12 @@ export function montarCaixaDosMeses(params: {
       resultadoEconomico,
       ponte: ponte.filter((l) => fixas.has(l.id) || l.valor !== 0),
       semBaixas,
+      ultimosLancamentos: porConta
+        .filter(({ conta }) => ehBancoAtivo(conta))
+        .flatMap(({ conta, movimentos: daConta }) => {
+          const datas = daConta.map((m) => m.data).filter(noMes).sort();
+          return datas.length > 0 ? [{ conta: conta.nome, data: datas[datas.length - 1] }] : [];
+        }),
       avisos,
     };
   });
