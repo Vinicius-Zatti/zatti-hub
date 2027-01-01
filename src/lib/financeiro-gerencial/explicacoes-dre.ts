@@ -66,6 +66,10 @@ export const EXPLICACAO_CALCULO: Record<string, string> = {
   painel_ritmo_farol:
     "Farol por ritmo (só enquanto o CMV do mês é provisório): verde = realizado até hoje menor ou igual ao esperado; amarelo = acima do esperado até 20% (realizado ≤ esperado × 1,2); vermelho = mais de 20% acima do esperado. " +
     "Sem meta cadastrada, sem cor. Mês ainda não começado não tem ritmo. Com o inventário do mês, o farol volta a ser o da DRE (verde/vermelho contra a meta do mês inteiro).",
+  caixa_do_mes:
+    "Caixa do mês = recebimentos - pagamentos, pela data em que o dinheiro entrou ou saiu. É a mesma conta da DFC Realizada. Aporte de sócio e transferência entre contas não entram aqui.",
+  caixa_saldo_contas:
+    "Saldo das contas no fim do mês - saldo no começo (com o saldo inicial das contas cadastradas durante o mês). As contas de aporte, que têm \"aporte\" no nome, aparecem separadas. Na DFC, o saldo final soma também essas contas, por isso pode ser diferente.",
   produtos_sem_receita:
     "Valor dos produtos que saíram sem entrada de dinheiro, preenchido à mão por grupo. Não gera receita, não vira despesa e não altera o CMV: só explica consumo sem venda. Total = soma dos 12 meses.",
 };
